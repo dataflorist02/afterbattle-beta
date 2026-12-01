@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   NUMBERS,
   checkCitations,
+  checkCounts,
   checkNeutral,
   checkReference,
   checkSentence,
@@ -245,6 +246,18 @@ describe("session summary invariants (spec 30 §7)", () => {
             checked += 1;
           }
         }
+    expect(checked).toBeGreaterThan(3_000);
+  });
+
+  it("declines every count in every variant and form of address (spec 35 §4e)", () => {
+    let checked = 0;
+    for (const facts of SESSIONS)
+      for (const address of ADDRESSES)
+        for (const plan of sessionPlans(facts, context(address)))
+          for (const variant of variantsFor(plan, address)) {
+            checkCounts(finish(variant, address));
+            checked += 1;
+          }
     expect(checked).toBeGreaterThan(3_000);
   });
 

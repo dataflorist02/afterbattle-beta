@@ -6,6 +6,7 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { expect } from "vitest";
 import type { RecapSentence } from "../lib/recap/compose";
+import { pluralWord, type Noun } from "../lib/plural";
 
 export const WORDS = new Set(
   readFileSync("src/lib/recap/words.pl.txt", "utf8")
@@ -70,10 +71,10 @@ export function checkNeutral(text: string) {
  * The text right before the bracket with the reference ends with one of them.
  */
 export const REFERENCE_NAMES: readonly RegExp[] = [
-  /w ostatnich \d+ bitw(ie|ach)$/u,
+  /w ostatnich \d+\sbitw(ie|ach)$/u,
   /zwykle na tych czołgach$/u,
   /zwykle na tym czołgu$/u,
-  /w \d+ dni(u|ach) przed sesją$/u,
+  /w \d+\sdni(u|ach) przed sesją$/u,
 ];
 
 /** What a sentence with a reference must show. */
@@ -181,7 +182,7 @@ export function checkSentence(text: string, facts: SentenceFacts) {
   for (const word of words) expect(word, text).not.toMatch(FORBIDDEN);
   expect(text.split(" ").length, text).toBeLessThanOrEqual(25);
   // A capital letter, or the zero of "0 obrażeń; zwykle …" (2026-11-16).
-  expect(text, text).toMatch(/^(\p{Lu}|0 )[^]*\.$/u);
+  expect(text, text).toMatch(/^(\p{Lu}|0\s)[^]*\.$/u);
   checkSemicolons(text);
 }
 
@@ -198,4 +199,33 @@ export function checkCitations(
   for (const id of cited) expect(ids.has(id)).toBe(true);
   expect(new Set(cited).size).toBe(cited.length);
   for (const item of facts) if (item.important) expect(cited).toContain(item.id);
+}
+
+/** A number before one of the counted nouns of the summaries (spec 35 §4e). */
+const COUNTED =
+  /(?<![\p{L}\d])(\d+(?:[\u00a0\u202f]\d{3})*)([ \u00a0])(bitw\p{L}*|bitew|dni|dni\p{L}+|dzie\p{L}*|obrażeń|obrażeni\p{L}*|pojazd\p{L}*|czołg\p{L}*|map\p{L}*|map|wynik\p{L}*)/gu;
+const NOUN_OF: Array<[RegExp, Noun]> = [
+  [/^bit/u, "bitwa"],
+  [/^d(ni|zie)/u, "dzień"],
+  [/^obraż/u, "obrażenia"],
+  [/^pojazd/u, "pojazd"],
+  [/^czołg/u, "czołg"],
+  [/^map/u, "mapa"],
+  [/^wynik/u, "wynik"],
+];
+
+/**
+ * Spec 35 §4e: every number before a counted noun in a summary agrees with it (in one of the
+ * four cases of src/lib/plural.ts) and is joined to it by a hard space.
+ */
+export function checkCounts(text: string) {
+  for (const [, digits, space, word] of text.matchAll(COUNTED)) {
+    const count = Number(digits.replace(/\D/g, ""));
+    const noun = NOUN_OF.find(([start]) => start.test(word))![1];
+    expect(space, `hard space in "${text}"`).toBe(String.fromCharCode(0xa0));
+    const forms = (["nom", "loc", "acc", "gen"] as const).map((form) =>
+      pluralWord(count, noun, "pl", form),
+    );
+    expect(forms, `"${digits} ${word}" in "${text}"`).toContain(word);
+  }
 }

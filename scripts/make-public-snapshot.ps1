@@ -97,6 +97,8 @@ $KnownGitleaks = @(
   @{ Rule = 'generic-api-key'; File = 'src/lib/presentation.test.ts'; Secret = 'usa-A179_Black_Rock' },  # gitleaks:allow
   @{ Rule = 'generic-api-key'; File = 'src/lib/presentation.test.ts'; Secret = '99_synthetic_map' },  # gitleaks:allow
   @{ Rule = 'generic-api-key'; File = 'src-tauri/src/local_tracker.rs'; Secret = 'france-amx_13' },  # gitleaks:allow
+  # Synthetic Damast tile key in the IPC test (spec 34 §4): 16 hex digits, not a credential.
+  @{ Rule = 'generic-api-key'; File = 'src/api.test.ts'; Secret = '0123456789abcdef' },  # gitleaks:allow
   # The minisign PUBLIC key of updates (spec 32 §5.2, plugins.updater.pubkey): public by design,
   # the private key never enters the repository. Exactly this value in exactly this file; gitleaks
   # 8.30.1 does not flag it (152 characters, over the rule's 150), other versions may.

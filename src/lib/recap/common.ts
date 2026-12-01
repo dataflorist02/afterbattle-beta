@@ -1,6 +1,6 @@
 /** Words and number helpers shared by the Polish summaries (spec 30 §5). */
 import type { Address } from "./address";
-import { formatNumber, formatPercent } from "../format";
+import { NBSP, formatNumber, formatPercent } from "../format";
 import { plural, type Forms } from "./plural";
 
 export interface RecapTextContext {
@@ -26,4 +26,4 @@ export const n = (value: number) => formatNumber(value, "pl");
 /** A whole percent as the screens write it ("56%"). */
 export const pct = (value: number) => formatPercent(value, "pl");
 /** A number with its noun in the agreeing form ("2 pojazdy"). */
-export const count = (value: number, forms: Forms) => `${n(value)} ${plural(value, forms)}`;
+export const count = (value: number, forms: Forms) => `${n(value)}${NBSP}${plural(value, forms)}`;

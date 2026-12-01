@@ -5,13 +5,14 @@
  * is made is in Settings → "Jak to działa".
  */
 import { useEffect, useMemo, useState } from "react";
-import { EmberBreath } from "../../components/Ember";
+import { EmberBreath, EmberFlash } from "../../components/Ember";
 import { ErrorState } from "../../components/ui";
 import { useAsync } from "../../hooks/useAsync";
 import { useLanguage } from "../../i18n/language";
 import { formatTier } from "../../lib/format";
+import { prefersReducedMotion } from "../../lib/motion";
 import type { DamastSession } from "../../types";
-import { cardText, saveCard } from "./card";
+import { cardText, saveCard, screenTitle } from "./card";
 import { DamastInfo } from "./DamastInfo";
 import { DamastPlate } from "./DamastPlate";
 import { damastStats, type PlateBattle } from "./stats";
@@ -105,6 +106,8 @@ export function SessionDamast({
   const kept = useAsync(() => hasTile(stats.plate), [key]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // A new save starts a new flash (spec 35 P20).
+  const [savedAt, setSavedAt] = useState(0);
   const [error, setError] = useState<string | undefined | null>(null);
   // "Zapisano kartę." stays next to the buttons for 4 s.
   useEffect(() => {
@@ -122,6 +125,7 @@ export function SessionDamast({
       (done) => {
         setSaving(false);
         setSaved(done);
+        if (done) setSavedAt((count) => count + 1);
       },
       (failure: { code?: string }) => {
         setSaving(false);
@@ -153,7 +157,7 @@ export function SessionDamast({
           />
         ) : (
           <div
-            className="damast-plate"
+            className="damast-plate skeleton-area"
             data-state="waiting"
             aria-hidden="true"
             style={{ height: `${SESSION_PLATE_HEIGHT}px` }}
@@ -162,7 +166,8 @@ export function SessionDamast({
         <DamastStrip plate={stats.plate} best={stats.best} spark />
         <div className="damast-row">
           <div className="damast-summary">
-            <p className="damast-title">{text.title}</p>
+            {/* The card always writes the year; the screen only when it is not this year. */}
+            <p className="damast-title">{screenTitle(damast, stats, Date.now(), language, tr)}</p>
             <div className="damast-numbers">
               <div className="damast-headline">
                 <span className="num damast-headline-value">{text.headline.value}</span>
@@ -182,8 +187,16 @@ export function SessionDamast({
             {/* The message left of the buttons: when it appears, they stay where they are. */}
             <span className="damast-saved" aria-live="polite">
               {saved ? tr("damastSaved") : ""}
+              {/* Spec 35 P20: the same flash as every confirmation; a new save, a new flash. */}
+              {saved && !prefersReducedMotion() && <EmberFlash key={savedAt} />}
             </span>
-            <button type="button" className="button" onClick={save} disabled={saving}>
+            {/* Spec 35 P10: the screen's one main action. */}
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={save}
+              disabled={saving}
+            >
               {tr("damastSaveCard")}
             </button>
             <button type="button" className="button" onClick={onOpenHistory}>

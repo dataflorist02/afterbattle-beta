@@ -51,10 +51,15 @@ export function GameFolderActions({
         {children}
       </div>
       {folders?.length === 0 && <p className="muted">{tr("gameFolderNotFound")}</p>}
-      {folders?.map((folder) => (
+      {folders?.map((folder, index) => (
         <div key={folder} className="stat-row">
           <span>{folder}</span>
-          <button type="button" className="button button-primary" onClick={() => use(folder)}>
+          {/* Spec 35 P10: the first folder found is the one main action; the others are text. */}
+          <button
+            type="button"
+            className={index === 0 ? "button button-primary" : "button"}
+            onClick={() => use(folder)}
+          >
             {tr("settingsUse")}
           </button>
         </div>

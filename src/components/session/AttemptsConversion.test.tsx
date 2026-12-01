@@ -7,6 +7,7 @@ import {
 } from "./AttemptsConversion";
 import { expectNoGluedNumbers } from "../../test/glued";
 import type { AttemptsConversionReport } from "../../types";
+import { plain } from "../../test/text";
 
 const mocks = vi.hoisted(() => ({
   attemptsConversionSession: vi.fn(),
@@ -199,13 +200,13 @@ describe("AttemptsConversionPanel v2", () => {
     [12, "Policzono z 12 bitew"],
     [22, "Policzono z 22 bitew"],
   ])("uses Polish contributing grammar for %i", (count, expected) => {
-    expect(contributingLabel(count, "pl")).toBe(expected);
+    expect(plain(contributingLabel(count, "pl"))).toBe(expected);
   });
   it.each([
     [1, "Calculated from 1 battle"],
     [2, "Calculated from 2 battles"],
   ])("uses English contributing grammar for %i", (count, expected) => {
-    expect(contributingLabel(count, "en")).toBe(expected);
+    expect(plain(contributingLabel(count, "en"))).toBe(expected);
   });
   it.each([
     [1, "Policzono z 1 bitwy"],
@@ -243,7 +244,7 @@ describe("AttemptsConversionPanel v2", () => {
   it.each(["shots", "enemyHits"] as const)(
     "keeps zero-denominator prose independent for %s",
     (kind) => {
-      expect(zeroDenominatorMessage(kind, 1, "en")).toContain("1 battle");
+      expect(plain(zeroDenominatorMessage(kind, 1, "en"))).toContain("1 battle");
     },
   );
   it("renders the sanitized invalid-report state instead of a rejected payload", async () => {

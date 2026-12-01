@@ -11,7 +11,7 @@ import { useDataVersion } from "../app/dataVersion";
 import { useLanguage } from "../i18n/language";
 import type { UiKey } from "../i18n/ui";
 import { formatNumber, formatPercent } from "../lib/format";
-import { weekFactLabel, weekSentences, weekTarget } from "../lib/recap/week";
+import { weekSentences } from "../lib/recap/week";
 import type {
   AppSnapshot,
   ChallengePresentation,
@@ -221,7 +221,7 @@ function Suggestions({ sessionId, onChanged }: { sessionId: string; onChanged: (
                   <div className="actions">
                     <button
                       type="button"
-                      className="button button-primary"
+                      className="button"
                       onClick={() =>
                         api
                           .startVehicleChallenge(sessionId, suggestion.suggestionId)
@@ -299,18 +299,7 @@ function WeekRecap() {
   const context = { address, tank: (key: string, name: string | null) => label(key, name).short };
   const sentences = weekSentences(data, context);
   if (sentences.length === 0) return null;
-  return (
-    <Recap
-      id="week-recap"
-      title={tr("recapWeekTitle")}
-      sentences={sentences}
-      facts={data.facts.map((fact) => ({
-        id: fact.id,
-        label: weekFactLabel(fact.fact, context),
-        target: weekTarget(fact.fact),
-      }))}
-    />
-  );
+  return <Recap id="week-recap" title={tr("recapWeekTitle")} sentences={sentences} />;
 }
 
 /** Goals in v2.0 are the existing 5-battle tank challenges (spec 25 §1, §5.4). */

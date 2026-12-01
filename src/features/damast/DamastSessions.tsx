@@ -3,9 +3,12 @@
  * plate, the battle bar under it (no spark), the date, the number of battles, the temperature
  * and WN8. The plates come from the cache in the app's data folder; a plate missing there (an
  * old session, a new algorithm version) is drawn once in the worker and kept. Only the record
- * session glows.
+ * session glows. A plate shows that it opens by lifting and getting lighter on hover, with the
+ * pointer and the focus ring; no "Otwórz ›" (author, 25.11: an exception to spec 35 D16, the
+ * word sat over the WN8 label).
  */
 import { useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { api } from "../../api";
 import { EmberNumber } from "../../components/Ember";
 import { Async, Empty, ErrorState } from "../../components/ui";
@@ -14,7 +17,10 @@ import { useDataVersion } from "../../app/dataVersion";
 import { useLanguage } from "../../i18n/language";
 import type { UiKey } from "../../i18n/ui";
 import { heatProps, type Temperature } from "../../lib/ember";
-import { formatDate, formatNumber } from "../../lib/format";
+import { dateInWords } from "../../lib/dates";
+import { formatNumber } from "../../lib/format";
+import { cascadeIndex } from "../../lib/motion";
+import { openPlateWithTransition } from "../../lib/viewTransition";
 import type { DamastSession, DamastSessionCursor } from "../../types";
 import { battlesLabel } from "./card";
 import { DamastStrip } from "./SessionDamast";
@@ -54,34 +60,46 @@ function DamastTile({
   item: Plated;
   hot: boolean;
   withWn8: boolean;
-  onOpen: () => void;
+  /** Opens the session; gets the plate image for the shared transition (spec 35 D20). */
+  onOpen: (plate: HTMLElement | null) => void;
 }) {
   const { language, tr } = useLanguage();
   const { damast, stats } = item;
   const tile = useAsync(() => plateTile(stats.plate), [tileKey(stats.plate)], { keepData: true });
   const url = tile.state.status === "ready" ? tile.state.data : null;
-  const caption = [
-    formatDate(damast.session.startedAt, language),
-    battlesLabel(stats.count, language, tr),
-    ...(stats.heat ? [tr(TEMPERATURE_WORDS[stats.heat.temperature])] : []),
-  ].join(" · ");
+  // The first line: the date and the battles, each unbreakable; the line may break only at the
+  // dot. The temperature is the second line, whole (author, 25.11).
+  const when = `${dateInWords(damast.session.startedAt, Date.now(), language)} · ${battlesLabel(
+    stats.count,
+    language,
+    tr,
+  )}`;
   return (
     <button
       type="button"
-      className={hot ? "card damast-tile ember-hot" : "card damast-tile"}
-      onClick={onOpen}
+      className={hot ? "card damast-tile clickable ember-hot" : "card damast-tile clickable"}
+      // Spec 35 D20: the plate image turns into the Session plate.
+      onClick={(event) => onOpen(event.currentTarget.querySelector(".damast-tile-image"))}
       {...heatProps(stats.heat)}
     >
       {url ? (
         <img className="damast-tile-image" src={url} alt="" decoding="async" loading="lazy" />
       ) : (
-        <span className="damast-tile-image" aria-hidden="true" />
+        // Spec 35 P19: the plate's reserved box is a skeleton until its picture is there.
+        <span className="damast-tile-image skeleton-area" aria-hidden="true" />
       )}
       <DamastStrip plate={stats.plate} best={stats.best} spark={false} decorative />
       <span className="damast-tile-caption">
-        <span>{caption}</span>
+        <span className="damast-tile-facts">
+          <span className="damast-tile-when">{when}</span>
+          {stats.heat && (
+            <span className="damast-tile-temp">
+              {tr(TEMPERATURE_WORDS[stats.heat.temperature])}
+            </span>
+          )}
+        </span>
         {withWn8 && damast.wn8 !== null && (
-          <span>
+          <span className="damast-tile-wn8">
             <EmberNumber hot={hot} className="num" text={formatNumber(damast.wn8, language)} /> WN8
           </span>
         )}
@@ -168,13 +186,18 @@ function Plates({
   return (
     <>
       <ul className="damast-tiles">
-        {items.map((item) => (
-          <li key={item.damast.session.id}>
+        {items.map((item, index) => (
+          <li
+            key={item.damast.session.id}
+            style={{ "--stagger": cascadeIndex(index) } as CSSProperties}
+          >
             <DamastTile
               item={item}
               hot={item.damast.session.id === record}
               withWn8={xvmOn}
-              onOpen={() => onOpenSession(item.damast.session.id)}
+              onOpen={(plate) =>
+                openPlateWithTransition(plate, () => onOpenSession(item.damast.session.id))
+              }
             />
           </li>
         ))}

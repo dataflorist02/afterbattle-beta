@@ -4,6 +4,7 @@
  */
 import { createContext, useContext } from "react";
 import { useLanguage } from "../i18n/language";
+import { Icon } from "./Icon";
 import { howItWorks, type HowId } from "../lib/howItWorks";
 
 export const HowItWorksContext = createContext<(id: HowId) => void>(() => undefined);
@@ -20,7 +21,7 @@ export function HelpLink({ entry }: { entry: HowId }) {
       title={tr("howOpen", { entry: tr(title) })}
       onClick={() => open(entry)}
     >
-      ?
+      <Icon name="help" />
     </button>
   );
 }

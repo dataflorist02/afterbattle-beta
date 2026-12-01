@@ -4,7 +4,7 @@ import { HowItWorksContext } from "../../components/HelpLink";
 import { LanguageProvider } from "../../i18n/language";
 import { damastSession } from "../../test/fixtures";
 import type { Language } from "../../types";
-import { DamastInfo, fitPopover } from "./DamastInfo";
+import { DamastInfo, SAFE_EDGE, fitPopover, popoverOrigin } from "./DamastInfo";
 import { damastStats } from "./stats";
 
 const damast = damastSession();
@@ -135,13 +135,13 @@ describe("the info button by Damast on Session (author, 22.11)", () => {
   it("appears without motion with reduced motion", () => {
     const first = renderInfo();
     fireEvent.click(first.button);
-    expect(dialog()).toHaveClass("damast-info-in");
+    expect(dialog()).toHaveClass("popup-motion");
     first.unmount();
     reduceMotion();
     const second = renderInfo();
     fireEvent.click(second.button);
     expect(dialog()).not.toBeNull();
-    expect(dialog()).not.toHaveClass("damast-info-in");
+    expect(dialog()).not.toHaveClass("popup-motion");
   });
 
   it("speaks English too", () => {
@@ -169,5 +169,48 @@ describe("the popover stays inside the window", () => {
   it("never starts left of the window", () => {
     const place = fitPopover({ left: 4, top: 80, bottom: 112 }, { width: 990, height: 100 }, view);
     expect(4 + place.shift).toBeGreaterThanOrEqual(8 - 0.5);
+  });
+});
+
+describe("the popover grows from its button (spec 35 D10)", () => {
+  it("puts the transform origin at the button's middle, on the side facing it", () => {
+    expect(popoverOrigin({ shift: 0, side: "below" }, 32)).toBe("16px 0");
+    expect(popoverOrigin({ shift: -40, side: "below" }, 32)).toBe("56px 0");
+    expect(popoverOrigin({ shift: -40, side: "above" }, 32)).toBe("56px 100%");
+  });
+});
+
+describe("the popover keeps 16 px from the window's edges (spec 35 D13)", () => {
+  const view = { width: 1000, height: 700 };
+  it("bounces off every edge 16 px before it", () => {
+    expect(SAFE_EDGE).toBe(16);
+    const right = fitPopover(
+      { left: 800, top: 80, bottom: 112 },
+      { width: 360, height: 300 },
+      view,
+    );
+    expect(800 + right.shift + 360).toBe(view.width - 16);
+    const left = fitPopover({ left: 4, top: 80, bottom: 112 }, { width: 300, height: 100 }, view);
+    expect(4 + left.shift).toBe(16);
+    // 290 px below the button (700 − 16 − 394) are too few for 292: it opens above.
+    expect(
+      fitPopover({ left: 100, top: 356, bottom: 388 }, { width: 360, height: 292 }, view).side,
+    ).toBe("above");
+  });
+});
+
+describe("the popover on a reversible transition (spec 35 D18)", () => {
+  it("stays the same element when it closes and opens again, hidden in between", () => {
+    const { button } = renderInfo();
+    fireEvent.click(button);
+    const panel = dialog()!;
+    expect(panel).toHaveClass("popup-motion");
+    fireEvent.click(button);
+    expect(dialog()).toBeNull();
+    expect(panel).toBeInTheDocument();
+    expect(panel).toHaveAttribute("hidden");
+    fireEvent.click(button);
+    expect(dialog()).toBe(panel);
+    expect(panel).not.toHaveAttribute("hidden");
   });
 });

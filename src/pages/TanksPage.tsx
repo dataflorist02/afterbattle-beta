@@ -5,12 +5,13 @@ import { BattleTable } from "../components/BattleTable";
 import { DamageChart, type ChartBattle } from "../components/DamageChart";
 import { TankName, useTankLabel } from "../components/TankName";
 import { MapBackdrop } from "../components/MapBackdrop";
-import { Async, Card, Empty, VehicleImage } from "../components/ui";
+import { Async, Card, Empty, OpenHint, VehicleImage } from "../components/ui";
+import { TankCombobox } from "../components/TankCombobox";
 import { useAsync } from "../hooks/useAsync";
 import { useDataVersion } from "../app/dataVersion";
 import { useLanguage } from "../i18n/language";
 import type { UiKey } from "../i18n/ui";
-import { daysBetween, formatDate, formatNumber, formatPercent, formatTier } from "../lib/format";
+import { formatNumber, formatPercent, formatTier } from "../lib/format";
 import { mergeRefreshedPage } from "../lib/pages";
 import { TankReference } from "../components/TankReference";
 import { WAVE_MAX_ROWS, prefersReducedMotion, rowEntranceDelay } from "../lib/motion";
@@ -26,6 +27,7 @@ import type {
   VehicleMapSummary,
   VehicleTemperature,
 } from "../types";
+import { relativeDay } from "../lib/dates";
 
 const classKeys: Record<VehicleClass, UiKey> = {
   light_tank: "classLight",
@@ -74,11 +76,8 @@ export function lastBattle(
   tr: Translate,
 ): string | null {
   if (at === null || at === undefined || !Number.isFinite(at) || at > now) return null;
-  const days = daysBetween(at, now);
-  if (days === 0) return tr("lastToday");
-  if (days === 1) return tr("lastYesterday");
-  if (days < 7) return tr("lastDaysAgo", { count: days });
-  return tr("lastOn", { date: formatDate(at, language) });
+  // Spec 35 §4d: "dziś", "wczoraj", "przedwczoraj", then "17 listopada".
+  return tr("lastOn", { date: relativeDay(at, now, language) });
 }
 
 function HeaderFigure({
@@ -156,7 +155,9 @@ function TankMaps({
                   mapKey={map.mapKey}
                   width={320}
                   // Spec 33 §3: only the best map glows, the screen's one hot spot.
-                  className={index === 0 ? "map-tile tile-best ember-hot" : "map-tile"}
+                  className={
+                    index === 0 ? "map-tile clickable tile-best ember-hot" : "map-tile clickable"
+                  }
                   onClick={() => onOpenMap(map.mapKey)}
                   aria-label={tr("mapTileLabel", {
                     tag: tag ? tr(tag === "best" ? "mapTagBest" : "mapTagWorst") : "",
@@ -196,6 +197,7 @@ function TankMaps({
                       style={{ width: `${share * 100}%` }}
                     />
                   </span>
+                  <OpenHint word />
                 </MapBackdrop>
               </li>
             );
@@ -343,7 +345,19 @@ function TankDetail({
       </header>
       <div className="tank-layout" aria-busy={data.refreshing || battles.refreshing}>
         <div className={wave > 0 ? "tank-main tank-enter" : "tank-main"}>
-          <Async state={data.state} onRetry={data.reload}>
+          <Async
+            state={data.state}
+            onRetry={data.reload}
+            // Spec 35 P19: while the tank's data loads, its maps and chart wait as skeletons in
+            // their own places.
+            loading={
+              <div className="section" role="status" aria-busy="true">
+                <span className="visually-hidden">{tr("loading")}</span>
+                <div className="skeleton-area skeleton-maps" />
+                <div className="skeleton-area skeleton-chart" />
+              </div>
+            }
+          >
             {({ report, trends }) => {
               const damageTrend = trends?.metrics.find((metric) =>
                 String(metric.metric).includes("damage"),
@@ -457,35 +471,45 @@ export function TanksPage({
         const current = tanks.find((tank) => tank.vehicleId === selected) ?? tanks[0];
         return (
           <div className="split">
-            <nav className="side-list" aria-label={tr("tanksTitle")}>
-              {tanks.map((tank) => (
-                <button
-                  key={tank.vehicleId}
-                  type="button"
-                  className="side-item"
-                  aria-current={tank.vehicleId === current.vehicleId ? "true" : undefined}
-                  onClick={() => setSelected(tank.vehicleId)}
-                >
-                  <span className="cell">
-                    <VehicleImage
-                      vehicleKey={tank.vehicleKey}
-                      label={label(tank.vehicleKey, tank.tankName).full}
-                    />
-                    <TankName vehicleKey={tank.vehicleKey} tankName={tank.tankName} />
-                  </span>
-                  <span className="subtle nowrap">
-                    {tr("tankBattles", { count: tank.totalBattles })}
-                  </span>
-                  {dots.get(tank.vehicleId) && (
-                    <span
-                      className="tank-dot temp-mark"
-                      aria-hidden="true"
-                      {...heatProps(dots.get(tank.vehicleId) ?? null)}
-                    />
-                  )}
-                </button>
-              ))}
-            </nav>
+            <div className="side-column">
+              <TankCombobox
+                label={tr("filterTank")}
+                tanks={tanks}
+                value={current.vehicleId}
+                onChange={(vehicleId) => vehicleId !== null && setSelected(vehicleId)}
+              />
+              <nav className="side-list" aria-label={tr("tanksTitle")}>
+                {tanks.map((tank) => (
+                  <button
+                    key={tank.vehicleId}
+                    type="button"
+                    className="side-item"
+                    aria-current={tank.vehicleId === current.vehicleId ? "true" : undefined}
+                    onClick={() => setSelected(tank.vehicleId)}
+                  >
+                    <span className="cell">
+                      <VehicleImage
+                        vehicleKey={tank.vehicleKey}
+                        label={label(tank.vehicleKey, tank.tankName).full}
+                      />
+                      <TankName vehicleKey={tank.vehicleKey} tankName={tank.tankName} />
+                    </span>
+                    <span className="subtle nowrap">
+                      {tr("tankBattles", { count: tank.totalBattles })}
+                    </span>
+                    {/* Spec 35 D4: the dot's place is kept before the temperatures arrive. */}
+                    <span className="tank-dot-slot" aria-hidden="true">
+                      {dots.get(tank.vehicleId) && (
+                        <span
+                          className="tank-dot temp-mark"
+                          {...heatProps(dots.get(tank.vehicleId) ?? null)}
+                        />
+                      )}
+                    </span>
+                  </button>
+                ))}
+              </nav>
+            </div>
             {/* No key on the tank: the panel stays mounted when another tank is chosen
                 (spec 29 §1), so it never shows a loading frame or enters again. */}
             <TankDetail

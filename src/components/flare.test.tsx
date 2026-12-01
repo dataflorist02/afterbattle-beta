@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "../i18n/language";
 import * as fx from "../test/fixtures";
+import { plain } from "../test/text";
 
 const mocks = vi.hoisted(() => ({ gameImage: vi.fn(), vehicleNames: vi.fn() }));
 vi.mock("../api", () => ({ api: mocks }));
@@ -41,10 +42,15 @@ describe("day headers (E5-flare §5)", () => {
       [1, 1],
       [4, 1],
     ]);
-    const tr = (key: string) => key;
-    expect(dayLabel(at(14), NOW, "pl", tr as never)).toBe("dayToday");
-    expect(dayLabel(at(13), NOW, "pl", tr as never)).toBe("dayYesterday");
-    expect(dayLabel(at(10), NOW, "pl", tr as never)).toBe("10 listopada 2026");
+    // Spec 35 §4d: today, yesterday, the day before, then the date without this year.
+    expect(dayLabel(at(14), NOW, "pl")).toBe("Dziś");
+    expect(dayLabel(at(13), NOW, "pl")).toBe("Wczoraj");
+    expect(dayLabel(at(12), NOW, "pl")).toBe("Przedwczoraj");
+    expect(plain(dayLabel(at(10), NOW, "pl"))).toBe("10 listopada");
+    expect(plain(dayLabel(new Date(2025, 11, 30, 21).getTime(), NOW, "pl"))).toBe(
+      "30 grudnia 2025",
+    );
+    expect(dayLabel(at(13), NOW, "en")).toBe("Yesterday");
     expect(groupByDay([], NOW)).toEqual([]);
   });
 });

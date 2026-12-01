@@ -9,13 +9,15 @@ import { api } from "../api";
 import { useDataVersion } from "../app/dataVersion";
 import { MapBackdrop } from "../components/MapBackdrop";
 import { useTankLabel } from "../components/TankName";
-import { Card, VehicleImage } from "../components/ui";
+import { Card, OpenHint, VehicleImage } from "../components/ui";
 import { goalTitle } from "../components/WeeklyReport";
 import { useAsync } from "../hooks/useAsync";
 import { useLanguage } from "../i18n/language";
 import type { UiKey } from "../i18n/ui";
-import { formatDate, formatNumber, formatPercent, formatTier, formatTime } from "../lib/format";
+import { formatNumber, formatPercent, formatTier, formatTime } from "../lib/format";
 import { sessionSentences } from "../lib/recap/session";
+import { capitalized, dayPart, relativeDay } from "../lib/dates";
+import { countOf } from "../lib/plural";
 import { heatProps } from "../lib/ember";
 import { damastBestBattleId, damastHeat } from "../features/damast/stats";
 import { EmberNumber, TemperatureWord } from "../components/Ember";
@@ -59,10 +61,7 @@ const CLASS_ONE_KEYS: Partial<Record<VehicleClass, UiKey>> = {
 
 /** "1 bitwa", "64 bitwy", "131 bitew" (Polish plural forms; English "battle(s)"). */
 function battlesText(count: number, language: Language): string {
-  const number = formatNumber(count, language);
-  if (language === "en") return `${number} ${count === 1 ? "battle" : "battles"}`;
-  const form = new Intl.PluralRules("pl-PL").select(count);
-  return `${number} ${form === "one" ? "bitwa" : form === "few" ? "bitwy" : "bitew"}`;
+  return countOf(count, "bitwa", language);
 }
 
 function Block({
@@ -219,13 +218,21 @@ export function OverviewPage({
       : null;
   const xvmOn = snapshot.advancedStatus.xvmEnabled;
   const sessionWn8 = xvmOn ? (lastSession?.wn8.value ?? null) : null;
+  // Spec 35 P9: the heading says the fact ("Wczoraj wieczorem, 6 bitew"); the card's name goes
+  // to the small line under it, with the hours.
+  const sessionHeading =
+    session &&
+    tr("ovSessionHeading", {
+      day: capitalized(relativeDay(session.startedAt, Date.now(), language)),
+      part: dayPart(session.startedAt, language),
+      battles: countOf(session.analyzedBattleCount, "bitwa", language),
+    });
   const sessionTime =
     session &&
     tr("ovSessionTime", {
-      date: formatDate(session.startedAt, language),
+      label: tr("ovLastSession"),
       from: formatTime(session.startedAt, language),
       to: formatTime(session.lastBattleAt ?? session.endedAt ?? session.startedAt, language),
-      battles: battlesText(session.analyzedBattleCount, language),
     });
 
   const trendReport = trends.state.status === "ready" ? trends.state.data : null;
@@ -296,7 +303,7 @@ export function OverviewPage({
             className={
               heat ? "flare-hero overview-session ember-tinted" : "flare-hero overview-session"
             }
-            aria-labelledby="ov-session-h"
+            aria-label={tr("ovLastSession")}
             data-temp={temperature["data-temp"]}
             style={temperature.style}
             label={
@@ -307,9 +314,7 @@ export function OverviewPage({
           >
             <div className="overview-head">
               <div>
-                <h2 id="ov-session-h" className="section-title">
-                  {tr("ovLastSession")}
-                </h2>
+                <h2 className="section-title">{sessionHeading ?? tr("ovLastSession")}</h2>
                 {sessionTime && (
                   <p className="overview-session-time">
                     {sessionTime}
@@ -463,7 +468,7 @@ export function OverviewPage({
                     <li key={row.vehicleId}>
                       <button
                         type="button"
-                        className="overview-link"
+                        className="overview-link clickable"
                         onClick={() => onOpenTank(row.vehicleId)}
                       >
                         <span className="overview-tank">
@@ -482,6 +487,7 @@ export function OverviewPage({
                           <span className="overview-big">{Math.round(row.position)}.</span>{" "}
                           <span className="muted">{groupName(row, 1)}</span>
                         </span>
+                        <OpenHint />
                       </button>
                     </li>
                   );

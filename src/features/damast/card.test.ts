@@ -125,8 +125,17 @@ afterEach(() => {
 describe("Damast card (spec 34 §3)", () => {
   it("writes the session's labels and numbers, as on the mockup", () => {
     const damast = plantedSession();
-    const text = cardText(damast, damastStats(damast), "pl", tr);
-    expect(normal(text.title)).toBe("Sesja 21.11 · 13 bitew");
+    // The session is from this year; the card writes the year anyway (author, 25.11).
+    vi.setSystemTime(new Date(2026, 10, 25, 20));
+    let text: ReturnType<typeof cardText>;
+    try {
+      text = cardText(damast, damastStats(damast), "pl", tr);
+    } finally {
+      vi.useRealTimers();
+    }
+    // Spec 35 §4d: the date in words; a card is kept, so never "dziś" or "wczoraj" on it, and
+    // always with the year: a saved picture outlives the year (author, 25.11).
+    expect(normal(text.title)).toBe("Sesja 21 listopada 2026 · 13 bitew");
     expect(normal(text.headline.value)).toBe("2 592");
     expect(text.headline.label).toBe("WN8 sesji");
     expect(text.figures.map((figure) => [normal(figure.value), figure.label])).toEqual([
@@ -158,7 +167,7 @@ describe("Damast card (spec 34 §3)", () => {
     // Labels and numbers only: every text on the card is one of these.
     expect(new Set(texts.map(normal))).toEqual(
       new Set([
-        "Sesja 21.11 · 13 bitew",
+        "Sesja 21 listopada 2026 · 13 bitew",
         "2 592",
         "WN8 sesji",
         "3 527",
@@ -183,7 +192,7 @@ describe("Damast card (spec 34 §3)", () => {
     expect(normal(text.headline.value)).toBe("3,527");
     expect(text.headline.label).toBe("damage");
     expect(text.figures.map((figure) => figure.label)).toEqual(["wins", "average tier"]);
-    expect(normal(text.title)).toBe("Session 21/11 · 13 battles");
+    expect(normal(text.title)).toBe("Session 21 November 2026 · 13 battles");
   });
 
   it("saves a 1200×630 PNG through the backend's save dialog, named by the date only", async () => {

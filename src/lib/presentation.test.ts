@@ -13,6 +13,7 @@ import {
 } from "./presentation";
 import { translate } from "../i18n/legacy";
 import type { Battle } from "../types";
+import { plain } from "../test/text";
 
 const battle = (overrides: Partial<Battle> = {}): Battle => ({
   arenaId: "id",
@@ -121,14 +122,14 @@ describe("localized session language", () => {
     [22, "22 bitwy"],
     [25, "25 bitew"],
   ] as const)("declines %i battles in Polish", (count, label) =>
-    expect(battleCountLabel(count, "pl")).toBe(label),
+    expect(plain(battleCountLabel(count, "pl"))).toBe(label),
   );
   it.each([
     [0, "0 battles"],
     [1, "1 battle"],
     [2, "2 battles"],
   ] as const)("pluralizes %i battles in English", (count, label) =>
-    expect(battleCountLabel(count, "en")).toBe(label),
+    expect(plain(battleCountLabel(count, "en"))).toBe(label),
   );
   it("maps stored statuses without exposing unknown identifiers", () => {
     expect(sessionStatusLabel("timed_out", "pl")).toBe("Zakończona po bezczynności");

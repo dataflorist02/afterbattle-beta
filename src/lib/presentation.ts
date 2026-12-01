@@ -7,6 +7,7 @@ import type {
   Language,
 } from "../types";
 import { translate } from "../i18n/legacy";
+import { countOf } from "./plural";
 
 export type Wn8Category =
   | "very_bad"
@@ -20,12 +21,9 @@ export type Wn8Category =
   | "unicum"
   | "super_unicum";
 
+/** "1 bitwa", "2 bitwy", "5 bitew" (spec 35 §4b: the one plural function). */
 export function battleCountLabel(count: number, language: Language): string {
-  if (language === "en") return `${count} ${count === 1 ? "battle" : "battles"}`;
-  if (count === 1) return "1 bitwa";
-  const lastTwo = Math.abs(count) % 100;
-  const last = Math.abs(count) % 10;
-  return `${count} ${last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14) ? "bitwy" : "bitew"}`;
+  return countOf(count, "bitwa", language);
 }
 
 export function sessionStatusLabel(status: string, language: Language): string {

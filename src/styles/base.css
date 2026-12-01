@@ -33,7 +33,9 @@ body {
   color: var(--text);
   font-family: var(--font-text);
   font-size: var(--size-m);
-  line-height: 1.5;
+  line-height: var(--leading-text);
+  /* Spec 35 D1/D5: kerning on everywhere; no tracking added or removed (author, 25.11). */
+  font-kerning: normal;
 }
 
 a,
@@ -85,7 +87,6 @@ h3 {
   color: var(--text-2);
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.02em;
 }
 /* The 16 px icon before the title; clicks pass to the title, which drags the window. */
 .titlebar-icon {
@@ -122,9 +123,8 @@ h3 {
 .shell {
   min-height: calc(100vh - var(--titlebar-height));
   display: flex;
-  background:
-    radial-gradient(900px 520px at 12% -12%, var(--glow-blue), transparent 62%),
-    radial-gradient(700px 420px at 105% -5%, var(--glow-orange), transparent 60%), var(--bg);
+  /* Spec 35 P13: a plain ground; glow only where it means temperature or the hot spot. */
+  background: var(--bg);
 }
 
 /* Desktop: the rail stays in the window; Settings always visible at its bottom; it scrolls on
@@ -237,7 +237,7 @@ h3 {
   font-family: var(--font-num);
   font-weight: 500;
   font-size: var(--size-xl);
-  line-height: 1.1;
+  line-height: var(--leading-label);
 }
 .muted {
   color: var(--text-2);
@@ -264,9 +264,7 @@ h3 {
 }
 .card-hero {
   padding: var(--space-7) 32px;
-  background: linear-gradient(160deg, var(--accent-hero-bg), var(--card-bg) 55%);
   border-color: var(--accent-hero-border);
-  box-shadow: 0 0 60px var(--accent-glow);
 }
 .grid {
   display: grid;
@@ -284,10 +282,23 @@ h3 {
 .num {
   font-family: var(--font-num);
   font-weight: 300;
+  font-variant-numeric: tabular-nums;
+}
+/* Spec 35 D3: digits of one width wherever numbers stand in columns or change (count-up). */
+.table,
+.hrow-list,
+.battle-strip,
+.damast-strip,
+.damast-tiles,
+.overview-list,
+.overview-cells,
+.map-grid,
+.ref-legend {
+  font-variant-numeric: tabular-nums;
 }
 .hero-value {
   font-size: var(--size-hero);
-  line-height: 1;
+  line-height: var(--leading-number);
   color: var(--text-strong);
   margin: var(--space-2) 0 0;
 }
@@ -318,16 +329,18 @@ h3 {
 }
 .metric-value {
   font-size: 44px;
-  line-height: 1.1;
+  line-height: var(--leading-number);
 }
 
 .button {
   font: inherit;
   font-size: var(--size-s);
   font-weight: 500;
-  color: var(--text);
-  background: var(--control-bg);
-  border: 1px solid var(--control-border);
+  /* Spec 35 P10: a text button; only the screen's one main action is filled (.button-primary). */
+  color: var(--accent-link);
+  background: transparent;
+  border: 1px solid;
+  border-color: transparent;
   border-radius: 999px;
   padding: var(--space-3) var(--space-6);
   min-height: var(--target-min);
@@ -340,13 +353,19 @@ h3 {
   opacity: 0.5;
   cursor: default;
 }
+/* Spec 35 P10: the one main action, filled light (not in ember: ember is the temperature). */
 .button-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--text-on-accent);
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
 }
 .button-primary:hover {
-  background: var(--accent-soft);
+  background: var(--text-strong);
+}
+/* A chosen option among text buttons (the form of address): pressed, not a main action. */
+.button[aria-pressed="true"] {
+  background: var(--control-bg-hover);
+  color: var(--text);
 }
 
 .table {
@@ -363,7 +382,8 @@ h3 {
     minmax(64px, 86px) minmax(48px, 60px);
   gap: var(--space-3);
   align-items: center;
-  padding: var(--space-2) var(--space-5);
+  /* Spec 35 D16: room on the right for the arrow of a row, the head aligned with it. */
+  padding: var(--space-2) var(--space-8) var(--space-2) var(--space-5);
 }
 .table-head {
   font-size: var(--size-xs);
@@ -416,7 +436,7 @@ h3 {
   border-color: var(--card-border);
 }
 .map-image {
-  background: linear-gradient(135deg, var(--team-enemy-bg), var(--card-bg));
+  background: var(--card-bg);
 }
 
 .signal {
@@ -427,7 +447,7 @@ h3 {
 .signal p {
   margin: 0;
   color: var(--text-body);
-  line-height: 1.55;
+  line-height: var(--leading-text);
 }
 
 .state {
@@ -468,9 +488,9 @@ h3 {
 /* Spec 33 §3: a goal's bar runs from steel to ember, warmer the closer the goal is. */
 .ember-track > div {
   background: linear-gradient(
-    90deg,
+    in oklch 90deg,
     var(--steel-line),
-    color-mix(in srgb, var(--ember-hot) calc(var(--progress, 0) * 100%), var(--steel-line))
+    color-mix(in oklch, var(--ember-hot) calc(var(--progress, 0) * 100%), var(--steel-line))
   );
 }
 
@@ -479,12 +499,18 @@ h3 {
   gap: var(--space-6);
   align-items: flex-start;
 }
-.side-list {
+/* Spec 35 D17: the tank combobox above the list of tanks, in one column. */
+.side-column {
   flex: 0 0 260px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-4);
   padding: 36px 0 0 var(--space-6);
+}
+.side-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 .side-item {
   display: flex;
@@ -536,6 +562,75 @@ label.field {
   flex-direction: column;
   gap: var(--space-1);
   font-size: var(--size-s);
+  color: var(--text-2);
+}
+/* Spec 35 D17: the tank filter, a field with a list under it. */
+.combobox {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 220px;
+}
+.combobox label.field {
+  display: block;
+}
+.combobox-box {
+  position: relative;
+  display: flex;
+}
+.combobox-input {
+  flex: 1;
+  padding-right: var(--space-8);
+}
+.combobox-sign {
+  position: absolute;
+  right: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--text-2);
+  pointer-events: none;
+}
+.combobox-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  list-style: none;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-small);
+}
+.combobox-list[data-side="above"] {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 var(--space-1);
+}
+.combobox-option,
+.combobox-empty {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-in-small);
+  font-size: var(--size-s);
+  line-height: var(--leading-label);
+}
+.combobox-option {
+  cursor: pointer;
+  color: var(--text);
+}
+.combobox-option:hover,
+.combobox-option[aria-selected="true"] {
+  background: var(--control-bg-hover);
+}
+.combobox-option[data-chosen="true"] {
+  color: var(--accent-link);
+}
+.combobox-empty {
   color: var(--text-2);
 }
 select,
@@ -672,7 +767,7 @@ input[type="number"] {
 }
 .funnel-value {
   font-size: 44px;
-  line-height: 1.1;
+  line-height: var(--leading-number);
   color: var(--text-strong);
 }
 .funnel-label {
@@ -808,6 +903,8 @@ input[type="number"] {
 .chart-plot {
   position: relative;
   border-radius: var(--radius-small);
+  /* Spec 35 D4: the drawing's proportion (DamageChart WIDTH × HEIGHT) from the first frame. */
+  aspect-ratio: 640 / 200;
 }
 .chart-plot:focus-visible {
   outline: 2px solid var(--accent-link);
@@ -847,7 +944,7 @@ input[type="number"] {
   background: var(--bg-deep);
   box-shadow: 0 6px 20px var(--text-shadow);
   font-size: var(--size-xs);
-  line-height: 1.3;
+  line-height: var(--leading-label);
   color: var(--text-body);
   white-space: nowrap;
   pointer-events: none;
@@ -856,13 +953,8 @@ input[type="number"] {
   color: var(--text-strong);
   font-weight: 600;
 }
-@keyframes chart-tip-in {
-  from {
-    opacity: 0;
-  }
-}
 .chart-tip-in {
-  animation: chart-tip-in var(--motion-fast) var(--ease-out) both;
+  animation: popup-in var(--motion-fast) var(--ease-out) both;
 }
 .chart-line {
   fill: none;
@@ -879,6 +971,13 @@ input[type="number"] {
   stop-color: var(--steel-line);
 }
 /* Spec 33 §3: the temperature of a tank in the list (last 10 battles against its average). */
+/* Spec 35 D4: the place of the dot, kept also before the temperatures arrive. */
+.tank-dot-slot {
+  flex: none;
+  display: inline-flex;
+  width: 8px;
+  height: 8px;
+}
 .tank-dot {
   flex: none;
   width: 8px;
@@ -1189,7 +1288,7 @@ input[type="number"] {
   font-family: var(--font-num);
   font-weight: 500;
   font-size: 60px;
-  line-height: 1.02;
+  line-height: var(--leading-number);
   color: var(--text);
 }
 .flare-accent {
@@ -1198,7 +1297,7 @@ input[type="number"] {
 .flare-figures {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: last baseline;
   gap: var(--space-8);
 }
 .flare-hero-action {
@@ -1219,7 +1318,7 @@ input[type="number"] {
   position: relative;
   display: inline-block;
   font-size: 46px;
-  line-height: 1;
+  line-height: var(--leading-number);
   font-variant-numeric: tabular-nums;
 }
 /* Spec 29 §6: a number that changed carries its direction color as an overlay of the same text
@@ -1248,7 +1347,6 @@ input[type="number"] {
 .figure-main .figure-value {
   font-size: 68px;
   color: var(--text-strong);
-  text-shadow: 0 0 34px var(--accent-glow-strong);
 }
 .figure-label {
   font-size: var(--size-s);
@@ -1312,7 +1410,7 @@ input[type="number"] {
 }
 .tile-damage {
   font-size: 30px;
-  line-height: 1;
+  line-height: var(--leading-number);
 }
 .tile-line {
   font-size: 12px;
@@ -1355,7 +1453,7 @@ button.moment {
 }
 .moment-value {
   font-size: 38px;
-  line-height: 1;
+  line-height: var(--leading-number);
 }
 .moment-caption {
   font-size: var(--size-s);
@@ -1369,6 +1467,8 @@ button.moment {
   gap: var(--space-7);
 }
 .tank-figures {
+  /* Spec 35 D7: the labels of the figures on one baseline. */
+  align-items: last baseline;
   margin-left: auto;
   display: flex;
   flex-wrap: wrap;
@@ -1437,7 +1537,7 @@ button.moment {
 }
 .map-tile-damage .num {
   font-size: 36px;
-  line-height: 1;
+  line-height: var(--leading-number);
 }
 .map-tile-unit,
 .map-tile-meta {
@@ -1482,7 +1582,7 @@ button.moment {
 .battle-headline {
   font-weight: 600;
   font-size: 76px;
-  line-height: 1;
+  line-height: var(--leading-number);
 }
 .battle-hero-tank {
   margin: 0;
@@ -1502,9 +1602,8 @@ button.moment {
   position: relative;
   isolation: isolate;
   font-size: 132px;
-  line-height: 0.85;
+  line-height: var(--leading-number);
   color: var(--text-strong);
-  text-shadow: 0 0 40px var(--accent-glow-strong);
 }
 /* Spec 33 §3: the result as the hot spot when it is the best battle of its session. */
 .battle-hero-damage.ember-hot {
@@ -1586,7 +1685,7 @@ button.moment {
   );
   width: 100%;
   min-height: 64px;
-  padding: 0 var(--space-6);
+  padding: 0 var(--space-8) 0 var(--space-6);
   border-radius: var(--radius-row);
   border: 1px solid var(--line);
   font: inherit;
@@ -1823,11 +1922,11 @@ button.moment {
   margin-left: var(--space-2);
   padding: 0;
   border-radius: 50%;
-  border: 1px solid var(--control-border);
+  /* Spec 35 P12: the circle is the help icon's own; no second ring around it. */
+  border: none;
   background: none;
   font: inherit;
-  font-size: var(--size-xs);
-  line-height: 1;
+  line-height: var(--leading-label);
   color: var(--text-2);
   vertical-align: middle;
   cursor: pointer;
@@ -1884,9 +1983,20 @@ button.moment {
 }
 .how-body {
   max-width: 720px;
-  padding: 0 0 var(--space-3);
   color: var(--text-soft);
   font-size: var(--size-s);
+  /* Spec 35 D18: opens and closes like the summary's rest, and can turn back half-way. */
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--motion-enter) var(--ease-out);
+}
+.how-body[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.how-body-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 0 var(--space-3);
 }
 .how-body p {
   margin: 0 0 var(--space-2);
@@ -1969,7 +2079,7 @@ button.moment {
   font-family: var(--font-num);
   font-weight: 300;
   font-size: 30px;
-  line-height: 1;
+  line-height: var(--leading-number);
   color: var(--text);
 }
 .ref-percentile-unit {
@@ -2034,7 +2144,7 @@ button.moment {
 .overview-grid {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--gap-l);
 }
 .overview-row {
   display: grid;
@@ -2061,7 +2171,7 @@ button.moment {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: var(--space-4);
+  gap: var(--gap-m);
 }
 .overview-head .section-title {
   margin: 0;
@@ -2073,7 +2183,7 @@ button.moment {
   font-family: var(--font-num);
   font-weight: 300;
   font-size: 34px;
-  line-height: 1;
+  line-height: var(--leading-number);
   color: var(--text);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -2084,7 +2194,7 @@ button.moment {
   min-height: 0;
   padding: var(--space-6) var(--space-7);
   justify-content: flex-start;
-  gap: var(--space-5);
+  gap: var(--gap-m);
 }
 .overview-session-time {
   margin: var(--space-1) 0 0;
@@ -2095,7 +2205,7 @@ button.moment {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--space-5) var(--space-8);
+  gap: var(--gap-m) var(--gap-l);
 }
 .overview-session-figures {
   gap: var(--space-7);
@@ -2127,18 +2237,18 @@ button.moment {
 }
 .overview-best-label {
   font-size: 13px;
-  line-height: 1.2;
+  line-height: var(--leading-label);
   color: var(--text-2);
 }
 .overview-best-value {
   font-size: 36px;
-  line-height: 1;
+  line-height: var(--leading-number);
   color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
 .overview-best-map {
   font-size: 13px;
-  line-height: 1.2;
+  line-height: var(--leading-label);
   color: var(--text-soft);
 }
 
@@ -2443,6 +2553,11 @@ button.moment:focus-visible::before {
   animation: rise-in var(--motion-enter) var(--ease-out) both;
   animation-delay: calc(var(--stagger, 0) * var(--motion-stagger));
 }
+/* Spec 35 D14: the plates of History rise in like the session tiles, 30 ms apart, 8 at most. */
+.damast-tiles > li {
+  animation: rise-in var(--motion-enter) var(--ease-out) both;
+  animation-delay: calc(var(--stagger, 0) * var(--motion-stagger));
+}
 /* Bars, the funnel and the chart line draw once when they appear. */
 @keyframes draw-x {
   from {
@@ -2513,10 +2628,14 @@ button.moment:focus-visible::before {
   --temp-color: var(--steel);
 }
 [data-temp="warmer"] {
-  --temp-color: color-mix(in srgb, var(--ember-hot) calc(55% + 45% * var(--heat, 0)), var(--steel));
+  --temp-color: color-mix(
+    in oklch,
+    var(--ember-hot) calc(55% + 45% * var(--heat, 0)),
+    var(--steel)
+  );
 }
 [data-temp="cooler"] {
-  --temp-color: color-mix(in srgb, var(--frost) calc(55% + 45% * var(--heat, 0)), var(--steel));
+  --temp-color: color-mix(in oklch, var(--frost) calc(55% + 45% * var(--heat, 0)), var(--steel));
 }
 /* The ember (or frost) under a card of numbers: a still glow at the bottom, laid over the map
    shade so the text stays on top. */
@@ -2552,8 +2671,7 @@ button.moment:focus-visible::before {
   --ember-tint: var(--ember-floor);
 }
 .card-hero.ember-hot {
-  background-image:
-    var(--ember-floor), linear-gradient(160deg, var(--accent-hero-bg), var(--card-bg) 55%);
+  background-image: var(--ember-floor);
 }
 .ember-figure {
   position: relative;
@@ -2689,7 +2807,7 @@ button.moment:focus-visible::before {
   background: color-mix(in srgb, var(--ember-core) 35%, transparent);
   opacity: 0;
   pointer-events: none;
-  animation: ember-flash var(--ember-flash) var(--ease-out) both;
+  animation: ember-flash var(--feedback-flash) var(--feedback-ease) both;
 }
 /* Sparks over a warmer session card: they rise once into place and stay still. */
 @keyframes ember-spark {
@@ -2824,7 +2942,7 @@ button.moment:focus-visible::before {
 }
 .weekly-goal-value .num {
   font-size: 44px;
-  line-height: 1;
+  line-height: var(--leading-number);
 }
 .weekly-goal[data-state="achieved"] {
   border-color: var(--accent-border);
@@ -2841,7 +2959,7 @@ button.moment:focus-visible::before {
 }
 .weekly-value {
   font-size: 40px;
-  line-height: 1;
+  line-height: var(--leading-number);
 }
 
 /* Template summary card (spec 30 §8): sentences with references F1, F2, …
@@ -2859,14 +2977,10 @@ button.moment:focus-visible::before {
   gap: var(--space-2);
   min-width: 0;
 }
-.recap-title {
-  font-size: var(--size-l);
-  font-weight: 600;
-}
 .recap-first {
   margin: 0;
   color: var(--text-body);
-  line-height: 1.55;
+  line-height: var(--leading-text);
 }
 .recap-more {
   display: inline-flex;
@@ -2913,62 +3027,11 @@ button.moment:focus-visible::before {
   flex-direction: column;
   gap: var(--space-2);
   color: var(--text-body);
-  line-height: 1.55;
-}
-.recap-ref-wrap {
-  position: relative;
-  white-space: nowrap;
-}
-.recap-ref {
-  position: relative;
-  display: inline-block;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-small);
-  background: var(--accent-bg);
-  color: var(--accent-link);
-  font: inherit;
-  font-size: var(--size-s);
-  line-height: 1.5;
-  cursor: help;
-}
-/* The visible badge is small; the target for a click or a tap is at least 44 px. */
-.recap-ref::before {
-  content: "";
-  position: absolute;
-  inset: 50% auto auto 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-}
-.recap-ref:hover,
-.recap-ref:focus-visible {
-  color: var(--accent-link-hover);
-  border-color: var(--accent);
-}
-.recap-tip {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 6px);
-  z-index: 5;
-  width: max-content;
-  max-width: 280px;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--size-s);
-  white-space: normal;
+  line-height: var(--leading-text);
 }
 .recap-note {
   margin-top: var(--space-3);
   font-size: var(--size-s);
-}
-.recap-highlight {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-  border-radius: var(--radius-small);
 }
 
 /* Spec 32 §5.2, makieta RC-Aktualizacja: the found update, top right, above the screen. */
@@ -3023,7 +3086,6 @@ button.moment:focus-visible::before {
   align-items: center;
   justify-content: center;
   padding: var(--space-8) var(--space-4);
-  background: radial-gradient(700px 420px at 50% 0%, var(--glow-blue), transparent 65%);
 }
 .welcome-inner {
   width: min(680px, 100%);
@@ -3041,7 +3103,7 @@ button.moment:focus-visible::before {
   font-family: var(--font-num);
   font-weight: 500;
   font-size: 44px;
-  line-height: 1;
+  line-height: var(--leading-number);
   color: var(--text);
 }
 .welcome-lead {
@@ -3099,7 +3161,7 @@ button.moment:focus-visible::before {
 .welcome-text {
   margin: 0;
   font-size: var(--size-s);
-  line-height: 1.5;
+  line-height: var(--leading-text);
 }
 .welcome-step .actions,
 .welcome-step .segmented {
@@ -3206,7 +3268,7 @@ button.moment:focus-visible::before {
 }
 .damast-strip {
   list-style: none;
-  margin: var(--space-2) 0 0;
+  margin: var(--gap-s) 0 0;
   padding: 0;
   display: flex;
 }
@@ -3233,7 +3295,7 @@ button.moment:focus-visible::before {
 }
 .damast-tier {
   font-size: 11px;
-  line-height: 1;
+  line-height: var(--leading-label);
   color: var(--text-2);
 }
 /* The spark of the best battle (E14 polish): a 9 px dot in ember with a still soft glow, full
@@ -3306,20 +3368,15 @@ button.moment:focus-visible::before {
   background: var(--bg-deep);
   box-shadow: 0 10px 30px var(--text-shadow);
   font-size: var(--size-s);
-  line-height: 1.4;
+  line-height: var(--leading-text);
   color: var(--text-body);
 }
 .damast-info-panel[data-side="above"] {
   top: auto;
   bottom: calc(100% + 6px);
 }
-@keyframes damast-info-in {
-  from {
-    opacity: 0;
-  }
-}
 .damast-info-in {
-  animation: damast-info-in var(--motion-base) var(--ease-out) both;
+  animation: popup-in var(--motion-base) var(--ease-out) both;
 }
 .damast-guide {
   list-style: none;
@@ -3361,26 +3418,26 @@ button.moment:focus-visible::before {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-end;
-  gap: var(--space-4) var(--space-6);
-  margin-top: var(--space-5);
+  gap: var(--gap-m) var(--gap-l);
+  margin-top: var(--gap-l);
 }
 .damast-summary {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--gap-s);
   min-width: 0;
 }
 .damast-title {
   margin: 0;
   font-size: var(--size-s);
-  line-height: 1.2;
+  line-height: var(--leading-label);
   color: var(--text-2);
 }
 .damast-numbers {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3) var(--space-7);
+  align-items: last baseline;
+  gap: var(--gap-s) var(--gap-l);
 }
 .damast-headline,
 .damast-figure {
@@ -3392,7 +3449,7 @@ button.moment:focus-visible::before {
 }
 .damast-headline-value {
   font-size: 56px;
-  line-height: 1;
+  line-height: var(--leading-number);
   color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
@@ -3402,12 +3459,14 @@ button.moment:focus-visible::before {
   color: var(--text-soft);
 }
 .damast-figures {
+  /* Spec 35 D7: the labels of the figures on one baseline. */
+  align-items: last baseline;
   display: flex;
-  gap: var(--space-6);
+  gap: var(--gap-m);
 }
 .damast-figure-value {
   font-size: 32px;
-  line-height: 1;
+  line-height: var(--leading-number);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -3416,10 +3475,14 @@ button.moment:focus-visible::before {
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--gap-s);
   margin: 0;
 }
 .damast-saved {
+  /* The flash of the confirmation (spec 35 P20) lies over the message. */
+  position: relative;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-small);
   font-size: var(--size-s);
   color: var(--text-2);
 }
@@ -3449,13 +3512,202 @@ button.moment:focus-visible::before {
 .damast-tile .damast-strip {
   margin: 0;
 }
+/* The caption (author, 25.11): on the left the date and the battles, then the temperature as a
+   second line, whole; on the right WN8 with its label, on the first line's baseline. */
 .damast-tile-caption {
   display: flex;
-  align-items: baseline;
+  align-items: first baseline;
   justify-content: space-between;
   gap: var(--space-3);
   padding: 0 var(--space-1);
 }
+.damast-tile-facts {
+  min-width: 0;
+}
+.damast-tile-when {
+  display: block;
+}
+.damast-tile-temp {
+  display: block;
+  white-space: nowrap;
+}
+.damast-tile-wn8 {
+  flex: none;
+  white-space: nowrap;
+  text-align: right;
+}
 .damast-tile-caption .num {
   font-size: var(--size-l);
+}
+
+/* Spec 35 D12: summaries and tips wrap without leaving one word alone on the last line. */
+.recap,
+.chart-tip,
+.damast-info-panel,
+.how-body,
+.weekly-rows {
+  text-wrap: pretty;
+}
+
+/* Spec 35 D16: a card, tile or row that opens something says so. On hover it rises 2 px and
+   gets lighter (the rise is a transform, the fill changes at once), with the pointer; the arrow
+   (and on larger cards the word "Otwórz") sits in its bottom right corner, on rows at the right
+   end. A plain card has no hover at all. */
+.clickable {
+  cursor: pointer;
+}
+.clickable:hover {
+  transform: translateY(-2px);
+  background-color: var(--card-bg-hover);
+}
+.open-hint {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--size-xs);
+  line-height: var(--leading-label);
+  color: var(--text-2);
+  pointer-events: none;
+}
+.clickable:hover .open-hint {
+  color: var(--text);
+}
+.table-row .open-hint,
+.hrow .open-hint,
+.overview-link .open-hint {
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+.overview-link {
+  padding-right: var(--space-8);
+}
+@media (prefers-reduced-motion: reduce) {
+  .clickable:hover {
+    transform: none;
+  }
+}
+
+/* Spec 35 D10: a popup (the chart's reading, the Damast guide, the tank list) grows from the
+   point it opens at: the page sets --popup-origin from the trigger's position. */
+.chart-tip,
+.damast-info-panel,
+.combobox-list {
+  transform-origin: var(--popup-origin, 50% 0);
+}
+@keyframes popup-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.popup-in {
+  animation: popup-in var(--motion-fast) var(--ease-out) both;
+}
+
+/* Spec 35 D15: running text (summaries, "Jak to działa", notes, empty states, the Damast guide)
+   stays at 65 characters a line at most; labels and numbers are not limited. */
+.recap-first,
+.recap-list,
+.recap-note,
+.how-body p,
+.state p,
+p.muted,
+.damast-guide {
+  max-width: 65ch;
+}
+
+/* Spec 35 D2 / P17: text in a pill or a circle sits in the optical middle: its box is trimmed to
+   the capitals and the baseline, so equal padding above and below looks equal. */
+.button,
+.segment,
+.welcome-dot,
+.open-hint-word {
+  text-box: trim-both cap alphabetic;
+}
+
+/* Spec 35 D18: the Damast guide and the tank list stay one element; they show and hide on
+   transitions of opacity and scale, so a click half-way turns them back from where they are.
+   display switches at the end of hiding (allow-discrete); @starting-style gives the start of
+   showing. With reduced motion the class is left out and nothing moves. */
+.popup-motion {
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out),
+    display var(--motion-fast) allow-discrete;
+}
+.damast-info-panel[hidden],
+.combobox-list[hidden] {
+  display: none;
+  opacity: 0;
+  transform: scale(0.96);
+}
+@starting-style {
+  .popup-motion:not([hidden]) {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Spec 35 D20: the plate of History turns into the plate of Session (View Transitions; the page
+   names the clicked plate, this names the Session plate). Reduced motion: the page skips it. */
+.damast-card > .damast-plate {
+  view-transition-name: damast-plate;
+  /* Spec 35 P14: inside the card, its radius minus the padding. */
+  border-radius: var(--radius-in-card);
+}
+.card .chart-plot {
+  border-radius: var(--radius-in-card);
+}
+::view-transition-group(damast-plate) {
+  animation-duration: var(--motion-enter);
+  animation-timing-function: var(--ease-out);
+}
+
+/* Spec 35 P12: one icon set; the line stays 1.8 px whatever grid an icon is drawn on. */
+.icon {
+  flex: none;
+}
+.icon * {
+  vector-effect: non-scaling-stroke;
+}
+
+/* Spec 35 P16: headings and card titles break into lines of even length. */
+h1,
+h2,
+h3,
+h4,
+.page-title,
+.section-title,
+.flare-headline,
+.damast-title,
+.welcome-title {
+  text-wrap: balance;
+}
+
+/* Spec 35 P19: a reserved area (D4) waits as a skeleton: invisible for the first 300 ms, then
+   a calm fill. With reduced motion it still waits 300 ms and then stands, without a fade, so a
+   quick load never flickers. */
+.skeleton-area {
+  background: var(--card-bg);
+  animation: skeleton-in var(--motion-fast) var(--ease-out) var(--motion-skeleton-delay) both;
+}
+.skeleton-maps {
+  min-height: 190px;
+  border-radius: var(--radius-tile);
+}
+.skeleton-chart {
+  aspect-ratio: 640 / 200;
+  border-radius: var(--radius-card);
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeleton-area {
+    animation: skeleton-in var(--motion-instant) var(--ease-linear) var(--motion-skeleton-delay)
+      both !important;
+  }
 }

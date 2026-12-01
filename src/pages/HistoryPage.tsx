@@ -3,12 +3,12 @@ import { api } from "../api";
 import { HistoryRows } from "../components/HistoryRows";
 import { DamastSessions } from "../features/damast/DamastSessions";
 import { ImportBar } from "../components/ImportBar";
-import { useTankLabel } from "../components/TankName";
+import { TankCombobox } from "../components/TankCombobox";
 import { Async, Empty, ErrorState, SegmentedControl } from "../components/ui";
 import { useAsync } from "../hooks/useAsync";
 import { useDataVersion } from "../app/dataVersion";
 import { useLanguage } from "../i18n/language";
-import { formatDate } from "../lib/format";
+import { dateInWords } from "../lib/dates";
 import { mergeRefreshedPage } from "../lib/pages";
 import {
   afterFontsAndLayout,
@@ -62,14 +62,7 @@ export function sessionsAgo(
   language: Language,
   tr: (key: UiKey, params?: Record<string, string | number>) => string,
 ): string {
-  const form = new Intl.PluralRules(language === "pl" ? "pl-PL" : "en-GB").select(count);
-  const key: UiKey =
-    form === "one"
-      ? "historyThermogramAgoOne"
-      : form === "few"
-        ? "historyThermogramAgoFew"
-        : "historyThermogramAgoMany";
-  return tr(key, { count });
+  return tr("historyThermogramAgo", { count });
 }
 
 /** The thermogram (spec 33 §3): one cell per recent session, oldest on the left. */
@@ -83,6 +76,7 @@ function Thermogram({
   const { language, tr } = useLanguage();
   if (sessions.length === 0) return null;
   const oldestFirst = [...sessions].sort((a, b) => a.startedAt - b.startedAt);
+  const now = Date.now();
   return (
     <div className="thermogram-wrap">
       <ol
@@ -92,7 +86,7 @@ function Thermogram({
         {oldestFirst.map((session) => {
           const heat = heats.get(session.id) ?? null;
           const label = tr("historyThermogramCell", {
-            date: formatDate(session.startedAt, language),
+            date: dateInWords(session.startedAt, now, language),
             temperature: heat ? tr(TEMPERATURE_KEYS[heat.temperature]) : tr("tempNone"),
           });
           return (
@@ -161,7 +155,6 @@ function Battles({
   takeEntrance: () => boolean;
 }) {
   const { tr } = useLanguage();
-  const label = useTankLabel();
   const [importError, setImportError] = useState<string | undefined | null>(null);
   const [vehicleId, setVehicleId] = useState<number | null>(null);
   const [mapKey, setMapKey] = useState<string | null>(initialMapKey);
@@ -251,27 +244,13 @@ function Battles({
   return (
     <section className="section">
       <div className="filters">
-        <label className="field">
-          {tr("filterTank")}
-          <select
-            value={vehicleId ?? ""}
-            onChange={(event) =>
-              setVehicleId(event.target.value ? Number(event.target.value) : null)
-            }
-          >
-            <option value="">{tr("filterAll")}</option>
-            {tanks.state.status === "ready" &&
-              tanks.state.data.vehicles.map((tank) => (
-                <option
-                  key={tank.vehicleId}
-                  value={tank.vehicleId}
-                  title={label(tank.vehicleKey, tank.tankName).full}
-                >
-                  {label(tank.vehicleKey, tank.tankName).short}
-                </option>
-              ))}
-          </select>
-        </label>
+        <TankCombobox
+          label={tr("filterTank")}
+          tanks={tanks.state.status === "ready" ? tanks.state.data.vehicles : []}
+          value={vehicleId}
+          onChange={setVehicleId}
+          allLabel={tr("filterAll")}
+        />
         <label className="field">
           {tr("filterMap")}
           <select value={mapKey ?? ""} onChange={(event) => setMapKey(event.target.value || null)}>

@@ -5,6 +5,7 @@ import { ADDRESSES, fitsAddress } from "./address";
 import { finish, fnv1a } from "./compose";
 import { plural } from "./plural";
 import { sessionFactLabel, sessionPlans, sessionSentences } from "./session";
+import { plain } from "../../test/text";
 
 const tank = (_key: string, name: string | null) => name ?? "—";
 
@@ -115,7 +116,7 @@ describe("session summary (spec 30 §4.2, §5, §6)", () => {
       sessionPlans(full(), { address, tank })
         .find((plan) => plan.slot === slot)!
         .variants.filter((variant) => fitsAddress(variant, address))
-        .map((variant) => finish(variant, address));
+        .map((variant) => plain(finish(variant, address)));
     expect(said("masculine", "battles_wins")).toContain(
       "Wygrałeś 5 z 9 bitew, czyli 56%, o 4 pkt proc. więcej niż w ostatnich 100 bitwach (52%).",
     );

@@ -237,6 +237,15 @@ export function useFlip(
  * later and rows after a filter change appear without motion. The wave covers the rows whose top
  * is inside the window, at most 20, measured after the fonts and the first layout.
  */
+/** Spec 35 D14: tiles and plates cascade in every 30 ms (--motion-stagger), over 8 at most. */
+export const CASCADE_STEP_MS = 30;
+export const CASCADE_MAX = 8;
+
+/** The step of an item in the cascade: items after the eighth come in with it. */
+export function cascadeIndex(index: number): number {
+  return Math.min(Math.max(0, index), CASCADE_MAX - 1);
+}
+
 export const WAVE_MAX_ROWS = 20;
 /** Rows in the wave when nothing is laid out yet (about the rows of 2560×1440). */
 export const WAVE_DEFAULT_ROWS = 14;

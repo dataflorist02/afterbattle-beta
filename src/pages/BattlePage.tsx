@@ -9,14 +9,14 @@ import { useAsync } from "../hooks/useAsync";
 import { useDataVersion } from "../app/dataVersion";
 import { useLanguage } from "../i18n/language";
 import {
-  formatDate,
   formatDuration,
   formatNumber,
   formatPercent,
   formatThousands,
   formatTime,
 } from "../lib/format";
-import { BATTLE_TARGETS, battleFactLabel, battleSentences } from "../lib/recap/battle";
+import { dateInWords } from "../lib/dates";
+import { battleSentences } from "../lib/recap/battle";
 import { heatAgainst, heatProps } from "../lib/ember";
 import { prefersReducedMotion } from "../lib/motion";
 import { EmberHeat, EmberNumber, TemperatureWord } from "../components/Ember";
@@ -67,18 +67,7 @@ function BattleRecap({ battleId }: { battleId: string }) {
   const context = { address, tank: (key: string, name: string | null) => label(key, name).short };
   const sentences = battleSentences(data, context);
   if (sentences.length === 0) return null;
-  return (
-    <Recap
-      id="battle-recap"
-      title={tr("recapBattleTitle")}
-      sentences={sentences}
-      facts={data.facts.map((fact) => ({
-        id: fact.id,
-        label: battleFactLabel(fact.fact, context),
-        target: BATTLE_TARGETS[fact.fact.key] ?? null,
-      }))}
-    />
-  );
+  return <Recap id="battle-recap" title={tr("recapBattleTitle")} sentences={sentences} />;
 }
 
 function tiers(team: TeamTotals): string {
@@ -251,7 +240,7 @@ function BattleBody({
           <div className="flare-hero-text">
             <p className="battle-hero-meta">
               {tr("battleWhen", {
-                date: formatDate(battle.battleTime, language),
+                date: dateInWords(battle.battleTime, Date.now(), language),
                 time: formatTime(battle.battleTime, language),
                 duration: formatDuration(battle.durationSeconds),
               })}

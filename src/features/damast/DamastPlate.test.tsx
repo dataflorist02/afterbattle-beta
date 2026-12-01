@@ -275,3 +275,32 @@ describe("Damast worker (spec 34 §4)", () => {
     expect(failed).toEqual({ id: 9, error: "no canvas" });
   });
 });
+
+describe("a forge left half-way (spec 35 D18)", () => {
+  it("counts as finished when the screen changes, so the next visit does not forge it again", () => {
+    const { gl } = fakeGl("ANGLE (NVIDIA GeForce, Direct3D11)");
+    contexts(gl);
+    const onReady = vi.fn();
+    const { container, unmount } = render(
+      <DamastPlate plate={plate} forge label="Damast" onReady={onReady} />,
+    );
+    expect(container.querySelector(".damast-plate")).toHaveAttribute("data-state", "forging");
+    const start = performance.now();
+    act(() => frames.shift()!(start + 0.5 * FORGE_MS));
+    expect(onReady).not.toHaveBeenCalled();
+    unmount();
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not finish a forge that never started (the window was in the background)", () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const { gl } = fakeGl("ANGLE (NVIDIA GeForce, Direct3D11)");
+    contexts(gl);
+    const onReady = vi.fn();
+    const { unmount } = render(
+      <DamastPlate plate={plate} forge label="Damast" onReady={onReady} />,
+    );
+    unmount();
+    expect(onReady).not.toHaveBeenCalled();
+  });
+});

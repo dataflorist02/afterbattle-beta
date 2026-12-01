@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { channelDistance, contrastRatio, parseColor } from "../test/color";
 
 const css = readFileSync("src/styles/tokens.css", "utf8");
 
@@ -9,16 +10,9 @@ function token(name: string): string {
   return match[1].trim();
 }
 
-function luminance(hex: string): number {
-  const value = hex.replace("#", "");
-  const channels = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255);
-  const [r, g, b] = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
+/** WCAG contrast of two token colors (hex, rgba or, since spec 35 D11, oklch). */
 function contrast(foreground: string, background: string): number {
-  const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
-  return (light + 0.05) / (dark + 0.05);
+  return contrastRatio(parseColor(foreground), parseColor(background));
 }
 
 describe("design tokens (spec 25 §3)", () => {
@@ -71,7 +65,11 @@ describe("design tokens (spec 25 §3)", () => {
       ["scroll-thumb-hover", "rgba(139, 151, 171, 0.6)"],
       ["scroll-thumb-active", "var(--accent)"],
     ];
-    for (const [name, value] of palette) expect(token(name), name).toBe(value);
+    // Spec 35 D11: the ember tokens are written in OKLCH; they keep the palette's colors.
+    for (const [name, value] of palette)
+      if (value.startsWith("#") && token(name).startsWith("oklch("))
+        expect(channelDistance(parseColor(token(name)), parseColor(value)), name).toBeLessThan(1);
+      else expect(token(name), name).toBe(value);
     // Existing names stay (spec 29 §3): nothing is renamed.
     for (const name of ["accent", "accent-soft", "accent-link", "text-2", "bg", "danger"])
       expect(token(name), name).toBeTruthy();
@@ -79,7 +77,9 @@ describe("design tokens (spec 25 §3)", () => {
     const literals = [...css.matchAll(/--[\w-]+:\s*(#[0-9a-f]{6})\s*;/gi)].map((m) =>
       m[1].toLowerCase(),
     );
-    for (const [name, value] of palette.filter(([, value]) => value.startsWith("#")))
+    for (const [name, value] of palette.filter(
+      ([name, value]) => value.startsWith("#") && token(name).startsWith("#"),
+    ))
       expect(
         literals.filter((literal) => literal === value),
         name,
@@ -199,7 +199,8 @@ describe("Damast: plate and numbers on Session (author, 22.11)", () => {
     expect(row).toMatch(/align-items: flex-end;/);
     expect(rule(".damast-title")).toMatch(/margin: 0;/);
     expect(rule(".damast-numbers")).toMatch(/display: flex;/);
-    expect(rule(".damast-numbers")).toMatch(/align-items: flex-end;/);
+    // Spec 35 D7: on one baseline (was flex-end).
+    expect(rule(".damast-numbers")).toMatch(/align-items: last baseline;/);
     expect(rule(".damast-headline-value")).toMatch(/font-size: 56px;/);
     expect(rule(".damast-figure-value")).toMatch(/font-size: 32px;/);
     expect(rule(".damast-actions")).toMatch(/margin: 0;/);
@@ -275,12 +276,18 @@ describe("motion (E5-flare §7a)", () => {
     expect(transitions.length).toBeGreaterThan(3);
     for (const value of transitions)
       for (const part of value.split(","))
-        expect(part.trim().split(/\s+/)[0].replace("!important", ""), value).toMatch(
-          /^(transform|opacity|grid-template-rows)$/,
-        );
-    // Spec 31 §3: the one height animation is the summary card's rest, in the enter time.
+        // Spec 35 D18: display switches at the end of hiding (allow-discrete); it is not animated.
+        if (!/^display\s.*allow-discrete$/.test(part.trim()))
+          expect(part.trim().split(/\s+/)[0].replace("!important", ""), value).toMatch(
+            /^(transform|opacity|grid-template-rows)$/,
+          );
+    // Spec 31 §3: the height animations are the summary card's rest and, since spec 35 D18, the
+    // entries of "Jak to działa", in the enter time.
     const heights = [...base.matchAll(/([^{}]+)\{[^}]*transition:\s*grid-template-rows[^;]*;/g)];
-    expect(heights.map((match) => match[1].trim())).toEqual([".recap-rest"]);
+    expect(heights.map((match) => match[1].trim().split(/\s+/).pop())).toEqual([
+      ".how-body",
+      ".recap-rest",
+    ]);
     // The opened sentences carry no numbers, like the first one (author, 2026-11-17).
     expect(base).toMatch(/\.recap-list\s*\{[^}]*list-style:\s*none;[^}]*padding-left:\s*0;/);
     expect(base).toMatch(
@@ -614,9 +621,10 @@ describe("Żar tokens (spec 33 §2)", () => {
   it("names the temperature colors from the spec 29 palette, frost being today's falling color", () => {
     expect(token("ember-hot")).toBe("var(--accent)");
     expect(token("frost")).toBe("var(--down)");
-    expect(token("ember-core")).toMatch(/^#[0-9a-f]{6}$/);
-    expect(token("steel")).toMatch(/^#[0-9a-f]{6}$/);
-    expect(token("ember-glow")).toMatch(/^rgba\(/);
+    // Spec 35 D11: written in OKLCH (the same colors, src/styles/e15.test.ts).
+    expect(token("ember-core")).toMatch(/^oklch\(/);
+    expect(token("steel")).toMatch(/^oklch\(/);
+    expect(token("ember-glow")).toMatch(/^oklch\([^)]*\/ 0\.45\)$/);
     // "As usual" is a quiet steel, far from both ends of the scale.
     expect(token("steel")).not.toBe(token("steel-line"));
   });
@@ -673,10 +681,10 @@ describe("Żar motion (spec 33 §1, §2)", () => {
   it("colors a temperature from the ember tokens, the shade mixed by the intensity", () => {
     expect(rule('[data-temp="usual"]')).toMatch(/--temp-color:\s*var\(--steel\);/);
     expect(rule('[data-temp="warmer"]')).toMatch(
-      /--temp-color:\s*color-mix\(in srgb, var\(--ember-hot\) calc\([^)]*var\(--heat, 0\)\), var\(--steel\)\);/,
+      /--temp-color:\s*color-mix\(\s*in oklch,\s*var\(--ember-hot\) calc\([^)]*var\(--heat, 0\)\),\s*var\(--steel\)\s*\);/,
     );
     expect(rule('[data-temp="cooler"]')).toMatch(
-      /--temp-color:\s*color-mix\(in srgb, var\(--frost\) calc\([^)]*var\(--heat, 0\)\), var\(--steel\)\);/,
+      /--temp-color:\s*color-mix\(\s*in oklch,\s*var\(--frost\) calc\([^)]*var\(--heat, 0\)\),\s*var\(--steel\)\s*\);/,
     );
   });
 
@@ -738,7 +746,8 @@ describe("Żar motion (spec 33 §1, §2)", () => {
       /animation:\s*ember-heat var\(--ember-heat\) var\(--ease-out\) var\(--motion-count\) both;/,
     );
     expect(rule(".ember-flash")).toMatch(
-      /animation:\s*ember-flash var\(--ember-flash\) var\(--ease-out\) both;/,
+      // Spec 35 P20: the shared confirmation tokens (the same 1400 ms and ease-out).
+      /animation:\s*ember-flash var\(--feedback-flash\) var\(--feedback-ease\) both;/,
     );
     expect(rule(".ember-spark")).toMatch(/animation:\s*ember-spark var\(--ember-heat\)/);
     for (const name of ["ember-heat", "ember-flash", "ember-spark"])
@@ -757,5 +766,46 @@ describe("Żar motion (spec 33 §1, §2)", () => {
     expect(reduced).not.toMatch(/data-temp|\.ember-hot|\.ember-figure/);
     // The number's glow stands still, half lit, instead of breathing.
     expect(reduced).toMatch(/\.ember-breath\s*\{\s*opacity:\s*0\.6;\s*\}/);
+  });
+});
+
+describe("nested radii (spec 35 P14)", () => {
+  const px = (name: string): number => {
+    const value = token(name);
+    const plain = /^(\d+(?:\.\d+)?)px$/.exec(value);
+    if (plain) return Number(plain[1]);
+    const nested =
+      /^max\(var\(--radius-min\), calc\(var\(--([\w-]+)\) - var\(--([\w-]+)\)\)\)$/.exec(value);
+    if (nested) return Math.max(px("radius-min"), px(nested[1]) - px(nested[2]));
+    const alias = /^var\(--([\w-]+)\)$/.exec(value);
+    if (alias) return px(alias[1]);
+    throw new Error(`--${name}: ${value}`);
+  };
+  const base = readFileSync("src/styles/base.css", "utf8");
+  /** The declarations of the rule whose selector list is exactly `selector`. */
+  const rule = (selector: string) => {
+    const start = base.indexOf(`\n${selector} {\n`);
+    expect(start, selector).toBeGreaterThan(-1);
+    return base.slice(start, base.indexOf("}", start));
+  };
+
+  it("makes every inner radius the outer one minus the gap, 4 px at least", () => {
+    expect(px("radius-min")).toBe(4);
+    for (const [inner, outer, gap] of [
+      ["radius-in-card", "radius-card", "space-5"],
+      ["radius-in-small", "radius-small", "space-1"],
+    ])
+      expect(px(inner), inner).toBe(Math.max(4, px(outer) - px(gap)));
+    expect(px("radius-in-card")).toBe(4);
+    expect(px("radius-in-small")).toBe(4);
+  });
+
+  it("uses them where a rounded box sits inside another", () => {
+    // The Damast plate in its card, the chart's plot in its card, an option in the tank list.
+    expect(rule(".damast-card > .damast-plate")).toMatch(/border-radius: var\(--radius-in-card\);/);
+    expect(rule(".card .chart-plot")).toMatch(/border-radius: var\(--radius-in-card\);/);
+    expect(rule(".combobox-option,\n.combobox-empty")).toMatch(
+      /border-radius: var\(--radius-in-small\);/,
+    );
   });
 });

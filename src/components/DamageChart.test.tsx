@@ -95,7 +95,7 @@ describe("reading the line chart (author, 22.11)", () => {
     expect(point.getAttribute("cx")).toBe(cursor.getAttribute("x1"));
     const text = spaced(tip(container)?.textContent);
     expect(text).toContain("Bitwa 99");
-    expect(text).toContain(readingDate(battles[3].time!, "pl"));
+    expect(text).toContain(spaced(readingDate(battles[3].time!, "pl")));
     expect(text).toContain("obrażenia 3 350");
     expect(text).toContain("średnia krocząca 2 900");
     expect(text).toContain("Synthetic Hills");
@@ -207,6 +207,17 @@ describe("the reading's tip stays in the chart and off the point", () => {
     }
   });
 
+  it("grows from its point: the transform origin is the point inside the tip (spec 35 D10)", () => {
+    for (const point of [
+      { x: 100, y: 100 },
+      { x: 590, y: 4 },
+      { x: 100, y: 196 },
+    ]) {
+      const place = placeTip(plot, size, point);
+      expect(place.origin).toBe(`${point.x - place.left}px ${point.y - place.top}px`);
+    }
+  });
+
   it("goes above or below the point when neither side has room", () => {
     const narrow = { width: 200, height: 200 };
     const low = placeTip(narrow, size, { x: 100, y: 150 });
@@ -219,5 +230,16 @@ describe("the reading's tip stays in the chart and off the point", () => {
     }
     expect(low.top + size.height).toBeLessThanOrEqual(150 - 6);
     expect(high.top).toBeGreaterThanOrEqual(40 + 6);
+  });
+});
+
+describe("the reading's day (spec 35 §4d)", () => {
+  it("names the day in words, then the time", () => {
+    const now = new Date(2026, 10, 25, 20, 0).getTime();
+    const at = (day: number) => new Date(2026, 10, day, 21, 14).getTime();
+    expect(readingDate(at(25), "pl", now)).toBe("dziś, 21:14");
+    expect(readingDate(at(24), "pl", now)).toBe("wczoraj, 21:14");
+    expect(readingDate(at(17), "pl", now).replace(/\s/gu, " ")).toBe("17 listopada, 21:14");
+    expect(readingDate(at(24), "en", now)).toBe("yesterday, 21:14");
   });
 });

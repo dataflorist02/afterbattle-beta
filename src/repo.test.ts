@@ -18,7 +18,7 @@ describe("E5 checkpoint checks (spec 20 E5 step 4, spec 25 §8)", () => {
     expect(existsSync("src/alpha.css")).toBe(false);
     for (const path of sources) {
       const text = readFileSync(path, "utf8");
-      expect(text, path).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+      expect(text, path).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(/);
       expect(text, path).not.toContain("alpha.css");
     }
   });

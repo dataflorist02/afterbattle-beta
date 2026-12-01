@@ -8,14 +8,16 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { HowItWorksContext } from "../../components/HelpLink";
+import { Icon } from "../../components/Icon";
 import { useLanguage } from "../../i18n/language";
 import { prefersReducedMotion } from "../../lib/motion";
 import type { DamastSession } from "../../types";
 import { plateGuide, type GuideKind } from "./guide";
 import type { DamastStats } from "./stats";
 
-/** Room kept between the popover and the window's edges, and between it and the button. */
-const MARGIN = 8;
+/** Spec 35 D13: room kept between a popup and the window's edges. */
+export const SAFE_EDGE = 16;
+/** Room between the popover and its button. */
 const GAP = 6;
 
 export interface PopoverPlace {
@@ -35,13 +37,21 @@ export function fitPopover(
   view: { width: number; height: number },
 ): PopoverPlace {
   let shift = 0;
-  if (anchor.left + size.width > view.width - MARGIN)
-    shift = view.width - MARGIN - size.width - anchor.left;
-  if (anchor.left + shift < MARGIN) shift = MARGIN - anchor.left;
-  const below = view.height - MARGIN - (anchor.bottom + GAP);
-  const above = anchor.top - GAP - MARGIN;
+  if (anchor.left + size.width > view.width - SAFE_EDGE)
+    shift = view.width - SAFE_EDGE - size.width - anchor.left;
+  if (anchor.left + shift < SAFE_EDGE) shift = SAFE_EDGE - anchor.left;
+  const below = view.height - SAFE_EDGE - (anchor.bottom + GAP);
+  const above = anchor.top - GAP - SAFE_EDGE;
   const side = below >= size.height || below >= above ? "below" : "above";
   return { shift, side };
+}
+
+/**
+ * Spec 35 D10: the popover grows from its button: the transform origin is the button's middle,
+ * on the edge of the popover that faces it.
+ */
+export function popoverOrigin(place: PopoverPlace, anchorWidth: number): string {
+  return `${anchorWidth / 2 - place.shift}px ${place.side === "below" ? "0" : "100%"}`;
 }
 
 /** The small mark in front of each row, drawn like the thing it names. */
@@ -84,6 +94,7 @@ export function DamastInfo({
   const openHow = useContext(HowItWorksContext);
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<PopoverPlace>({ shift: 0, side: "below" });
+  const [anchorWidth, setAnchorWidth] = useState(32);
   const id = `damast-info-${useId().replace(/[^\w-]/g, "")}`;
   const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -119,6 +130,7 @@ export function DamastInfo({
   useLayoutEffect(() => {
     if (!open || !wrap.current || !panel.current) return;
     const anchor = wrap.current.getBoundingClientRect();
+    if (anchor.width > 0) setAnchorWidth(anchor.width);
     setPlace(
       fitPopover(
         anchor,
@@ -162,45 +174,44 @@ export function DamastInfo({
         onKeyDown={onKeyDown}
         onKeyUp={onKeyUp}
       >
-        <svg viewBox="0 0 20 20" width={18} height={18} aria-hidden="true">
-          <circle cx={10} cy={10} r={8.25} fill="none" stroke="currentColor" strokeWidth={1.5} />
-          <path d="M10 9v5" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" />
-          <circle cx={10} cy={6.2} r={1.1} fill="currentColor" />
-        </svg>
+        <Icon name="info" />
       </button>
-      {open && (
-        <div
-          ref={panel}
-          id={id}
-          role="dialog"
-          aria-modal="false"
-          aria-label={tr("damastInfoOpen")}
-          className={
-            prefersReducedMotion() ? "damast-info-panel" : "damast-info-panel damast-info-in"
-          }
-          data-side={place.side}
-          style={{ "--info-shift": `${place.shift}px` } as CSSProperties}
+      {/* Spec 35 D18: one element, shown and hidden on a transition that can turn back. */}
+      <div
+        ref={panel}
+        hidden={!open}
+        id={id}
+        role="dialog"
+        aria-modal="false"
+        aria-label={tr("damastInfoOpen")}
+        className={prefersReducedMotion() ? "damast-info-panel" : "damast-info-panel popup-motion"}
+        data-side={place.side}
+        style={
+          {
+            "--info-shift": `${place.shift}px`,
+            "--popup-origin": popoverOrigin(place, anchorWidth),
+          } as CSSProperties
+        }
+      >
+        <ul className="damast-guide">
+          {rows.map((row) => (
+            <li key={row.kind} data-kind={row.kind}>
+              <LegendMark kind={row.kind} />
+              <span>{row.text}</span>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className="link damast-info-more"
+          onClick={() => {
+            setOpen(false);
+            openHow("damast");
+          }}
         >
-          <ul className="damast-guide">
-            {rows.map((row) => (
-              <li key={row.kind} data-kind={row.kind}>
-                <LegendMark kind={row.kind} />
-                <span>{row.text}</span>
-              </li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            className="link damast-info-more"
-            onClick={() => {
-              setOpen(false);
-              openHow("damast");
-            }}
-          >
-            {tr("damastInfoMore")}
-          </button>
-        </div>
-      )}
+          {tr("damastInfoMore")}
+        </button>
+      </div>
     </span>
   );
 }

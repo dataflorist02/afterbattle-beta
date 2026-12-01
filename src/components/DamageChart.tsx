@@ -1,9 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { useLanguage } from "../i18n/language";
-import { formatNumber } from "../lib/format";
+import { formatNumber, formatTime } from "../lib/format";
 import { prefersReducedMotion } from "../lib/motion";
 import type { Language } from "../types";
+import { relativeDay } from "../lib/dates";
 
 export const MAX_CHART_POINTS = 200;
 
@@ -52,14 +53,9 @@ export function chartX(index: number, count: number): number {
   return LEFT + (index / Math.max(1, count - 1)) * (WIDTH - LEFT - 4);
 }
 
-/** "20.11, 21:14": the battle's day and time in the reading. */
-export function readingDate(time: number, language: Language): string {
-  return new Intl.DateTimeFormat(language === "pl" ? "pl-PL" : "en-GB", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(time));
+/** "wczoraj, 21:14": the battle's day in words (spec 35 §4d) and its time in the reading. */
+export function readingDate(time: number, language: Language, now = Date.now()): string {
+  return `${relativeDay(time, now, language)}, ${formatTime(time, language)}`;
 }
 
 interface Size {
@@ -70,6 +66,8 @@ export interface TipPlace {
   left: number;
   top: number;
   side: "right" | "left" | "above" | "below";
+  /** Spec 35 D10: the point inside the tip, where it grows from (CSS transform-origin). */
+  origin: string;
 }
 
 /**
@@ -79,15 +77,18 @@ export interface TipPlace {
  */
 export function placeTip(plot: Size, tip: Size, point: { x: number; y: number }): TipPlace {
   const clamp = (value: number, max: number) => Math.max(0, Math.min(value, max));
+  const at = (left: number, top: number, side: TipPlace["side"]): TipPlace => ({
+    left,
+    top,
+    side,
+    origin: `${point.x - left}px ${point.y - top}px`,
+  });
   const top = clamp(point.y - tip.height / 2, plot.height - tip.height);
-  if (point.x + TIP_GAP + tip.width <= plot.width)
-    return { left: point.x + TIP_GAP, top, side: "right" };
-  if (point.x - TIP_GAP - tip.width >= 0)
-    return { left: point.x - TIP_GAP - tip.width, top, side: "left" };
+  if (point.x + TIP_GAP + tip.width <= plot.width) return at(point.x + TIP_GAP, top, "right");
+  if (point.x - TIP_GAP - tip.width >= 0) return at(point.x - TIP_GAP - tip.width, top, "left");
   const left = clamp(point.x - tip.width / 2, plot.width - tip.width);
-  if (point.y - TIP_GAP - tip.height >= 0)
-    return { left, top: point.y - TIP_GAP - tip.height, side: "above" };
-  return { left, top: clamp(point.y + TIP_GAP, plot.height - tip.height), side: "below" };
+  if (point.y - TIP_GAP - tip.height >= 0) return at(left, point.y - TIP_GAP - tip.height, "above");
+  return at(left, clamp(point.y + TIP_GAP, plot.height - tip.height), "below");
 }
 
 /**
@@ -300,7 +301,11 @@ export function DamageChart({
             data-side={place?.side}
             style={
               place
-                ? { left: `${place.left}px`, top: `${place.top}px` }
+                ? ({
+                    left: `${place.left}px`,
+                    top: `${place.top}px`,
+                    "--popup-origin": place.origin,
+                  } as CSSProperties)
                 : { left: 0, top: 0, visibility: "hidden" }
             }
             aria-hidden="true"

@@ -6,6 +6,7 @@ import { LanguageProvider } from "../i18n/language";
 import { sessionSentences } from "../lib/recap/session";
 import * as fx from "../test/fixtures";
 import { LoadedImage } from "../test/loadedImage";
+import { plain } from "../test/text";
 import { expectNoGluedNumbers } from "../test/glued";
 import { APP_VERSION } from "../release";
 import type { Language } from "../types";
@@ -240,29 +241,23 @@ describe("navigation and footer", () => {
 });
 
 describe("Session screen", () => {
-  it("shows the session summary under the numbers with a reference after each sentence (spec 30 §8)", async () => {
+  // Spec 35 P1: no fact badges any more; each sentence keeps its fact ids in data-facts.
+  it("shows the session summary under the numbers, its fact ids in the data (spec 30 §8)", async () => {
     await renderApp();
     expect(mocks.recap).toHaveBeenCalledWith("session", fx.summary().session.id);
     const card = screen.getByRole("region", { name: "Podsumowanie sesji" });
     const sentences = expandRecap(card);
     expect(sentences.length).toBeGreaterThanOrEqual(3);
     expect(sentences.length).toBeLessThanOrEqual(5);
-    expect(card.textContent).toMatch(/9 bitew/i);
+    expect(card.textContent).toMatch(/9\sbitew/i);
     expect(card.textContent).not.toMatch(/łeś|łaś/);
     expect(
       within(card).getByText(/Złożone z Twoich liczb według stałych reguł\./),
     ).toBeInTheDocument();
-    const wins = within(card).getByRole("button", { name: "Fakt F2: wygrane 6 z 9 (67%)" });
-    const figure = screen.getByText("6 z 9").closest(".figure")!;
-    fireEvent.mouseEnter(wins);
-    expect(figure).toHaveClass("recap-highlight");
-    fireEvent.mouseLeave(wins);
-    expect(figure).not.toHaveClass("recap-highlight");
-    // Survival has no number on the screen, so its reference shows a tooltip.
-    const survival = within(card).getByRole("button", { name: /^Fakt F6: przetrwanie do końca/ });
-    fireEvent.focus(survival);
-    expect(within(card).getByRole("tooltip")).toHaveTextContent(/3 z 9 bitew/);
-    fireEvent.blur(survival);
+    const cited = sentences.flatMap((sentence) =>
+      (sentence.getAttribute("data-facts") ?? "").split(" "),
+    );
+    expect(cited).toContain("F2");
     expect(within(card).queryByRole("tooltip")).not.toBeInTheDocument();
     expectNoCodes(document.body);
   });
@@ -270,7 +265,7 @@ describe("Session screen", () => {
   it("shows only the first sentence until 'Pokaż więcej (N)' opens the rest (spec 31 §3)", async () => {
     await renderApp();
     const card = screen.getByRole("region", { name: "Podsumowanie sesji" });
-    expect(card.querySelector(".recap-first")?.textContent).toMatch(/9 bitew/u);
+    expect(card.querySelector(".recap-first")?.textContent).toMatch(/9\sbitew/u);
     expect(within(card).queryAllByRole("listitem")).toHaveLength(0);
     const more = within(card).getByRole("button", { name: /^Pokaż więcej \(\d\)$/u });
     const hidden = Number(/\((\d)\)/u.exec(more.textContent ?? "")?.[1]);
@@ -297,22 +292,14 @@ describe("Session screen", () => {
     expect(localStorage.getItem("afterbattle-recap-expanded")).toBe("false");
   });
 
-  it("remembers the open summary for every screen, and drops highlights hidden by closing", async () => {
+  it("remembers the open summary for every screen", async () => {
     mocks.recap.mockImplementation((kind: string) =>
       Promise.resolve(kind === "battle" ? fx.battleRecap() : fx.sessionRecap()),
     );
     await renderApp();
     const card = screen.getByRole("region", { name: "Podsumowanie sesji" });
     fireEvent.click(within(card).getByRole("button", { name: /^Pokaż więcej/u }));
-    // A reference of a later sentence (damage, F3; F1 and F2 share the first) highlights its
-    // number; closing the card removes it.
-    const damage = within(card).getByRole("button", { name: /^Fakt F3:/u });
-    const figure = document.getElementById("recap-target-damage")!;
-    expect(card.querySelector(".recap-first")?.textContent).not.toMatch(/F3/u);
-    fireEvent.focus(damage);
-    expect(figure).toHaveClass("recap-highlight");
     fireEvent.click(within(card).getByRole("button", { name: "Pokaż mniej" }));
-    expect(figure).not.toHaveClass("recap-highlight");
     fireEvent.click(within(card).getByRole("button", { name: /^Pokaż więcej/u }));
 
     // One setting for all screens: the battle summary opens already expanded.
@@ -408,8 +395,8 @@ describe("Session screen", () => {
     const trend = screen.getByText("Coraz lepiej z każdą bitwą").closest(".moment")!;
     expect(trend).toHaveTextContent(/2\s000 → 4\s480/);
     expect(trend).toHaveTextContent("Każda kolejna bitwa z większymi obrażeniami niż poprzednia");
-    expect(tiles[0]).toHaveAccessibleName(/2\s000 obrażeń/);
-    expect(tiles[tiles.length - 1]).toHaveAccessibleName(/4\s480 obrażeń/);
+    expect(tiles[0]).toHaveAccessibleName(/2\s000\sobrażeń/);
+    expect(tiles[tiles.length - 1]).toHaveAccessibleName(/4\s480\sobrażeń/);
     cleanup();
     // Not every battle: averages, said plainly next to the numbers.
     mocks.sessionStory.mockResolvedValue(
@@ -436,7 +423,13 @@ describe("Session screen", () => {
   it("falls back to a plain title and no moments without a story", async () => {
     mocks.sessionStory.mockRejectedValue({ code: "database_error" });
     await renderApp();
-    expect(screen.getByRole("heading", { level: 1, name: "Dzisiejsza sesja" })).toBeInTheDocument();
+    // Spec 35 §4d: the session's day ("Dzisiejsza sesja", or the date of the fixture's day).
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: /^(Dzisiejsza sesja|Wczorajsza sesja|Przedwczorajsza sesja|Sesja z\s\d+\s\p{L}+)$/u,
+      }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Momenty sesji" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /obrażeń/ }).length).toBeGreaterThan(0);
     cleanup();
@@ -445,7 +438,7 @@ describe("Session screen", () => {
     );
     await renderApp();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Sesja: 9 bitew losowych" }),
+      screen.getByRole("heading", { level: 1, name: /^Sesja: 9\sbitew$/u }),
     ).toBeInTheDocument();
     cleanup();
     for (const [kind, title] of [
@@ -585,7 +578,7 @@ describe("Session screen", () => {
 });
 
 describe("Battle screen", () => {
-  it("shows the battle summary with references to the numbers (spec 30 §2, §8)", async () => {
+  it("shows the battle summary, its fact ids in the data (spec 30 §2, §8; spec 35 P1)", async () => {
     mocks.recap.mockImplementation((kind: string) =>
       Promise.resolve(kind === "battle" ? fx.battleRecap() : fx.sessionRecap()),
     );
@@ -598,12 +591,8 @@ describe("Battle screen", () => {
     expect(sentences.length).toBeGreaterThanOrEqual(3);
     expect(sentences[0].textContent).toMatch(/wygran/iu);
     expect(card.textContent).toMatch(/pierwsze miejsce w drużynie/u);
-    const damage = within(card).getByRole("button", { name: /^Fakt F5: obrażenia 5\s210/u });
-    const target = document.getElementById("recap-target-damage")!;
-    fireEvent.mouseEnter(damage);
-    expect(target).toHaveClass("recap-highlight");
-    fireEvent.mouseLeave(damage);
-    expect(target).not.toHaveClass("recap-highlight");
+    expect(card.querySelector("[data-facts~='F5']")).not.toBeNull();
+    expect(card.textContent).not.toMatch(/\bF\d\b/u);
     expectNoCodes(document.body);
   });
 
@@ -719,7 +708,7 @@ describe("Tanks screen", () => {
     await go("Czołgi");
     expect(screen.getByRole("heading", { name: "Alpha" })).toBeInTheDocument();
     const figures = screen.getByRole("group", {
-      name: "Ostatnie 10 bitew wobec średniej ze 100 ostatnich",
+      name: /^Ostatnie 10\sbitew wobec średniej ze 100 ostatnich$/u,
     });
     expect(within(figures).getByText(/2\s940/)).toBeInTheDocument();
     expect(within(figures).getByText(/^obrażenia, średnio 2\s702$/)).toBeInTheDocument();
@@ -728,11 +717,11 @@ describe("Tanks screen", () => {
       .getByRole("heading", { name: "Twoje mapy na tym czołgu" })
       .closest("section")!;
     const tiles = within(grid).getAllByRole("button");
-    expect(tiles[0]).toHaveAccessibleName(/^Najlepiej Synthetic Hills: średnio 3\s480 obrażeń/);
+    expect(tiles[0]).toHaveAccessibleName(/^Najlepiej Synthetic Hills: średnio 3\s480\sobrażeń/);
     expect(tiles[0]).toHaveClass("tile-best");
-    expect(tiles[1]).toHaveAccessibleName(/^Test Valley: średnio 2\s150 obrażeń/);
+    expect(tiles[1]).toHaveAccessibleName(/^Test Valley: średnio 2\s150\sobrażeń/);
     expect(
-      screen.getByRole("img", { name: /Wykres obrażeń w czasie, 120 punktów/ }),
+      screen.getByRole("img", { name: /Wykres obrażeń w czasie, 120\spunktów/ }),
     ).toBeInTheDocument();
     expectNoCodes(document.body);
   });
@@ -752,10 +741,11 @@ describe("Tanks screen", () => {
       `${key}${params ? JSON.stringify(params) : ""}`;
     const now = new Date(2026, 10, 14, 9, 0).getTime();
     const at = (day: number, hour = 21) => new Date(2026, 10, day, hour, 0).getTime();
-    expect(lastBattle(at(14, 1), now, "pl", tr as never)).toBe("lastToday");
-    expect(lastBattle(at(13, 23), now, "pl", tr as never)).toBe("lastYesterday");
-    expect(lastBattle(at(9), now, "pl", tr as never)).toBe('lastDaysAgo{"count":5}');
-    expect(lastBattle(at(1), now, "pl", tr as never)).toBe('lastOn{"date":"1 listopada 2026"}');
+    // Spec 35 §4d: "dziś", "wczoraj", "przedwczoraj", then the date without this year.
+    expect(lastBattle(at(14, 1), now, "pl", tr as never)).toBe('lastOn{"date":"dziś"}');
+    expect(lastBattle(at(13, 23), now, "pl", tr as never)).toBe('lastOn{"date":"wczoraj"}');
+    expect(lastBattle(at(12), now, "pl", tr as never)).toBe('lastOn{"date":"przedwczoraj"}');
+    expect(plain(lastBattle(at(9), now, "pl", tr as never))).toBe('lastOn{"date":"9 listopada"}');
     expect(lastBattle(null, now, "pl", tr as never)).toBeNull();
     expect(lastBattle(now + 1, now, "pl", tr as never)).toBeNull();
   });
@@ -1783,8 +1773,12 @@ describe("History screen", () => {
     );
     await flush();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // Spec 35 D17: the filter is a combobox; its list holds the tanks once they loaded.
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Czołg" }), { key: "ArrowDown" });
     expect(
-      within(screen.getByLabelText("Czołg")).getByRole("option", { name: "Alpha" }),
+      within(screen.getByRole("listbox", { name: "Czołg" })).getByRole("option", {
+        name: "Alpha",
+      }),
     ).toBeTruthy();
   });
 
@@ -1793,7 +1787,7 @@ describe("History screen", () => {
     await go("Historia");
     fireEvent.click(screen.getByRole("radio", { name: "Sesje" }));
     await flush();
-    expect(screen.getAllByRole("button", { name: /9 bitew/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /9\sbitew/ }).length).toBeGreaterThan(0);
   });
 });
 
@@ -1807,11 +1801,11 @@ describe("weekly report (E7)", () => {
     expect(screen.getByText(/^9–15 listopada, 39 bitew do tej pory$/)).toBeInTheDocument();
     const goals = screen.getByRole("region", { name: "Cele tygodnia" });
     expect(
-      within(goals).getByRole("heading", { name: "Przeżyj co najmniej 35% bitew" }),
+      within(goals).getByRole("heading", { name: /^Przeżyj co najmniej 35%\sbitew$/u }),
     ).toBeInTheDocument();
     expect(
       within(goals).getByRole("heading", {
-        name: /Na Alpha średnio co najmniej 3\s300 obrażeń z asystą/,
+        name: /Na Alpha średnio co najmniej 3\s300\sobrażeń z asystą/,
       }),
     ).toBeInTheDocument();
     // Spec 33 §4: where the goals come from is in "Jak to działa" (Twoja średnia), behind a "?".
@@ -1860,7 +1854,7 @@ describe("weekly report (E7)", () => {
     expect(screen.getByText("poprzednio za mało bitew")).toBeInTheDocument();
     expect(screen.queryByText("WN8")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Bez celów: za mało wcześniejszych bitew \(3 bitew/),
+      screen.getByText(/Bez celów: za mało wcześniejszych bitew \(3 bitwy/),
     ).toBeInTheDocument();
   });
 
@@ -1879,13 +1873,13 @@ describe("weekly report (E7)", () => {
     );
     await renderApp();
     await go("Cele");
-    expect(screen.getByText("2 z 3 celów osiągnięte w 46 bitwach.")).toBeInTheDocument();
+    expect(screen.getByText("Osiągnięte cele: 2 z 3, w 46 bitwach.")).toBeInTheDocument();
     cleanup();
     mocks.weeklyReport.mockRejectedValue({ code: "database_error" });
     await renderApp();
     await go("Cele");
     expect(screen.getByRole("alert")).toHaveTextContent("Zapis lub odczyt danych się nie powiódł");
-    expect(screen.getByRole("heading", { name: "Wyzwania na 5 bitew" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Wyzwania na 5\sbitew$/u })).toBeInTheDocument();
   });
 });
 
@@ -1899,12 +1893,8 @@ describe("Goals screen", () => {
     expect(mocks.recap).toHaveBeenCalledWith("week", "current");
     const card = screen.getByRole("region", { name: "Podsumowanie tygodnia" });
     expect(expandRecap(card).length).toBeGreaterThanOrEqual(3);
-    const survival = within(card).getByRole("button", { name: /^Fakt F3: przetrwanie 92%/u });
-    fireEvent.mouseEnter(survival);
-    expect(document.getElementById("recap-target-indicator-survival")).toHaveClass(
-      "recap-highlight",
-    );
-    fireEvent.mouseLeave(survival);
+    expect(card.querySelector("[data-facts~='F3']")).not.toBeNull();
+    expect(card.textContent).not.toMatch(/\bF\d\b/u);
   });
 
   it("says only that the week has too few battles under 15", async () => {
@@ -1939,7 +1929,7 @@ describe("Goals screen", () => {
     expect(
       screen.getByText(/Na Alpha: co najmniej 1\s900 obrażeń w 3 z 5 bitew/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "2 z 5 bitew celu" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^2 z 5\sbitew celu$/u })).toBeInTheDocument();
     const title = screen.getByRole("heading", { name: /Na Alpha: co najmniej/ });
     expect(within(title).getByRole("img", { name: "Alpha" })).toBeInTheDocument();
     expect(document.querySelector("main .map-backdrop")).toBeNull();
@@ -2226,10 +2216,10 @@ describe("Settings screen", () => {
     expect(screen.getByText(/trzymane tylko w pamięci/)).toBeInTheDocument();
     expect(
       screen.getByText(
-        /2\s013 bitew przeliczono, 188 nielosowych pominięto, 3 pełnych bitew bez pliku/,
+        /przeliczone bitwy: 2\s013, pominięte nielosowe: 188, pełne bitwy bez pliku: 3/,
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/niepełnych zapisów bitew/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/niepełne zapisy bitew/)).not.toBeInTheDocument();
     expectNoCodes(document.body);
   });
 
@@ -2248,12 +2238,12 @@ describe("Settings screen", () => {
     );
     await renderApp();
     await go("Ustawienia");
-    expect(screen.getByText(/123 bitew przeliczono/)).toHaveTextContent(
-      "2 pełnych bitew bez pliku",
+    expect(screen.getByText(/przeliczone bitwy: 123/)).toHaveTextContent(
+      "pełne bitwy bez pliku: 2",
     );
     expect(
       screen.getByText(
-        "Pominięto 503 niepełnych zapisów bitew i 14 pustych sesji. Zostają w kopii zapasowej.",
+        "Pominięte niepełne zapisy bitew: 503, puste sesje: 14. Zostają w kopii zapasowej.",
       ),
     ).toBeInTheDocument();
     expectNoCodes(document.body);
@@ -2362,7 +2352,7 @@ describe("screen states (spec 25 §5)", () => {
       expect(screen.getByText(/^Czołg średni, X poziom, 214 bitew/)).toBeInTheDocument();
       expect(screen.getByText(/2\s940/)).toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: /Synthetic Hills: średnio 3\s480 obrażeń/ }),
+        screen.getByRole("button", { name: /Synthetic Hills: średnio 3\s480\sobrażeń/ }),
       ).toBeInTheDocument();
       expect(main().textContent).not.toMatch(/WN8/);
     });
@@ -2460,7 +2450,7 @@ describe("screen states (spec 25 §5)", () => {
       await go("Cele");
       expect(
         screen.getByText(
-          "Po sesji z co najmniej 3 bitwami na jednym czołgu pojawią się tu propozycje celów.",
+          "Gdy w sesji zagrasz co najmniej 3 bitwy jednym czołgiem, pojawią się tu propozycje celów.",
         ),
       ).toBeInTheDocument();
       expect(mocks.challengeSuggestions).not.toHaveBeenCalled();
@@ -2539,7 +2529,7 @@ describe("screen states (spec 25 §5)", () => {
       await go("Historia");
       fireEvent.click(screen.getByRole("radio", { name: "Sesje" }));
       await flush();
-      expect(screen.getAllByRole("button", { name: /9 bitew/ }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("button", { name: /9\sbitew/ }).length).toBeGreaterThan(0);
       expect(main().textContent).not.toMatch(/WN8/);
     });
   });
@@ -2752,7 +2742,7 @@ describe("Tank screen: against the players in your battles (spec 32 §3)", () =>
     await openTanks();
     expect(mocks.referenceTables).toHaveBeenCalled();
     const card = section();
-    expect(card).toHaveTextContent(/Czołgi średnie X poziomu: 5\s354 wyników innych graczy/u);
+    expect(card).toHaveTextContent(/Czołgi średnie X poziomu: 5\s354\swyniki innych graczy/u);
     // Spec 33 §4: what the marker means is in "Jak to działa" (Na tle graczy), behind the "?".
     expect(card).not.toHaveTextContent(/Znacznik: Twoja mediana/u);
     expect(
@@ -2956,7 +2946,7 @@ describe("Overview and the start screen (spec 32 §4)", () => {
     // A small line chart per metric, described in words.
     expect(within(trends).getAllByRole("img")).toHaveLength(3);
     expect(within(trends).getAllByRole("img")[0]).toHaveAccessibleName(
-      /Obrażenia w 10 punktach ostatnich 100 bitew/u,
+      /Obrażenia w 10\spunktach ostatnich 100\sbitew/u,
     );
     expect(trends).toHaveTextContent(/Obrażenia\s*2\s702/u);
     expect(trends).toHaveTextContent(/poprzednio 2\s600/u);
@@ -2981,9 +2971,9 @@ describe("Overview and the start screen (spec 32 §4)", () => {
     ).toBeInTheDocument();
     const rows = within(tanks).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringMatching(/^Bravo.*średni X.*64 bitwy.*88\..*w średnich X$/u),
-      expect.stringMatching(/^Alpha.*131 bitew.*81\..*w średnich X$/u),
-      expect.stringMatching(/^Charlie.*41 bitew.*79\..*w średnich X$/u),
+      expect.stringMatching(/^Bravo.*średni X.*64\sbitwy.*88\..*w średnich X$/u),
+      expect.stringMatching(/^Alpha.*131\sbitew.*81\..*w średnich X$/u),
+      expect.stringMatching(/^Charlie.*41\sbitew.*79\..*w średnich X$/u),
     ]);
     expect(tanks).toHaveTextContent(
       /Najczęściej grane: Alpha \(214\), Bravo \(174\), Charlie \(134\)/u,
@@ -3028,7 +3018,7 @@ describe("Overview and the start screen (spec 32 §4)", () => {
     const tiles = within(background).getAllByRole("listitem");
     expect(tiles.map((tile) => tile.textContent)).toEqual([
       expect.stringMatching(/^średnie X\s*58\.$/u),
-      expect.stringMatching(/^lekkie VI\s*Tło od 200 wyników, masz 120\.$/u),
+      expect.stringMatching(/^lekkie VI\s*Tło od 200\swyników, masz 120\.$/u),
     ]);
     // Four columns, no holes: one value tile (1) and the collecting tile widened to 3.
     expect(tiles[0].style.gridColumn).toBe("");
@@ -3066,7 +3056,7 @@ describe("Overview and the start screen (spec 32 §4)", () => {
     );
     await openOverview();
     expect(block("Czołgi")).toHaveTextContent(
-      "Pojawią się, gdy czołg ma 10 bitew w grupie z co najmniej 200 wynikami innych graczy.",
+      "Pojawią się, gdy czołg ma 10 bitew w grupie, a grupa co najmniej 200 wyników innych graczy.",
     );
     expect(block("Czołgi")).toHaveTextContent(/Najczęściej grane: Alpha \(214\)/u);
   });
@@ -3508,7 +3498,34 @@ describe("Żar (spec 33)", () => {
       expect(cells[1]).toHaveAccessibleName(/cieplej niż zwykle/u);
       // The axis counts sessions, not days (author's fixup after the E13 checkpoint).
       const ends = Array.from(document.querySelectorAll(".thermogram-ends > span"));
-      expect(ends.map((end) => end.textContent)).toEqual(["2 sesje temu", "ostatnia sesja"]);
+      expect(ends.map((end) => plain(end.textContent))).toEqual(["2 sesje temu", "ostatnia sesja"]);
+    });
+
+    it("names a thermogram cell's day without this year's number (author, 25.11)", async () => {
+      // session-0 started on 11 November 2026, the running session on 12 November.
+      vi.setSystemTime(new Date(2026, 10, 25, 20));
+      try {
+        await renderApp();
+        await go("Historia");
+        const cells = within(screen.getByRole("list", { name: /Termogram/u })).getAllByRole(
+          "listitem",
+        );
+        expect(plain(cells[0].getAttribute("aria-label"))).toMatch(/^11 listopada: /u);
+        expect(cells[0].getAttribute("aria-label")).not.toMatch(/2026/u);
+        cleanup();
+        vi.setSystemTime(new Date(2027, 0, 10, 20));
+        await renderApp();
+        await go("Historia");
+        expect(
+          plain(
+            within(screen.getByRole("list", { name: /Termogram/u }))
+              .getAllByRole("listitem")[0]
+              .getAttribute("aria-label"),
+          ),
+        ).toMatch(/^11 listopada 2026: /u);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("labels the axis of a full thermogram '30 sesji temu', in English too", async () => {
@@ -3529,11 +3546,11 @@ describe("Żar (spec 33)", () => {
       expect(
         within(screen.getByRole("list", { name: /Termogram/u })).getAllByRole("listitem"),
       ).toHaveLength(30);
-      expect(ends()).toEqual(["30 sesji temu", "ostatnia sesja"]);
+      expect(ends().map(plain)).toEqual(["30 sesji temu", "ostatnia sesja"]);
       cleanup();
       await renderApp("en");
       await go("History");
-      expect(ends()).toEqual(["30 sessions ago", "latest session"]);
+      expect(ends().map(plain)).toEqual(["30 sessions ago", "latest session"]);
     });
 
     it("marks every battle row by its damage against the own average on that tank", async () => {
@@ -3586,8 +3603,10 @@ describe("Żar (spec 33)", () => {
       const cards = Array.from(document.querySelectorAll(".damast-tile"));
       expect(cards).toHaveLength(2);
       expect(cards.map((card) => card.getAttribute("data-temp"))).toEqual(["warmer", "cooler"]);
-      expect(cards[0]).toHaveTextContent(/9 bitew · cieplej/u);
-      expect(cards[1]).toHaveTextContent(/9 bitew · chłodniej/u);
+      // Author, 25.11: the temperature is the caption's second line, whole.
+      expect(cards[0].querySelector(".damast-tile-when")).toHaveTextContent(/9 bitew$/u);
+      expect(cards[0].querySelector(".damast-tile-temp")).toHaveTextContent(/^cieplej$/u);
+      expect(cards[1].querySelector(".damast-tile-temp")).toHaveTextContent(/^chłodniej$/u);
       expect(document.querySelectorAll(".thermogram-cell")).toHaveLength(2);
     });
   });
@@ -3625,6 +3644,21 @@ describe("Żar (spec 33)", () => {
       expect(dot("Alpha")).not.toBeNull();
       expect(dot("Bravo")).toBeNull();
       expect(dot("Charlie")).toBeNull();
+    });
+
+    it("keeps the place of every dot before the temperatures arrive (spec 35 D4)", async () => {
+      mocks.vehicleTemperatures.mockReturnValue(new Promise(() => {}));
+      await renderApp();
+      await go("Czołgi");
+      await flush();
+      const rows = within(screen.getByRole("navigation", { name: "Czołgi" })).getAllByRole(
+        "button",
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(row.querySelector(".tank-dot-slot"), row.textContent ?? "").not.toBeNull();
+        expect(row.querySelector(".tank-dot")).toBeNull();
+      }
     });
 
     it("leaves the dot out while the last 100 hold fewer than 10 counted battles", async () => {
@@ -3695,6 +3729,23 @@ describe("Żar (spec 33)", () => {
       const damage = container.querySelector(".battle-hero-damage") as HTMLElement;
       expect(damage).toHaveTextContent(/zwykle 3\s000/u);
       expect(damage.querySelectorAll(".ember-heat")).toHaveLength(1);
+    });
+
+    it("writes the battle's year only when it is not this year (author, 25.11)", async () => {
+      vi.setSystemTime(new Date(2026, 10, 25, 20));
+      try {
+        const { container } = await openBattle();
+        const meta = () => plain(container.querySelector(".battle-hero-meta")?.textContent);
+        expect(meta()).toMatch(/^12 listopada \d+:\d+, bitwa trwała/u);
+        cleanup();
+        vi.setSystemTime(new Date(2027, 0, 10, 20));
+        const later = await openBattle();
+        expect(plain(later.container.querySelector(".battle-hero-meta")?.textContent)).toMatch(
+          /^12 listopada 2026 \d+:\d+, bitwa trwała/u,
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("cools it below the own average", async () => {
@@ -3903,7 +3954,7 @@ describe("Żar (spec 33)", () => {
       );
       expect(entry).toHaveTextContent(new RegExp(`od ${MIN_SESSION_BATTLES} bitew w sesji`, "u"));
       expect(entry).toHaveTextContent(
-        new RegExp(`co najmniej ${MIN_BASELINE_BATTLES} wcześniejszymi bitwami`, "u"),
+        new RegExp(`co najmniej ${MIN_BASELINE_BATTLES} bitew wcześniej`, "u"),
       );
       expect(entry).toHaveTextContent(new RegExp(`od ${DAMAGE_THRESHOLD_PERCENT}%`, "u"));
       expect(entry).toHaveTextContent(
@@ -3926,17 +3977,18 @@ describe("Żar (spec 33)", () => {
       expect([rows, approximate, own]).toEqual([200, 50, 10]);
       expect(entry).toHaveTextContent(new RegExp(`od ${rows} wyników`, "u"));
       expect(entry).toHaveTextContent(new RegExp(`od ${approximate} orientacyjnie`, "u"));
-      expect(entry).toHaveTextContent(new RegExp(`mediana od ${own} Twoich bitew`, "u"));
+      expect(entry).toHaveTextContent(new RegExp(`mediana od ${own} bitew w grupie`, "u"));
       expect(entry).toHaveTextContent(/od VI poziomu/u);
       expect(entry).toHaveTextContent(/50 = środek graczy/u);
       // The A-1 legend as a sentence lives here; on the screen only its signs stay.
       expect(entry).toHaveTextContent(/Pasek: środkowa połowa graczy/u);
     });
 
-    it("summaries: templates and references", async () => {
+    // Spec 35 P1: the fact badges left the screens, so the entry no longer speaks of references.
+    it("summaries: templates", async () => {
       const entry = await openEntry("Podsumowania");
       expect(entry).toHaveTextContent(/według stałych reguł/u);
-      expect(entry).toHaveTextContent(/odnośnik/u);
+      expect(entry).not.toHaveTextContent(/odnośnik/u);
     });
 
     it("the temperature with the thresholds of the code", async () => {
@@ -4095,19 +4147,21 @@ describe("Żar (spec 33)", () => {
      * player reads for itself (insights and the first summary sentence).
      */
     const DATA_AND_CONTENT: RegExp[] = [
-      /^(Dzisiejsza|Ostatnia) sesja: Od \d+:\d+, \d+ bitew losowych, (aktywna|zakończona)$/u,
-      /^\d+ listopada 2026,? \d+:\d+.*(bitwa trwała|bitew)/u,
+      /^(Dzisiejsza sesja|Wczorajsza sesja|Przedwczorajsza sesja|Sesja z \d+ \p{L}+( \d{4})?): Od \d+:\d+, bitwy losowe: \d+, (aktywna|zakończona)$/u,
+      /^\d+ listopada( \d{4})?,? \d+:\d+.*(bitwa trwała|bitew)/u,
+      // Spec 35 P9: the card's name, its hours and its temperature under the fact heading.
+      /^Ostatnia sesja · \d+:\d+–\d+:\d+( · \p{L}+( \p{L}+)* niż zwykle)?$/u,
       /^Poziomy \d+ i \d+, plutony: \d+ i \d+$/u,
       /^· \p{L}+ [IVX]+ · \d+ bit(wy|ew)$/u,
       /^Najczęściej grane: /u,
       /^Czołg \p{L}+, [IVX]+ poziom, \d+ bitew, ostatnia /u,
-      /^Czołgi \p{L}+ [IVX]+ poziomu: [\d\s]+ wyników innych graczy\.$/u,
+      /^Czołgi \p{L}+ [IVX]+ poziomu: [\d\s]+ wynik(i|ów) innych graczy\.$/u,
       /^\d+–\d+ listopada, \d+ bitew do tej pory$/u,
       /^Wyzwania na 5 bitew w tym tygodniu: ukończone \d+, nieudane \d+, porzucone \d+\.$/u,
       /^\d+ \d+ z \d+ bitew, \d+ udanych$/u,
       /^Potrzeba \d+ udanych bitew z \d+\. Twoja średnia [\d\s]+$/u,
       /^\d+ z \d+ bitew miało jednostronny przebieg$/u,
-      /^o \d+% (więcej|mniej) niż zwykle \([\d\s]+\)\?porównano \d+ z \d+ bitew$/u,
+      /^o \d+% (więcej|mniej) niż zwykle \([\d\s]+\)\??porównano \d+ z \d+ bitew$/u,
       // Insights of the session and the first summary sentence: findings, not how they are found.
       /^W tej sesji zadajesz o \d+% (więcej|mniej) obrażeń niż zwykle/u,
       /^Na \p{L}+ (zadajesz|przeżywasz|masz) /u,
@@ -4192,7 +4246,7 @@ describe("Żar (spec 33)", () => {
       const battles = open("Które bitwy się liczą");
       expect(battles).toHaveTextContent(/Jednostronny przebieg to tylko kontekst/u);
       const average = open("Twoja średnia");
-      expect(average).toHaveTextContent(/średnia z 10 kolejnych bitew/u);
+      expect(average).toHaveTextContent(/średnia z kolejnych 10 bitew/u);
       expect(average).toHaveTextContent(/Twoja mediana z 4 tygodni plus 5 punktów/u);
       expect(average).toHaveTextContent(/Twoja średnia z 4 tygodni plus 10%/u);
       expect(average).toHaveTextContent(/Wygrane: tylko kontekst, nigdy cel/u);
@@ -4341,7 +4395,7 @@ describe("Damast (spec 34)", () => {
       "damast-numbers",
     ]);
     const spaced = (text: string | null) => (text ?? "").replace(/\s/gu, " ");
-    expect(spaced(summary.children[0].textContent)).toMatch(/^Sesja \d{2}\.\d{2} · 9 bitew$/u);
+    expect(spaced(summary.children[0].textContent)).toMatch(/^Sesja \d+ \p{L}+ · 9 bitew$/u);
     const numbers = summary.children[1];
     expect(Array.from(numbers.children).map((child) => child.className)).toEqual([
       "damast-headline",
@@ -4509,7 +4563,13 @@ describe("Damast (spec 34)", () => {
   });
 
   it("saves the card through the backend's save dialog and says so", async () => {
+    // The session is from this year (11 November 2026): the screen leaves the year out, the
+    // card writes it (author, 25.11: a saved picture outlives the year).
+    vi.setSystemTime(new Date(2026, 10, 25, 20));
     await openEnded();
+    expect(plain(document.querySelector(".damast-title")?.textContent)).toBe(
+      "Sesja 11 listopada · 9 bitew",
+    );
     const drawn: string[] = [];
     const context = new Proxy({} as Record<string | symbol, unknown>, {
       get(target, name) {
@@ -4549,6 +4609,8 @@ describe("Damast (spec 34)", () => {
       .getByRole("region", { name: "Damast" })
       .querySelector(".damast-actions [aria-live='polite']") as HTMLElement;
     expect(live).toHaveTextContent("Zapisano kartę.");
+    // Spec 35 P20: the same flash as every other confirmation.
+    expect(live.querySelector(".ember-flash")).not.toBeNull();
     act(() => {
       vi.advanceTimersByTime(3_900);
     });
@@ -4559,6 +4621,7 @@ describe("Damast (spec 34)", () => {
     expect(live).toHaveTextContent("");
     vi.useRealTimers();
     expect(drawn).toContain("AFTERBATTLE");
+    expect(drawn.map(plain)).toContain("Sesja 11 listopada 2026 · 9 bitew");
     // Nothing from the data that names a player or a battle reaches the card.
     for (const text of drawn) expect(text).not.toMatch(/session-0|battle-|Alpha|Bravo|Synthetic/u);
   });
@@ -4617,15 +4680,18 @@ describe("Damast in History (spec 34)", () => {
     expect(mocks.putDamastTile).not.toHaveBeenCalled();
     expect(mocks.damastSessions.mock.calls.map((call) => call[1])).toEqual(Array(7).fill(30));
     // Newest first, with the battle bar (no spark) under each plate.
-    const { formatDate, formatNumber } = await import("../lib/format");
+    const { formatNumber } = await import("../lib/format");
+    const { dateInWords } = await import("../lib/dates");
     const spaced = (text: string | null) => (text ?? "").replace(/\s/gu, " ");
     expect(spaced(tiles[0].textContent)).toContain(
-      spaced(formatDate(all[0].session.startedAt, "pl")),
+      spaced(dateInWords(all[0].session.startedAt, Date.now(), "pl")),
     );
     expect(spaced(tiles[0].textContent)).toContain(spaced(`${formatNumber(all[0].wn8, "pl")} WN8`));
     expect(tiles[0].querySelectorAll(".damast-dot")).toHaveLength(9);
     expect(container.querySelector(".damast-tiles .damast-best")).toBeNull();
-  });
+    // 200 plates with their bars take jsdom over the default 5 s on a busy machine; the budget
+    // is for the test environment, not for the app.
+  }, 20_000);
 
   it("draws a plate missing from the cache once, in the worker, and keeps it", async () => {
     pagesOf(3);
@@ -4648,6 +4714,51 @@ describe("Damast in History (spec 34)", () => {
     expect(container.querySelectorAll(".damast-tile").length).toBeGreaterThan(0);
     expect(container.querySelector(".damast-info, .damast-info-button")).toBeNull();
     expect(screen.queryByRole("button", { name: "Jak czytać tę płytkę" })).toBeNull();
+  });
+
+  it("writes a plate's year only when it is not this year (author, 25.11)", async () => {
+    vi.setSystemTime(new Date(2026, 10, 25, 20));
+    try {
+      mocks.damastSessions.mockResolvedValue(
+        fx.damastPage([
+          fx.damastSession("session-d0", new Date(2026, 10, 19, 18).getTime()),
+          fx.damastSession("session-d1", new Date(2025, 10, 19, 18).getTime(), { wn8: 1_900 }),
+        ]),
+      );
+      const { container } = await openSessions();
+      const captions = Array.from(container.querySelectorAll(".damast-tile-caption")).map(
+        (caption) => plain(caption.textContent),
+      );
+      expect(captions).toHaveLength(2);
+      expect(captions[0]).toMatch(/^19 listopada · 9 bitew/u);
+      expect(captions[0]).not.toMatch(/2026/u);
+      expect(captions[1]).toMatch(/^19 listopada 2025 · 9 bitew/u);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("writes a plate's caption in whole lines: date and battles, then the temperature (author, 25.11)", async () => {
+    pagesOf(1);
+    const { container } = await openSessions();
+    const caption = container.querySelector(".damast-tile-caption")!;
+    // Left: the date and the battles on the first line, the temperature as the second line,
+    // whole; right: WN8 with its label, on the first line's baseline.
+    expect(Array.from(caption.children).map((child) => child.className)).toEqual([
+      "damast-tile-facts",
+      "damast-tile-wn8",
+    ]);
+    const facts = caption.children[0];
+    expect(Array.from(facts.children).map((child) => child.className)).toEqual([
+      "damast-tile-when",
+      "damast-tile-temp",
+    ]);
+    const when = facts.children[0].textContent ?? "";
+    expect(plain(when)).toMatch(/^\d+ listopada · 9 bitew$/u);
+    // The line may break only at the dot, never inside the date or the count.
+    expect(when.split(" · ").every((part) => !part.includes(" "))).toBe(true);
+    expect(facts.children[1]).toHaveTextContent(/^cieplej$/u);
+    expect(plain(caption.children[1].textContent)).toMatch(/^\d \d{3} WN8$/u);
   });
 
   it("lets only the record session glow", async () => {
@@ -4695,3 +4806,306 @@ describe("Damast in History (spec 34)", () => {
 function damastTileKey(index: number): string {
   return tileKeyOf(damastStats(fx.damastSessions(index + 1)[index]).plate);
 }
+
+describe("affordance of clickable cards, tiles and rows (spec 35 D16)", () => {
+  const CLICKABLE = ".table-row, .hrow, .tile, .map-tile, .damast-tile, .overview-link";
+
+  /**
+   * Every card, tile and row that opens something lifts on hover and shows "Otwórz ›". The
+   * Damast plates are the exception (author, 25.11, to D16): "Otwórz ›" sat over the WN8 label,
+   * so a plate only lifts and gets lighter, with the pointer and the focus ring.
+   */
+  function expectAffordance(container: HTMLElement, least: number) {
+    const items = Array.from(container.querySelectorAll<HTMLElement>(CLICKABLE));
+    expect(items.length).toBeGreaterThanOrEqual(least);
+    for (const item of items) {
+      expect(item.tagName, item.className).toBe("BUTTON");
+      expect(item, item.className).toHaveClass("clickable");
+      const hint = item.querySelector(".open-hint");
+      if (item.classList.contains("damast-tile")) {
+        expect(hint, item.className).toBeNull();
+        expect(item.querySelector("svg.icon"), item.className).toBeNull();
+        expect(item).not.toHaveTextContent(/Otwórz|›/u);
+        continue;
+      }
+      expect(hint, item.className).not.toBeNull();
+      expect(hint).toHaveAttribute("aria-hidden", "true");
+      expect(hint?.querySelector("svg.icon")).not.toBeNull();
+    }
+    // A card that opens nothing does not react to the pointer.
+    for (const card of Array.from(container.querySelectorAll<HTMLElement>(".card")))
+      if (card.tagName !== "BUTTON") expect(card, card.className).not.toHaveClass("clickable");
+  }
+
+  it("marks the battle tiles of Session", async () => {
+    const { container } = await renderApp();
+    expectAffordance(container, 1);
+    expect(container.querySelector(".battle-strip .tile.clickable")).not.toBeNull();
+  });
+
+  it("marks the rows and the session plates of History", async () => {
+    const { container } = await renderApp();
+    await go("Historia");
+    expect(container.querySelector(".hrow.clickable")).not.toBeNull();
+    expectAffordance(container, 1);
+    fireEvent.click(screen.getByRole("radio", { name: "Sesje" }));
+    await flush();
+    expect(container.querySelector(".damast-tile.clickable")).not.toBeNull();
+    expectAffordance(container, 1);
+  });
+
+  it("marks the map tiles and the battle rows of Tanks and the links of Overview", async () => {
+    const { container } = await renderApp();
+    await go("Czołgi");
+    expect(container.querySelector(".map-tile.clickable")).not.toBeNull();
+    expect(container.querySelector(".table-row.clickable")).not.toBeNull();
+    expectAffordance(container, 2);
+    await go("Przegląd");
+    expect(container.querySelector(".overview-link.clickable")).not.toBeNull();
+    expectAffordance(container, 1);
+  });
+
+  it("shows the word only on the larger cards; rows and small tiles carry the arrow alone", async () => {
+    const { container } = await renderApp();
+    await go("Czołgi");
+    expect(container.querySelector(".map-tile .open-hint")).toHaveTextContent("Otwórz");
+    expect(container.querySelector(".table-row .open-hint")?.textContent).toBe("");
+  });
+});
+
+describe("the tank filter as a combobox (spec 35 D17)", () => {
+  it("filters History by a tank chosen with the keyboard", async () => {
+    await renderApp();
+    await go("Historia");
+    const input = screen.getByRole("combobox", { name: "Czołg" });
+    fireEvent.change(input, { target: { value: "brav" } });
+    expect(
+      within(screen.getByRole("listbox", { name: "Czołg" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Bravo"]);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await flush();
+    expect(input).toHaveValue("Bravo");
+    expect(mocks.battleHistory).toHaveBeenLastCalledWith(
+      expect.objectContaining({ vehicleId: 102 }),
+    );
+  });
+
+  it("chooses a tank on Tanks from the combobox above the list", async () => {
+    await renderApp();
+    await go("Czołgi");
+    const input = screen.getByRole("combobox", { name: "Czołg" });
+    fireEvent.change(input, { target: { value: "char" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await flush();
+    expect(
+      within(screen.getByRole("navigation", { name: "Czołgi" })).getByRole("button", {
+        name: /Charlie/u,
+      }),
+    ).toHaveAttribute("aria-current", "true");
+  });
+});
+
+describe("cascade over at most 8 items (spec 35 D14)", () => {
+  const staggers = (items: Element[]) =>
+    items.map((item) => (item as HTMLElement).style.getPropertyValue("--stagger"));
+
+  it("caps the stagger of the Session tiles at the eighth", async () => {
+    mocks.sessionSummary.mockResolvedValue(fx.summary(12));
+    const { container } = await renderApp();
+    const values = staggers(Array.from(container.querySelectorAll(".battle-strip .strip-item")));
+    expect(values).toEqual(["0", "1", "2", "3", "4", "5", "6", "7", "7", "7", "7", "7"]);
+  });
+
+  it("cascades the plates of History the same way", async () => {
+    mocks.damastSessions.mockResolvedValue(fx.damastPage(fx.damastSessions(10)));
+    const { container } = await renderApp();
+    await go("Historia");
+    fireEvent.click(screen.getByRole("radio", { name: "Sesje" }));
+    await flush();
+    const values = staggers(Array.from(container.querySelectorAll(".damast-tiles > li")));
+    expect(values).toEqual(["0", "1", "2", "3", "4", "5", "6", "7", "7", "7"]);
+  });
+});
+
+describe("Jak to działa opens and closes on a transition (spec 35 D18)", () => {
+  it("keeps every entry's body in place, open or inert", async () => {
+    const { container } = await renderApp();
+    await go("Ustawienia");
+    const bodies = Array.from(container.querySelectorAll<HTMLElement>(".how-body"));
+    expect(bodies.length).toBeGreaterThan(3);
+    for (const body of bodies) {
+      expect(body).not.toHaveAttribute("hidden");
+      expect(body).toHaveAttribute("data-open", "false");
+      expect(body).toHaveAttribute("inert");
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Które bitwy się liczą" }));
+    const open = bodies.filter((body) => body.getAttribute("data-open") === "true");
+    expect(open).toHaveLength(1);
+    expect(open[0]).not.toHaveAttribute("inert");
+  });
+});
+
+describe("no fact badges on the screens (spec 35 P1)", () => {
+  it("drops F1, F2 … from the summaries and keeps the ids on the sentences", async () => {
+    mocks.recap.mockImplementation((kind: string) =>
+      Promise.resolve(kind === "battle" ? fx.battleRecap() : fx.sessionRecap()),
+    );
+    const { container } = await renderApp();
+    const card = container.querySelector<HTMLElement>(".recap")!;
+    fireEvent.click(within(card).getByRole("button", { name: /^Pokaż więcej/u }));
+    expect(within(card).queryAllByRole("button", { name: /^Fakt F\d/u })).toHaveLength(0);
+    expect(card.querySelector(".recap-ref")).toBeNull();
+    expect(card.textContent).not.toMatch(/\bF\d+\b/u);
+    const sentences = Array.from(card.querySelectorAll("[data-facts]"));
+    expect(sentences.length).toBeGreaterThanOrEqual(3);
+    expect(sentences[0].getAttribute("data-facts")).toMatch(/^F\d+( F\d+)*$/u);
+    expect(within(card).getByText("Złożone z Twoich liczb według stałych reguł.")).toBeTruthy();
+  });
+});
+
+describe("no heading that repeats its card (spec 35 P2)", () => {
+  it("keeps the summary's name for assistive tech only, not over the sentence", async () => {
+    await renderApp();
+    const card = screen.getByRole("region", { name: "Podsumowanie sesji" });
+    const heading = within(card).getByRole("heading", { name: "Podsumowanie sesji" });
+    expect(heading).toHaveClass("visually-hidden");
+    expect(card.querySelector(".recap-title")).toBeNull();
+  });
+});
+
+describe("a heading that says a fact (spec 35 P9)", () => {
+  it("heads the last session card with its day, part of day and battles; the name goes small", async () => {
+    await renderApp();
+    await go("Przegląd");
+    const card = screen.getByRole("region", { name: "Ostatnia sesja" });
+    const heading = within(card).getByRole("heading", { level: 2 });
+    expect(heading.textContent).toMatch(
+      /^(Dziś|Wczoraj|Przedwczoraj|\d+\s\p{L}+(\s\d{4})?) (rano|po południu|wieczorem|w nocy), \d+\s(bitwa|bitwy|bitew)$/u,
+    );
+    expect(card.querySelector(".overview-session-time")?.textContent).toMatch(
+      /^Ostatnia sesja · /u,
+    );
+    // Facts only, no judgement of the player.
+    expect(heading.textContent).not.toMatch(/dobr|słab|świetn|udan/u);
+  });
+});
+
+describe("one main action per screen (spec 35 P10)", () => {
+  /** Filled buttons outside dialogs: the main action of the screen, one at most. */
+  const primaries = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLElement>(".button-primary")).filter(
+      (button) => !button.closest("[role='dialog']"),
+    );
+
+  it("fills only 'Zapisz kartę' on an ended session's screen", async () => {
+    mocks.snapshot.mockResolvedValue(
+      fx.snapshot({
+        activeSession: null,
+        recentSessions: [
+          fx.session({ id: "session-0", status: "ended", startedAt: fx.NOW - 24 * 3_600_000 }),
+        ],
+      }),
+    );
+    const summary = fx.summary();
+    mocks.sessionSummary.mockResolvedValue({
+      ...summary,
+      session: { ...summary.session, id: "session-0", status: "ended" },
+    });
+    const { container } = await renderApp();
+    await go("Sesja");
+    expect(primaries(container).map((button) => button.textContent)).toEqual(["Zapisz kartę"]);
+  });
+
+  it("fills at most one button on every other screen", async () => {
+    // Two goal suggestions: each has "Zacznij", none of them is the screen's one main action.
+    const goal = {
+      suggestionId: "suggestion-1",
+      challengeType: "damage_consistency",
+      vehicleName: "Alpha",
+      thresholdValue: 1900,
+      contributionFloor: null,
+      requiredSuccesses: 3,
+      targetBattles: 5,
+      frozenBaselineValue: 2702,
+    };
+    mocks.challengeSuggestions.mockResolvedValue({
+      suggestions: [goal, { ...goal, suggestionId: "suggestion-2", vehicleName: "Bravo" }],
+      unavailableReason: null,
+    });
+    const { container } = await renderApp();
+    expect(primaries(container).length).toBeLessThanOrEqual(1);
+    for (const page of ["Przegląd", "Historia", "Czołgi", "Cele", "Ustawienia"]) {
+      await go(page);
+      expect(primaries(container).length, page).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe("Jak to działa after the fact badges left (spec 35 P1)", () => {
+  it("no longer speaks of references to numbers in the summaries' entry", async () => {
+    await renderApp();
+    await go("Ustawienia");
+    fireEvent.click(screen.getByRole("button", { name: "Podsumowania" }));
+    const body =
+      document.getElementById("how-summaries-body") ??
+      document.querySelector(".how-body[data-open='true']")!;
+    expect(body.textContent).toMatch(/^Złożone z Twoich liczb według stałych reguł i szablonów\./u);
+    expect(body.textContent).not.toMatch(/F1|odnośnik|podświetla/u);
+  });
+});
+
+describe("skeletons in the reserved place (spec 35 P19)", () => {
+  it("shows the tank's maps and chart as skeletons while they load", async () => {
+    mocks.vehicleHistoryReport.mockReturnValue(new Promise(() => {}));
+    const { container } = await renderApp();
+    await go("Czołgi");
+    expect(container.querySelector(".tank-main .skeleton-area.skeleton-maps")).not.toBeNull();
+    expect(container.querySelector(".tank-main .skeleton-area.skeleton-chart")).not.toBeNull();
+  });
+
+  it("shows a History plate whose picture is not there yet as a skeleton", async () => {
+    // Sessions of their own: their plates are in no cache from the tests before.
+    mocks.damastSessions.mockResolvedValue(fx.damastPage(fx.damastSessions(2, 90)));
+    mocks.damastTile.mockReturnValue(new Promise(() => {}));
+    const { container } = await renderApp();
+    await go("Historia");
+    fireEvent.click(screen.getByRole("radio", { name: "Sesje" }));
+    await flush();
+    const waiting = container.querySelector(".damast-tile span.damast-tile-image");
+    expect(waiting).toHaveClass("skeleton-area");
+  });
+});
+
+describe("the session's day in its title (spec 35 §4d)", () => {
+  it("calls yesterday's ended session 'Wczorajsza sesja', a running one of today 'Dzisiejsza'", async () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    yesterday.setHours(20, 0, 0, 0);
+    mocks.sessionStory.mockResolvedValue(null);
+    mocks.snapshot.mockResolvedValue(
+      fx.snapshot({
+        activeSession: null,
+        recentSessions: [
+          fx.session({ id: "session-0", status: "ended", startedAt: yesterday.getTime() }),
+        ],
+      }),
+    );
+    const summary = fx.summary();
+    mocks.sessionSummary.mockResolvedValue({
+      ...summary,
+      session: {
+        ...summary.session,
+        id: "session-0",
+        status: "ended",
+        startedAt: yesterday.getTime(),
+      },
+    });
+    await renderApp();
+    await go("Sesja");
+    expect(screen.getByRole("heading", { level: 1, name: "Wczorajsza sesja" })).toBeInTheDocument();
+  });
+});

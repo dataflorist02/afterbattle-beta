@@ -3,7 +3,7 @@ import type { UiKey } from "../i18n/ui";
 import { formatNumber, formatTime } from "../lib/format";
 import type { BattleOutcome } from "../types";
 import { TankName, useTankLabel } from "./TankName";
-import { MapImage, VehicleImage } from "./ui";
+import { MapImage, OpenHint, VehicleImage } from "./ui";
 
 export interface BattleRow {
   id: string;
@@ -105,7 +105,7 @@ export function BattleTable({
               key={row.id}
               type="button"
 
-              className="table-row"
+              className="table-row clickable"
               onClick={() => onOpenBattle(row.id)}
             >
               <span className={row.outcome === "victory" ? "" : "subtle"}>
@@ -139,6 +139,7 @@ export function BattleTable({
                 </span>
               )}
               <span className="right subtle">{formatTime(row.battleTime, language)}</span>
+              <OpenHint />
             </button>
           ))}
         </div>

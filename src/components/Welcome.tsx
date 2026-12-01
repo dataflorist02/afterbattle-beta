@@ -13,6 +13,7 @@ import { useLanguage } from "../i18n/language";
 import type { AppSnapshot } from "../types";
 import { BrandMark } from "./BrandMark";
 import { GameFolderActions } from "./GameFolderActions";
+import { Icon } from "./Icon";
 import { ErrorState, SegmentedControl } from "./ui";
 import { useUpdates } from "./Updates";
 
@@ -35,20 +36,7 @@ function Step({
     <div className="welcome-step" role="group" aria-labelledby={`${id}-h`}>
       {mark !== null && (
         <span className={done ? "welcome-dot welcome-dot-done" : "welcome-dot"}>
-          {done ? (
-            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-              <polyline
-                points="5 12 10 17 19 7"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          ) : (
-            <span aria-hidden="true">{mark}</span>
-          )}
+          {done ? <Icon name="check" size={16} /> : <span aria-hidden="true">{mark}</span>}
           <span className="visually-hidden">
             {done ? tr("welcomeStepDone", { step: mark }) : tr("welcomeStep", { step: mark })}
           </span>

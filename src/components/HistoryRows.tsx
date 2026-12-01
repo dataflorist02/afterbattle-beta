@@ -9,23 +9,19 @@ import { rowEntranceDelay } from "../lib/motion";
 
 const NO_ROWS: ReadonlySet<string> = new Set();
 import { useLanguage } from "../i18n/language";
-import type { UiKey } from "../i18n/ui";
-import { daysBetween, formatDate, formatNumber, formatTime } from "../lib/format";
+import { daysBetween, formatNumber, formatTime } from "../lib/format";
 import type { BattleHistoryItem, Language } from "../types";
 import { outcomeKey } from "./BattleTable";
 import { MapBackdrop } from "./MapBackdrop";
 import { useTankLabel } from "./TankName";
-import { VehicleImage } from "./ui";
+import { OpenHint, VehicleImage } from "./ui";
 import { heatProps, type Heat } from "../lib/ember";
 import { EmberNumber, EmberSweep } from "./Ember";
+import { capitalized, relativeDay } from "../lib/dates";
 
-type Translate = (key: UiKey, params?: Record<string, string | number>) => string;
-
-export function dayLabel(at: number, now: number, language: Language, tr: Translate): string {
-  const days = daysBetween(at, now);
-  if (days === 0) return tr("dayToday");
-  if (days === 1) return tr("dayYesterday");
-  return formatDate(at, language);
+/** "Dziś", "Wczoraj", "Przedwczoraj", then "17 listopada" (spec 35 §4d). */
+export function dayLabel(at: number, now: number, language: Language): string {
+  return capitalized(relativeDay(at, now, language));
 }
 
 /** Consecutive rows of the same calendar day, newest first as the page gives them. */
@@ -87,7 +83,7 @@ export function HistoryRows({
       {columns}
       {groupByDay(items, now).map((group) => (
         <Fragment key={`${group.days}-${group.items[0].battleId}`}>
-          <h3 className="day-header">{dayLabel(group.items[0].battleTime, now, language, tr)}</h3>
+          <h3 className="day-header">{dayLabel(group.items[0].battleTime, now, language)}</h3>
           <ul className="hrow-list">
             {group.items.map((item) => {
               const tank = label(item.vehicleKey, item.tankName);
@@ -114,7 +110,7 @@ export function HistoryRows({
                     mapKey={item.mapKey}
                     width={420}
                     className={[
-                      "hrow",
+                      "hrow clickable",
                       loss ? "hrow-loss" : "",
                       hot ? "ember-hot" : "",
                       sweep ? "ember-swept" : "",
@@ -160,6 +156,7 @@ export function HistoryRows({
                         : tr(item.survived ? "survivedWord" : "destroyedWord")}
                     </span>
                     <span className="right hrow-time">{formatTime(item.battleTime, language)}</span>
+                    <OpenHint />
                   </MapBackdrop>
                 </li>
               );

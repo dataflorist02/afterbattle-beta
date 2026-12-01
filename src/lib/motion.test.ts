@@ -191,3 +191,12 @@ describe("measuring after fonts and the first layout (spec 29 §1)", () => {
     expect(late).not.toHaveBeenCalled();
   });
 });
+
+describe("cascade of the session tiles and History plates (spec 35 D14)", () => {
+  it("steps every 30 ms over at most 8 items; the rest come with the eighth", async () => {
+    const { CASCADE_STEP_MS, CASCADE_MAX, cascadeIndex } = await import("./motion");
+    expect(CASCADE_STEP_MS).toBe(30);
+    expect(CASCADE_MAX).toBe(8);
+    expect([0, 1, 6, 7, 8, 20].map(cascadeIndex)).toEqual([0, 1, 6, 7, 7, 7]);
+  });
+});

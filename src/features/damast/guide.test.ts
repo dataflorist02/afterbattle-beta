@@ -3,6 +3,7 @@ import { t as translate } from "../../i18n/ui";
 import type { DamastSession, Language } from "../../types";
 import { plateGuide } from "./guide";
 import { damastStats, MIN_BEST_BATTLES } from "./stats";
+import { plain } from "../../test/text";
 
 /** r of each battle, its tier and win: a synthetic session whose r is exactly these values. */
 const SHAPE: [r: number, tier: number, win: boolean][] = [
@@ -64,7 +65,7 @@ describe("how to read this plate (author, 22.11)", () => {
   it("reads the session's own plate, row by row (PL)", () => {
     const rows = guide(synthetic());
     expect(Object.keys(rows)).toEqual(["order", "tint", "eyes", "tiers", "waves", "spark"]);
-    expect(rows.order).toBe("Bitwy idą od lewej do prawej: 6 bitew.");
+    expect(plain(rows.order)).toBe("Bitwy idą od lewej do prawej: 6 bitew.");
     // Battles 2 and 3 are warmer than usual side by side (1.2, 1.3); battle 5 the coolest.
     expect(rows.tint).toBe(
       "Najcieplej przy bitwach 2–3, najchłodniej przy bitwie 5. " +
@@ -79,7 +80,7 @@ describe("how to read this plate (author, 22.11)", () => {
 
   it("says the same in English", () => {
     const rows = guide(synthetic(), "en");
-    expect(rows.order).toBe("Battles run from left to right: 6 battles.");
+    expect(plain(rows.order)).toBe("Battles run from left to right: 6 battles.");
     expect(rows.tint).toBe(
       "Warmest at battles 2–3, coolest at battle 5. " +
         "Warm and cool: against your average WN8 and damage on the same tier.",
@@ -145,8 +146,10 @@ describe("how to read this plate (author, 22.11)", () => {
     const one = synthetic([[1.2, 8, true]]);
     one.battles[0].tier = null;
     const rows = guide(one);
-    expect(rows.order).toBe("Bitwy idą od lewej do prawej: 1 bitwa.");
+    expect(plain(rows.order)).toBe("Bitwy idą od lewej do prawej: 1 bitwa.");
     expect(rows.tiers).toBe("Gęstsze warstwy to wyższy tier; tier tej sesji nieznany.");
-    expect(rows.spark).toBe(`Iskry brak: najlepszą bitwę wskazujemy od ${MIN_BEST_BATTLES} bitew.`);
+    expect(plain(rows.spark)).toBe(
+      `Iskry brak: najlepszą bitwę wskazujemy od ${MIN_BEST_BATTLES} bitew.`,
+    );
   });
 });

@@ -12,10 +12,11 @@ import type { Battle, BattleOutcome, SessionHeadline, SessionMoment } from "../.
 import { outcomeKey } from "../BattleTable";
 import { MapBackdrop } from "../MapBackdrop";
 import { useTankLabel } from "../TankName";
-import { prefersReducedMotion, useFlip, type Direction } from "../../lib/motion";
+import { cascadeIndex, prefersReducedMotion, useFlip, type Direction } from "../../lib/motion";
 import { heatProps, type Heat } from "../../lib/ember";
 import { EmberHeat, EmberNumber, EmberSweep, Sparks, TemperatureWord } from "../Ember";
 import { HelpLink } from "../HelpLink";
+import { OpenHint } from "../ui";
 
 type Translate = (key: UiKey, params?: Record<string, string | number>) => string;
 
@@ -218,14 +219,14 @@ export function BattleStrip({
               key={battle.arenaId}
               data-flip={battle.arenaId}
               className="strip-item"
-              style={{ "--stagger": index } as CSSProperties}
+              style={{ "--stagger": cascadeIndex(index) } as CSSProperties}
             >
               <MapBackdrop
                 as="button"
                 mapKey={battle.mapKey}
                 width={160}
                 className={[
-                  "tile",
+                  "tile clickable",
                   loss ? "tile-loss" : "",
                   // Spec 33 §3: the best battle of the session is the screen's one hot spot.
                   best ? "tile-best" : "",
@@ -258,6 +259,7 @@ export function BattleStrip({
                     {tank.short}
                   </span>
                 </span>
+                <OpenHint />
               </MapBackdrop>
             </li>
           );

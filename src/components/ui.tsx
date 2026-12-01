@@ -4,6 +4,7 @@ import { useGameImage } from "../hooks/useGameImage";
 import type { AsyncState } from "../hooks/useAsync";
 import { errorMessage } from "../i18n/errors";
 import { useLanguage } from "../i18n/language";
+import { Icon } from "./Icon";
 
 export function Card({
   children,
@@ -29,6 +30,20 @@ export function Card({
     >
       {children}
     </section>
+  );
+}
+
+/**
+ * Spec 35 D16: the sign that a card, tile or row opens something: the arrow, and on the larger
+ * cards the word "Otwórz". Decorative: the control's own name says what opens.
+ */
+export function OpenHint({ word = false }: { word?: boolean }) {
+  const { tr } = useLanguage();
+  return (
+    <span className="open-hint" aria-hidden="true">
+      {word && <span className="open-hint-word">{tr("openHint")}</span>}
+      <Icon name="chevron-right" />
+    </span>
   );
 }
 
@@ -91,12 +106,15 @@ export function Async<T>({
   state,
   onRetry,
   children,
+  loading,
 }: {
   state: AsyncState<T>;
   onRetry: () => void;
   children: (data: T) => ReactNode;
+  /** What stands in the content's place while it loads (spec 35 P19); two blocks by default. */
+  loading?: ReactNode;
 }) {
-  if (state.status === "loading") return <Loading />;
+  if (state.status === "loading") return <>{loading ?? <Loading />}</>;
   if (state.status === "error") return <ErrorState code={state.code} onRetry={onRetry} />;
   return <>{children(state.data)}</>;
 }

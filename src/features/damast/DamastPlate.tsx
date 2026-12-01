@@ -115,7 +115,9 @@ export function DamastPlate({
       return () => drawn?.dispose();
     }
     let request = 0;
+    let underway = false;
     const stopWaiting = whenInFront(() => {
+      underway = true;
       setState("forging");
       const started = performance.now();
       const step = (now: number) => {
@@ -134,6 +136,12 @@ export function DamastPlate({
       stopWaiting();
       cancelAnimationFrame(request);
       drawn?.dispose();
+      // Spec 35 D18: a forge cut off half-way (another screen, a resize) counts as finished:
+      // the next visit shows the finished plate instead of forging it again from the start.
+      if (underway && !forged.current) {
+        forged.current = true;
+        ready.current?.();
+      }
     };
   }, [path, width, height, fieldHeight, battles]);
 

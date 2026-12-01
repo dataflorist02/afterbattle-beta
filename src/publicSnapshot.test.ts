@@ -57,7 +57,7 @@ describe("public snapshot script", () => {
         /Rule = '([^']+)'; File = '([^']+)'; Secret = '([^']+)'/g,
       ),
     ].map(([, rule, file, secret]) => ({ rule, file, secret }));
-    expect(known).toHaveLength(8);
+    expect(known).toHaveLength(9);
     expect(known.filter((entry) => entry.file === "src-tauri/tauri.conf.json")).toEqual([
       {
         rule: "generic-api-key",

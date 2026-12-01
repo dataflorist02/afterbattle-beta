@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import { NBSP } from "./format";
+import { NOUNS, countOf, pluralWord, type Noun } from "./plural";
+
+// Spec 35 §4b: one function for Polish plural forms (Intl.PluralRules("pl")), with cases.
+const NUMBERS = [0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 102, 111, 112, 122, 1.5] as const;
+
+/** The CLDR category of each number in Polish, written out (not computed by the code tested). */
+const CATEGORY: Record<number, "one" | "few" | "many" | "other"> = {
+  0: "many",
+  1: "one",
+  2: "few",
+  4: "few",
+  5: "many",
+  11: "many",
+  12: "many",
+  14: "many",
+  21: "many",
+  22: "few",
+  25: "many",
+  101: "many",
+  102: "few",
+  111: "many",
+  112: "many",
+  122: "few",
+  1.5: "other",
+};
+
+/** Nominative one / few / many, the fraction (genitive singular). */
+const NOMINATIVE: Record<string, [string, string, string, string]> = {
+  bitwa: ["bitwa", "bitwy", "bitew", "bitwy"],
+  sesja: ["sesja", "sesje", "sesji", "sesji"],
+  czołg: ["czołg", "czołgi", "czołgów", "czołgu"],
+  wygrana: ["wygrana", "wygrane", "wygranych", "wygranej"],
+  porażka: ["porażka", "porażki", "porażek", "porażki"],
+  punkt: ["punkt", "punkty", "punktów", "punktu"],
+  dzień: ["dzień", "dni", "dni", "dnia"],
+  minuta: ["minuta", "minuty", "minut", "minuty"],
+  mapa: ["mapa", "mapy", "map", "mapy"],
+  cel: ["cel", "cele", "celów", "celu"],
+};
+/** Locative ("w 1 bitwie", "w 5 bitwach"), one / plural. */
+const LOCATIVE: Record<string, [string, string]> = {
+  bitwa: ["bitwie", "bitwach"],
+  sesja: ["sesji", "sesjach"],
+  czołg: ["czołgu", "czołgach"],
+  wygrana: ["wygranej", "wygranych"],
+  porażka: ["porażce", "porażkach"],
+  punkt: ["punkcie", "punktach"],
+  dzień: ["dniu", "dniach"],
+  minuta: ["minucie", "minutach"],
+  mapa: ["mapie", "mapach"],
+  cel: ["celu", "celach"],
+};
+/** Accusative one ("1 sesję temu"); few and many are as in the nominative. */
+const ACCUSATIVE_ONE: Record<string, string> = {
+  bitwa: "bitwę",
+  sesja: "sesję",
+  czołg: "czołg",
+  wygrana: "wygraną",
+  porażka: "porażkę",
+  punkt: "punkt",
+  dzień: "dzień",
+  minuta: "minutę",
+  mapa: "mapę",
+  cel: "cel",
+};
+/** Genitive after "z" ("1 z 6 bitew"): one (and fractions) / plural. */
+const GENITIVE: Record<string, [string, string]> = {
+  bitwa: ["bitwy", "bitew"],
+  sesja: ["sesji", "sesji"],
+  czołg: ["czołgu", "czołgów"],
+  wygrana: ["wygranej", "wygranych"],
+  porażka: ["porażki", "porażek"],
+  punkt: ["punktu", "punktów"],
+  dzień: ["dnia", "dni"],
+  minuta: ["minuty", "minut"],
+  mapa: ["mapy", "map"],
+  cel: ["celu", "celów"],
+};
+const ENGLISH: Record<string, [string, string]> = {
+  bitwa: ["battle", "battles"],
+  sesja: ["session", "sessions"],
+  czołg: ["tank", "tanks"],
+  wygrana: ["win", "wins"],
+  porażka: ["defeat", "defeats"],
+  punkt: ["point", "points"],
+  dzień: ["day", "days"],
+  minuta: ["minute", "minutes"],
+  mapa: ["map", "maps"],
+  cel: ["goal", "goals"],
+};
+
+describe("Polish plural forms (spec 35 §4b)", () => {
+  it("knows the ten words of the dictionary and the three more the texts need", () => {
+    expect([...NOUNS].sort()).toEqual(
+      [...Object.keys(NOMINATIVE), "obrażenia", "pojazd", "wynik"].sort(),
+    );
+  });
+
+  it("declines the three more words", () => {
+    const forms = (noun: Noun) =>
+      [1, 2, 5, 22, 1.5].map((count) => [
+        pluralWord(count, noun, "pl"),
+        pluralWord(count, noun, "pl", "gen"),
+      ]);
+    expect(forms("obrażenia")).toEqual([
+      ["obrażenie", "obrażenia"],
+      ["obrażenia", "obrażeń"],
+      ["obrażeń", "obrażeń"],
+      ["obrażenia", "obrażeń"],
+      ["obrażenia", "obrażenia"],
+    ]);
+    expect(forms("pojazd")).toEqual([
+      ["pojazd", "pojazdu"],
+      ["pojazdy", "pojazdów"],
+      ["pojazdów", "pojazdów"],
+      ["pojazdy", "pojazdów"],
+      ["pojazdu", "pojazdu"],
+    ]);
+    expect(forms("wynik")).toEqual([
+      ["wynik", "wyniku"],
+      ["wyniki", "wyników"],
+      ["wyników", "wyników"],
+      ["wyniki", "wyników"],
+      ["wyniku", "wyniku"],
+    ]);
+    expect(pluralWord(5, "obrażenia", "en")).toBe("damage");
+    expect(pluralWord(1, "obrażenia", "en")).toBe("damage");
+    expect(pluralWord(2, "pojazd", "en")).toBe("vehicles");
+    expect(pluralWord(1, "wynik", "en")).toBe("result");
+  });
+
+  for (const noun of Object.keys(NOMINATIVE) as Noun[]) {
+    it(`declines "${noun}" for every number of the table, in four cases`, () => {
+      for (const number of NUMBERS) {
+        const category = CATEGORY[number];
+        const index = { one: 0, few: 1, many: 2, other: 3 }[category];
+        const fraction = category === "other";
+        expect(pluralWord(number, noun, "pl"), `${number} ${noun}`).toBe(NOMINATIVE[noun][index]);
+        expect(pluralWord(number, noun, "pl", "loc"), `w ${number}`).toBe(
+          fraction ? NOMINATIVE[noun][3] : LOCATIVE[noun][category === "one" ? 0 : 1],
+        );
+        expect(pluralWord(number, noun, "pl", "acc"), `${number} temu`).toBe(
+          category === "one" ? ACCUSATIVE_ONE[noun] : NOMINATIVE[noun][index],
+        );
+        expect(pluralWord(number, noun, "pl", "gen"), `z ${number}`).toBe(
+          category === "one" || fraction ? GENITIVE[noun][0] : GENITIVE[noun][1],
+        );
+      }
+    });
+  }
+
+  it("writes the number and the word as one piece", () => {
+    expect(countOf(5, "bitwa", "pl")).toBe(`5${NBSP}bitew`);
+    expect(countOf(1, "bitwa", "pl", "loc")).toBe(`1${NBSP}bitwie`);
+    expect(countOf(5, "bitwa", "pl", "loc")).toBe(`5${NBSP}bitwach`);
+    expect(countOf(1, "sesja", "pl", "acc")).toBe(`1${NBSP}sesję`);
+    expect(countOf(2, "sesja", "pl", "acc")).toBe(`2${NBSP}sesje`);
+    expect(countOf(5, "sesja", "pl", "acc")).toBe(`5${NBSP}sesji`);
+    expect(countOf(6, "bitwa", "pl", "gen")).toBe(`6${NBSP}bitew`);
+    expect(countOf(1.5, "bitwa", "pl")).toBe(`1,5${NBSP}bitwy`);
+    expect(countOf(2.5, "bitwa", "pl")).toBe(`2,5${NBSP}bitwy`);
+    expect(countOf(1_234, "bitwa", "pl")).toBe(`1${NBSP}234${NBSP}bitwy`);
+  });
+});
+
+describe("English plural forms (spec 35 §4b)", () => {
+  for (const noun of Object.keys(ENGLISH) as Noun[])
+    it(`uses one and other for "${noun}"`, () => {
+      for (const number of NUMBERS)
+        for (const grammaticalCase of ["nom", "loc", "acc", "gen"] as const)
+          expect(pluralWord(number, noun, "en", grammaticalCase), `${number}`).toBe(
+            ENGLISH[noun][number === 1 ? 0 : 1],
+          );
+    });
+
+  it("writes the number and the word as one piece", () => {
+    expect(countOf(1, "bitwa", "en")).toBe(`1${NBSP}battle`);
+    expect(countOf(1.5, "bitwa", "en")).toBe(`1.5${NBSP}battles`);
+    expect(countOf(1_234, "sesja", "en")).toBe(`1,234${NBSP}sessions`);
+  });
+});

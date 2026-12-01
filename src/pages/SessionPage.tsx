@@ -24,7 +24,7 @@ import type { UiKey } from "../i18n/ui";
 import type { Address } from "../lib/recap/address";
 import { formatNumber, formatTime } from "../lib/format";
 import { prefersReducedMotion, reservedChars, useArrivals, useCountedNumber } from "../lib/motion";
-import { SESSION_TARGETS, sessionFactLabel, sessionSentences } from "../lib/recap/session";
+import { sessionSentences } from "../lib/recap/session";
 import {
   MIN_SESSION_BATTLES,
   sessionDamageReference,
@@ -48,6 +48,7 @@ import type {
   SessionStory,
   SessionSummary,
 } from "../types";
+import { capitalized, sessionDay } from "../lib/dates";
 
 const signalKeys: Record<string, [UiKey, UiKey]> = {
   damage: ["signalDamageAbove", "signalDamageBelow"],
@@ -115,18 +116,7 @@ function SessionRecap({ recap }: { recap: RecapFacts | null }) {
   const context = { address, tank: (key: string, name: string | null) => label(key, name).short };
   const sentences = sessionSentences(recap, context);
   if (sentences.length === 0) return null;
-  return (
-    <Recap
-      id="session-recap"
-      title={tr("recapSessionTitle")}
-      sentences={sentences}
-      facts={recap.facts.map((fact) => ({
-        id: fact.id,
-        label: sessionFactLabel(fact.fact, context),
-        target: SESSION_TARGETS[fact.fact.key] ?? null,
-      }))}
-    />
-  );
+  return <Recap id="session-recap" title={tr("recapSessionTitle")} sentences={sentences} />;
 }
 
 /** Hero note: the same reference as the insights (E5-ui §4). */
@@ -205,7 +195,8 @@ function SessionBody({
   const xvmOn =
     snapshot.advancedStatus.xvmEnabled &&
     snapshot.wn8Presentation.expectedValues.availability === "available";
-  const fallbackTitle = tr(active ? "sessionToday" : "sessionLast");
+  // Spec 35 §4d: "Dzisiejsza sesja", "Wczorajsza sesja", "Sesja z 17 listopada".
+  const fallbackTitle = capitalized(sessionDay(session.startedAt, Date.now(), language));
   if (metrics.analyzedBattles === 0)
     return (
       <>
@@ -408,7 +399,7 @@ function AddressQuestion() {
             <button
               key={value}
               type="button"
-              className={pressed ? "button button-primary" : "button"}
+              className="button"
               aria-pressed={pressed}
               onClick={() => setAddress(value)}
             >
@@ -535,7 +526,7 @@ export function SessionPage({
     <>
       <p id="recap-target-battles">
         {tr("sessionMetaLine", {
-          title: tr(active ? "sessionToday" : "sessionLast"),
+          title: capitalized(sessionDay(session.startedAt, Date.now(), language)),
           meta: tr("sessionMeta", {
             time: formatTime(session.startedAt, language),
             battles: session.analyzedBattleCount,
@@ -548,7 +539,11 @@ export function SessionPage({
   const plainHeader = (
     <header className="page-header">
       <div className="section">
-        <h1 className="page-title">{tr(active || !session ? "sessionToday" : "sessionLast")}</h1>
+        <h1 className="page-title">
+          {session
+            ? capitalized(sessionDay(session.startedAt, Date.now(), language))
+            : tr("sessionToday")}
+        </h1>
         {meta && <div className="muted">{meta}</div>}
       </div>
       {action}

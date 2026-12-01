@@ -1,5 +1,7 @@
 import { applyAddress, DEFAULT_ADDRESS, type Address } from "../lib/recap/address";
 import type { Language } from "../types";
+import { NOUNS, countOf, pluralWord, type GrammaticalCase, type Noun } from "../lib/plural";
+import { NBSP } from "../lib/format";
 
 /** Texts of the redesigned interface (spec 25). `{name}` marks a parameter. */
 const pl = {
@@ -29,10 +31,11 @@ const pl = {
   noXvm:
     "WN8 nie jest pokazywane, bo pobieranie danych WN8 jest wyłączone. Możesz je włączyć w Ustawieniach.",
   openSettings: "Otwórz Ustawienia",
+  openHint: "Otwórz",
 
   sessionToday: "Dzisiejsza sesja",
   sessionLast: "Ostatnia sesja",
-  sessionMeta: "Od {time}, {battles} bitew losowych, {status}",
+  sessionMeta: "Od {time}, bitwy losowe: {battles}, {status}",
   sessionActive: "aktywna",
   sessionEnded: "zakończona",
   sessionEnd: "Zakończ sesję",
@@ -46,7 +49,7 @@ const pl = {
   more: "więcej",
   less: "mniej",
   damageSameAsBaseline: "tyle co zwykle ({baseline})",
-  compareAfterThree: "Porównanie ze średnią pojawi się po 3 bitwach.",
+  compareAfterThree: "Porównanie ze średnią pojawi się po {3|bitwa:loc}.",
   baselineTooSmall: "Za mało bitew na tych czołgach do porównania ({count} z 30).",
   wins: "Wygrane",
   survival: "Przetrwanie",
@@ -57,9 +60,9 @@ const pl = {
   highlights: "Co wyróżnia tę sesję",
   noHighlights: "Wyniki tej sesji są bliskie Twojej średniej.",
   insightsCloseTanksTooFew:
-    "Obrażenia są bliskie Twojej średniej. Na żadnym czołgu nie ma jeszcze 3 bitew w tej sesji, więc reszty nie porównujemy.",
+    "Obrażenia są bliskie Twojej średniej. Na żadnym czołgu nie ma jeszcze {3|bitwa:gen} w tej sesji, więc reszty nie porównujemy.",
   insightsSessionTooSmall:
-    "Za mało bitew, żeby wskazać wnioski: potrzeba 3 bitew w sesji na czołgach z co najmniej 30 wcześniejszymi bitwami.",
+    "Za mało bitew, żeby wskazać wnioski: potrzeba {3|bitwa:gen} w sesji na czołgach, które mają co najmniej {30|bitwa:acc} wcześniej.",
   insightsBaselineTooSmall:
     "Za mało wcześniejszych bitew na tych czołgach (potrzeba 30), żeby wskazać wnioski.",
   insightsNoData: "Nie ma danych do porównania tej sesji z Twoją średnią.",
@@ -68,8 +71,8 @@ const pl = {
   sessionDamageBelow:
     "W tej sesji zadajesz o {percent}% mniej obrażeń niż zwykle na tych czołgach ({baseline}).",
   heroComparedTooFew:
-    "Porównanie pojawi się po 3 bitwach na czołgach z co najmniej 30 wcześniejszymi bitwami (teraz {count}).",
-  heroComparedPart: "porównano {compared} z {total} bitew",
+    "Porównanie pojawi się po {3|bitwa:loc} na czołgach, które mają co najmniej {30|bitwa:acc} wcześniej (teraz {count}).",
+  heroComparedPart: "porównano {compared} z {total|bitwa:gen}",
   battlesInSession: "Bitwy w tej sesji",
   allBattles: "Wszystkie {count}",
   colResult: "Wynik",
@@ -98,34 +101,34 @@ const pl = {
   signalWn8Below: "Na {tank} WN8 jest o {percent}% niższe niż zwykle.",
 
   tanksTitle: "Czołgi",
-  tankBattles: "{count} bitew",
+  tankBattles: "{count|bitwa}",
   allTanks: "Wszystkie {count}",
   noTanks: "Zagraj bitwę losową, a czołgi pojawią się tu po pierwszej z nich.",
-  tankMeta: "{class}, {tier} poziom, {battles} bitew",
+  tankMeta: "{class}, {tier} poziom, {battles|bitwa}",
   tankVsOwn: "Na tle Twojej średniej na tym czołgu",
-  tankVsOwnNote: "Ostatnie 10 bitew wobec średniej ze 100 ostatnich",
+  tankVsOwnNote: "Ostatnie {10|bitwa} wobec średniej ze 100 ostatnich",
   tankAverageWas: "Twoja średnia {value}",
   hits: "Trafienia",
   tankTooFew: "Za mało bitew na tym czołgu ({count} z 10).",
   damageOverTime: "Obrażenia w czasie",
-  damageOverTimeNote: "ostatnie {count} bitew",
-  chartTooFew: "Wykres pojawi się po 2 bitwach na tym czołgu.",
-  chartLabel: "Wykres obrażeń w czasie, {count} punktów",
+  damageOverTimeNote: "ostatnie {count|bitwa}",
+  chartTooFew: "Wykres pojawi się po {2|bitwa:loc} na tym czołgu.",
+  chartLabel: "Wykres obrażeń w czasie, {count|punkt}",
   chartAverage: "Twoja średnia {value}",
   chartReadingBattle: "Bitwa {number}",
   chartReadingDamage: "obrażenia {value}",
   chartReadingLine: "średnia krocząca {value}",
   weeklyTitle: "Cele na ten tydzień",
-  weeklySubtitle: "{range}, {battles} bitew do tej pory",
+  weeklySubtitle: "{range}, {battles|bitwa} do tej pory",
   weeklyGoalsLabel: "Cele tygodnia",
   weeklyNoGoals:
     "Za mało bitew w czterech poprzednich tygodniach, żeby ustalić cele (potrzeba 15).",
-  weeklyGoalSurvival: "Przeżyj co najmniej {target} bitew",
-  weeklyGoalTank: "Na {tank} średnio co najmniej {target} obrażeń z asystą",
+  weeklyGoalSurvival: "Przeżyj co najmniej {target|bitwa}",
+  weeklyGoalTank: "Na {tank} średnio co najmniej {target|obrażenia} z asystą",
   weeklyGoalXp: "Średnio co najmniej {target} XP",
-  weeklyStateAchieved: "osiągnięty, {battles} bitew",
+  weeklyStateAchieved: "osiągnięty, {battles|bitwa}",
   weeklyStateClose: "blisko, {share}",
-  weeklyStateNow: "teraz, {battles} bitew",
+  weeklyStateNow: "teraz, {battles|bitwa}",
   weeklyStateNowSurvival: "teraz, {survived} z {battles}",
   weeklyStateTooFew: "za mało bitew do oceny ({battles} z 10)",
   weeklyStateTooFewTank: "za mało bitew na tym czołgu ({battles} z 5)",
@@ -135,7 +138,7 @@ const pl = {
   weeklyVsTitle: "Ten tydzień wobec poprzednich czterech",
 
   weeklyTooFew: "Za mało bitew na trend ({battles} z 15).",
-  weeklyPreliminary: "Wstępnie: {battles} bitew, pewniej od 30.",
+  weeklyPreliminary: "Wstępnie: {battles|bitwa}, pewniej od 30.",
   weeklyMetricDamage: "Obrażenia z asystą",
   weeklyMetricSurvival: "Przetrwanie",
   weeklyMetricXp: "XP",
@@ -145,11 +148,11 @@ const pl = {
   weeklyWins: "Wygrane",
 
   weeklyLastTitle: "Poprzedni tydzień",
-  weeklyLastLine: "{achieved} z {goals} celów osiągnięte w {battles} bitwach.",
-  weeklyLastNone: "Bez celów: za mało wcześniejszych bitew ({battles} bitew w tamtym tygodniu).",
+  weeklyLastLine: "Osiągnięte cele: {achieved} z {goals}, w {battles|bitwa:loc}.",
+  weeklyLastNone: "Bez celów: za mało wcześniejszych bitew ({battles|bitwa} w tamtym tygodniu).",
   weeklyChallenges:
-    "Wyzwania na 5 bitew w tym tygodniu: ukończone {completed}, nieudane {failed}, porzucone {abandoned}.",
-  challengesTitle: "Wyzwania na 5 bitew",
+    "Wyzwania na {5|bitwa:acc} w tym tygodniu: ukończone {completed}, nieudane {failed}, porzucone {abandoned}.",
+  challengesTitle: "Wyzwania na {5|bitwa:acc}",
   mapRecordTitle: "Ty na mapie {map}",
   mapRecordNote: "każdym czołgiem",
   mapRecordBattles: "bitew",
@@ -172,8 +175,6 @@ const pl = {
   survivedOf: "{~przeży}, z {max}",
   survivedWord: "Przeżył",
   destroyedWord: "Zniszczony",
-  dayToday: "Dziś",
-  dayYesterday: "Wczoraj",
   historyView: "Widok historii",
   tankFigure: "{label}, średnio {value}",
   tankFigureDamage: "obrażenia",
@@ -181,11 +182,11 @@ const pl = {
   tankFigureSurvival: "przetrwanie",
   tankMapsTitle: "Twoje mapy na tym czołgu",
 
-  mapTileLabel: "{tag} {map}: średnio {damage} obrażeń, przetrwanie {survival}, {battles} bitew",
+  mapTileLabel: "{tag} {map}: średnio {damage|obrażenia}, przetrwanie {survival}, {battles|bitwa}",
   mapTagBest: "Najlepiej",
   mapTagWorst: "Najsłabiej",
   mapTileDamage: "śr. obrażeń",
-  mapTileMeta: "przetrwanie {survival}, {battles} bitew",
+  mapTileMeta: "przetrwanie {survival}, {battles|bitwa}",
   sessionMetaLine: "{title}: {meta}",
   // Żar (spec 33 §1): a direction against the own average, never a judgement (D20).
   tempWarmer: "cieplej niż zwykle",
@@ -196,41 +197,38 @@ const pl = {
   headlineHigher: "o {percent}% wyżej",
   headlineLower: "o {percent}% niżej",
   headlineCalm: "Spokojna sesja: wyniki blisko Twojej średniej",
-  headlineNeutral: "Sesja: {battles} bitew losowych",
+  headlineNeutral: "Sesja: {battles|bitwa}",
   bestMapBackground: "Tło: grafika mapy najlepszej bitwy ({map}) z plików gry",
   figureDamage: "średnie obrażenia",
   figureWins: "wygranych",
   figureAssist: "średnia asysta",
   figureOf: "{value} z {count}",
   stripTitle: "Sesja bitwa po bitwie",
-  tileLabel: "{result}, {damage} obrażeń, {map}, {tank}",
+  tileLabel: "{result}, {damage|obrażenia}, {map}, {tank}",
   bestBattleResult: "Najlepsza, {result}",
   momentsTitle: "Momenty sesji",
   momentRising: "{~Rozkręca} się",
   momentFalling: "Z bitwy na bitwę słabiej",
   momentEveryRising: "Każda kolejna bitwa z większymi obrażeniami niż poprzednia",
   momentEveryFalling: "Każda kolejna bitwa z mniejszymi obrażeniami niż poprzednia",
-  momentThirds: "Średnio z pierwszych {count} bitew → z ostatnich {count}",
+  momentThirds: "Średnio z pierwszych {count|bitwa:gen} → z ostatnich {count}",
   momentToImprove: "Do poprawy",
   momentSurvived: "{survived} z {battles} przeżytych",
   momentDamage: "{value} śr. obrażeń",
   momentAssist: "{value} śr. asysty",
   momentWn8: "WN8 {value}",
   momentUsual: "{tank}: zwykle {value}.",
-  momentUsualSurvival: "{tank}: zwykle przeżywasz {value} bitew.",
+  momentUsualSurvival: "{tank}: zwykle przetrwanie {value}.",
   momentBest: "Najlepsza bitwa",
   momentBestCaption: "{map}, {tank}",
   survivedYes: "tak",
   survivedNo: "nie",
-  lastToday: "ostatnia dziś",
-  lastYesterday: "ostatnia wczoraj",
-  lastDaysAgo: "ostatnia {count} dni temu",
   lastOn: "ostatnia {date}",
   tanksListError: "Nie udało się wczytać listy czołgów do filtra.",
   whereBest: "Gdzie idzie najlepiej",
   whereWorst: "Gdzie najsłabiej",
-  whereLine: "{map}: średnio {damage} obrażeń i przetrwanie {survival} w {battles} bitwach.",
-  whereTooFew: "Mapy pojawią się po co najmniej 4 bitwach na jednej mapie.",
+  whereLine: "{map}: średnio {damage|obrażenia} i przetrwanie {survival} w {battles|bitwa:loc}.",
+  whereTooFew: "Mapy pojawią się po co najmniej {4|bitwa:loc} na jednej mapie.",
   classLight: "Czołg lekki",
   classMedium: "Czołg średni",
   classHeavy: "Czołg ciężki",
@@ -263,45 +261,47 @@ const pl = {
 
   goalsTitle: "Cele",
   goalsActive: "Aktywny cel",
-  goalsProgress: "{done} z {target} bitew, {successes} udanych",
+  goalsProgress: "{done} z {target|bitwa:gen}, udane: {successes}",
   goalsNeed: "Potrzeba {required} udanych bitew z {target}.",
   goalsFrozen: "Twoja średnia {value}",
   goalsAbandon: "Porzuć cel",
   goalsAbandonConfirm: "Porzucić ten cel? Postęp nie zostanie zapisany jako ukończony.",
   goalsSuggestions: "Propozycje po ostatniej sesji",
   goalsStart: "Zacznij",
-  goalsEmpty: "Po sesji z co najmniej 3 bitwami na jednym czołgu pojawią się tu propozycje celów.",
+  goalsEmpty:
+    "Gdy w sesji zagrasz co najmniej {3|bitwa:acc} jednym czołgiem, pojawią się tu propozycje celów.",
   goalsHistory: "Poprzednie cele",
   goalsHistoryEmpty: "Nie masz jeszcze zakończonych celów.",
   goalCompleted: "osiągnięty",
   goalFailed: "nieosiągnięty",
   goalAbandoned: "porzucony",
-  goalDamage: "Na {tank}: co najmniej {threshold} obrażeń w {required} z {target} bitew",
-  goalSurvival: "Na {tank}: przeżyj {required} z {target} bitew z co najmniej {floor} obrażeń",
-  goalSpotting: "Na {tank}: co najmniej {threshold} asysty w {required} z {target} bitew",
-  goalStun: "Na {tank}: co najmniej {threshold} asysty z ogłuszenia w {required} z {target} bitew",
-  goalTrackLabel: "{done} z {target} bitew celu",
+  goalDamage: "Na {tank}: co najmniej {threshold|obrażenia} w {required} z {target|bitwa:gen}",
+  goalSurvival:
+    "Na {tank}: przeżyj {required} z {target|bitwa:gen} z co najmniej {floor|obrażenia:gen}",
+  goalSpotting: "Na {tank}: co najmniej {threshold} asysty w {required} z {target|bitwa:gen}",
+  goalStun:
+    "Na {tank}: co najmniej {threshold} asysty z ogłuszenia w {required} z {target|bitwa:gen}",
+  goalTrackLabel: "{done} z {target|bitwa:gen} celu",
 
   historyTitle: "Historia",
   historyBattles: "Bitwy",
   historySessions: "Sesje",
-  historyThermogram: "Termogram: temperatura ostatnich {count} sesji",
+  historyThermogram: "Termogram: temperatura ostatnich {count|sesja:gen}",
   historyThermogramCell: "{date}: {temperature}",
   // The axis of the thermogram counts sessions, not days (one cell per session).
-  historyThermogramAgoOne: "{count} sesję temu",
-  historyThermogramAgoFew: "{count} sesje temu",
-  historyThermogramAgoMany: "{count} sesji temu",
+  historyThermogramAgo: "{count|sesja:acc} temu",
   historyThermogramLatest: "ostatnia sesja",
   tempNone: "bez porównania",
   filterTank: "Czołg",
   filterMap: "Mapa",
   filterAll: "Wszystkie",
+  comboNoTank: "Brak czołgu o tej nazwie",
   filterClear: "Wyczyść filtr",
   filterEmpty: "Brak bitew dla tego filtra.",
   historyEmpty: "Odczytaj powtórki z folderu gry, a historia wypełni się sama.",
   historyFilling: "Historia wypełnia się z plików powtórek.",
   loadMore: "Pokaż kolejne",
-  sessionRow: "{date}, {battles} bitew",
+  sessionRow: "{date}, {battles|bitwa}",
   sessionsEmpty: "Zagraj bitwę losową, a sesje pojawią się tu same.",
   exportSession: "Eksportuj sesję",
 
@@ -328,27 +328,25 @@ const pl = {
   settingsImport: "Odczyt historii",
   settingsImportStart: "Odczytaj wszystkie powtórki",
   settingsRebuild:
-    "Przeliczenie historii: {recalculated} bitew przeliczono, {notRandom} nielosowych pominięto, {missing} pełnych bitew bez pliku, {conflicts} konfliktów.",
+    "Przeliczenie historii: przeliczone bitwy: {recalculated}, pominięte nielosowe: {notRandom}, pełne bitwy bez pliku: {missing}, konflikty: {conflicts}.",
   settingsRebuildSkipped:
-    "Pominięto {partial} niepełnych zapisów bitew i {sessions} pustych sesji. Zostają w kopii zapasowej.",
+    "Pominięte niepełne zapisy bitew: {partial}, puste sesje: {sessions}. Zostają w kopii zapasowej.",
   settingsWn8: "Dane WN8",
   settingsWn8Toggle: "Pobieraj dane WN8 z XVM",
   settingsWn8Consent:
     "Po włączeniu aplikacja raz na dobę pobiera publiczny plik z wartościami oczekiwanymi. Nie wysyła żadnych Twoich danych.",
-  settingsWn8Version: "Wersja danych: XVM {version}, {count} pojazdów",
+  settingsWn8Version: "Wersja danych: XVM {version}, {count|pojazd}",
   settingsWn8Skipped: "Pominięto {count} błędnych wierszy.",
   settingsWn8None: "Brak pobranych danych.",
   settingsWn8Refresh: "Odśwież dane WN8",
   settingsCatalog: "Katalog pojazdów",
-  settingsCatalogReady: "Wersja klienta {version}, {count} pojazdów",
+  settingsCatalogReady: "Wersja klienta {version}, {count|pojazd}",
   settingsCatalogMissing: "Katalog pojazdów nie jest jeszcze gotowy.",
   settingsLanguage: "Język",
   recapSessionTitle: "Podsumowanie sesji",
   recapBattleTitle: "Podsumowanie bitwy",
   recapWeekTitle: "Podsumowanie tygodnia",
-  recapNote:
-    "Złożone z Twoich liczb według stałych reguł. Każde zdanie ma odnośnik do liczby; najechanie podświetla ją wyżej.",
-  recapFact: "Fakt {id}: {label}",
+  recapNote: "Złożone z Twoich liczb według stałych reguł.",
   recapMore: "Pokaż więcej ({count})",
   recapLess: "Pokaż mniej",
   settingsAddress: "Jak się do Ciebie zwracać",
@@ -390,13 +388,13 @@ const pl = {
   howAverageText:
     "Wszystko porównujemy z Twoimi własnymi wcześniejszymi bitwami, nigdy z innymi graczami.",
   howAverageSession:
-    "Sesja: obrażenia na tych samych czołgach wobec Twojej średniej na nich; porównanie od {session} bitew w sesji, tylko czołgi z co najmniej {baseline} wcześniejszymi bitwami. Wnioski od {threshold}% różnicy.",
+    "Sesja: obrażenia na tych samych czołgach wobec Twojej średniej na nich; porównanie od {session|bitwa:gen} w sesji, tylko czołgi, które mają co najmniej {baseline|bitwa:acc} wcześniej. Wnioski od {threshold}% różnicy.",
   howAverageTank:
-    "Czołg: ostatnie 10 bitew wobec średniej ze 100 ostatnich, od {tank} bitew. Wykres obrażeń w czasie: średnia z 10 kolejnych bitew. Mapy czołgu od 4 bitew na mapie, od najlepszej.",
+    "Czołg: ostatnie {10|bitwa} wobec średniej ze 100 ostatnich, od {tank|bitwa:gen}. Wykres obrażeń w czasie: średnia z kolejnych {10|bitwa:gen}. Mapy czołgu od {4|bitwa:gen} na mapie, od najlepszej.",
   howAverageTrends:
-    "Trendy na Przeglądzie: ostatnie 100 bitew wobec 100 wcześniejszych. Wygrane: tylko kontekst, nigdy cel.",
+    "Trendy na Przeglądzie: ostatnie {100|bitwa} wobec 100 wcześniejszych. Wygrane: tylko kontekst, nigdy cel.",
   howAverageGoals:
-    "Cele tygodnia: przetrwanie — Twoja mediana z 4 tygodni plus 5 punktów; obrażenia z asystą i XP — Twoja średnia z 4 tygodni plus 10%.",
+    "Cele tygodnia: przetrwanie — Twoja mediana z 4 tygodni plus {5|punkt}; obrażenia z asystą i XP — Twoja średnia z 4 tygodni plus 10%.",
   howAverageAttempts:
     "Próby i konwersja: jak często strzały kończyły się bezpośrednim trafieniem i penetracją.",
   howWn8Title: "WN8 i XVM",
@@ -406,14 +404,14 @@ const pl = {
   howPlayersText:
     "Wyniki innych graczy z Twoich bitew w tym samym poziomie i klasie, bez Ciebie i Twojego plutonu, liczone na tym komputerze z zapisanych składów.",
   howPlayersLimits:
-    "Wartości od {rows} wyników (od {approximate} orientacyjnie), Twoja mediana od {own} Twoich bitew w grupie, od {tier} poziomu.",
+    "Wartości od {rows|wynik:gen} (od {approximate} orientacyjnie), Twoja mediana od {own|bitwa:gen} w grupie, od {tier} poziomu.",
   howPlayersPercentile:
     "Percentyl: jaka część graczy ma niższy wynik niż Twoja mediana; 50 = środek graczy. Najlepsze czołgi: najwyższy percentyl mediany obrażeń w grupie poziom × klasa.",
   howPlayersLegend:
     "Pasek: środkowa połowa graczy. Kreska: mediana graczy. Kropka: Twoja mediana. Prawa kreska: 90% graczy.",
   howSummariesTitle: "Podsumowania",
   howSummariesText:
-    "Złożone z Twoich liczb według stałych reguł i szablonów. Każde zdanie ma odnośnik do liczby (F1, F2…); najechanie podświetla ją wyżej. Tylko po polsku; formę zwracania się zmienisz w Ustawieniach → Ty.",
+    "Złożone z Twoich liczb według stałych reguł i szablonów. Tylko po polsku; formę zwracania się zmienisz w Ustawieniach → Ty.",
   howTemperatureTitle: "Temperatura (żar i chłód)",
   howTemperatureText:
     "Kolor mówi, jak wynik ma się do Twojej własnej średniej w tym miejscu, nigdy do innych graczy: żar — cieplej, stal — jak zwykle, błękit — chłodniej. To kierunek, nie ocena.",
@@ -425,7 +423,7 @@ const pl = {
   howDamastText:
     "Każda zakończona sesja dostaje płytkę stali damasceńskiej, wykutą z jej bitew, od lewej bitwa po bitwie. Nalot strefy pokazuje wynik bitwy wobec Twojej średniej (ciepły wyżej, błękitny niżej), oczko we wzorze to wygrana, drobniejsze warstwy to wyższy tier, wyższa fala to więcej obrażeń. Pod płytką pełna kropka to wygrana, a iskra stoi przy najlepszej bitwie.",
   howDamastResult:
-    "Wynik bitwy: {wn8}% WN8 wobec Twojej średniej WN8 i {damage}% obrażeń wobec Twojej średniej na tym samym tierze, z ostatnich {window} bitew przed sesją; przy mniej niż {tier} bitwach na tierze liczy się średnia ze wszystkich tierów. Sam tier nie podnosi wyniku. Najlepsza bitwa sesji — wszędzie w aplikacji — to ta z najwyższym wynikiem. Temperatura sesji — na karcie Sesji, w Przeglądzie, w termogramie i na płytce — to średni wynik wobec Twojej średniej, z tą samą granicą ±{usual}%.",
+    "Wynik bitwy: {wn8}% WN8 wobec Twojej średniej WN8 i {damage}% obrażeń wobec Twojej średniej na tym samym tierze, z ostatnich {window|bitwa:gen} przed sesją; przy mniej niż {tier|bitwa:loc} na tierze liczy się średnia ze wszystkich tierów. Sam tier nie podnosi wyniku. Najlepsza bitwa sesji — wszędzie w aplikacji — to ta z najwyższym wynikiem. Temperatura sesji — na karcie Sesji, w Przeglądzie, w termogramie i na płytce — to średni wynik wobec Twojej średniej, z tą samą granicą ±{usual}%.",
   howDamastForge:
     "Płytka wykuwa się raz, po zamknięciu sesji, nigdy w jej trakcie; przy ograniczonym ruchu jest od razu gotowa. Karta {width}×{height} zapisuje się jako PNG tylko tam, gdzie wskażesz, bez nicku i ID konta; nic nie jest wysyłane.",
   howPrivacyTitle: "Prywatność i aktualizacje",
@@ -469,12 +467,10 @@ const pl = {
   damastInfoSpark: "Iskra pod płytką: najlepsza bitwa (nr {number}, {map}).",
   damastInfoSparkNoMap: "Iskra pod płytką: najlepsza bitwa (nr {number}).",
   damastInfoSparkNoReference: "Iskry brak: brak Twojej średniej do porównania.",
-  damastInfoSparkFew: "Iskry brak: najlepszą bitwę wskazujemy od {min} bitew.",
+  damastInfoSparkFew: "Iskry brak: najlepszą bitwę wskazujemy od {min|bitwa:gen}.",
   damastInfoMore: "Więcej w „Jak to działa”",
   damastCardTitle: "Sesja {date} · {battles}",
-  damastBattlesOne: "{count} bitwa",
-  damastBattlesFew: "{count} bitwy",
-  damastBattlesMany: "{count} bitew",
+  damastBattles: "{count|bitwa}",
   damastDamage: "obrażenia",
   damastTier: "średni tier",
   // Overview (spec 32 §4): only numbers the app already counts; no judging words (D20).
@@ -485,7 +481,7 @@ const pl = {
   ovOpenSession: "Otwórz sesję",
   ovBestBattle: "najlepsza bitwa",
   ovTrends: "Trendy",
-  ovTrendsNote: "ostatnie 100 bitew",
+  ovTrendsNote: "ostatnie {100|bitwa}",
   ovDamage: "Obrażenia",
   ovWinRate: "Wygrane",
 
@@ -494,14 +490,15 @@ const pl = {
   ovPrevious: "poprzednio {value}",
   ovTanks: "Czołgi",
 
-  ovSessionTime: "{date}, {from}–{to} · {battles}",
-  ovSparkline: "{metric} w {count} punktach ostatnich 100 bitew: od {from} do {to}",
+  ovSessionHeading: "{day} {part}, {battles}",
+  ovSessionTime: "{label} · {from}–{to}",
+  ovSparkline: "{metric} w {count|punkt:loc} ostatnich {100|bitwa:gen}: od {from} do {to}",
   ovGoalsAchieved: "celów spełnionych",
   ovGoalShare: "{share} celu",
   ovAllTanks: "Wszystkie czołgi",
   ovMostPlayedLine: "Najczęściej grane: {tanks}",
 
-  refTooFewShort: "Tło od 200 wyników, masz {count}.",
+  refTooFewShort: "Tło od {200|wynik:gen}, masz {count}.",
   ovGroupLight: "lekkie {tier}",
   ovGroupMedium: "średnie {tier}",
   ovGroupHeavy: "ciężkie {tier}",
@@ -518,22 +515,22 @@ const pl = {
   ovClassTd: "niszczyciel",
   ovClassSpg: "artyleria",
   ovBestNone:
-    "Pojawią się, gdy czołg ma 10 bitew w grupie z co najmniej 200 wynikami innych graczy.",
+    "Pojawią się, gdy czołg ma {10|bitwa:acc} w grupie, a grupa co najmniej {200|wynik:acc} innych graczy.",
   ovBackgroundNone:
-    "Porównanie pojawi się przy 10 Twoich bitwach i 200 wynikach innych graczy w tej samej klasie i poziomie.",
+    "Porównanie pojawi się, gdy będziesz mieć {10|bitwa:acc}, a inni gracze {200|wynik:acc} w tej samej klasie i poziomie.",
   ovGoals: "Cele tygodnia",
   ovGoalsNone: "W tym tygodniu bez celów.",
-  ovChallenge: "Trwa wyzwanie na 5 bitew.",
+  ovChallenge: "Trwa wyzwanie na {5|bitwa:acc}.",
   ovOpenGoals: "Otwórz cele",
   ovOpenHistory: "Otwórz historię",
   ovOpenTanks: "Otwórz czołgi",
   // A-1 on the Tank screen (spec 32 §3): percentiles only, no judging words (D20).
   refTitle: "Na tle graczy z Twoich bitew",
-  refLead: "{class} {tier} poziomu: {count} wyników innych graczy.",
+  refLead: "{class} {tier} poziomu: {count|wynik} innych graczy.",
 
-  refOwnTooFew: "Twoja mediana od 10 bitew w tej komórce (masz {count}).",
-  refApproximate: "Orientacyjnie: mniej niż 200 wyników ({count}).",
-  refTooFew: "Za mało danych: tło od 200 wyników, masz {count}.",
+  refOwnTooFew: "Twoja mediana od {10|bitwa:gen} w tej komórce (masz {count}).",
+  refApproximate: "Orientacyjnie: mniej niż {200|wynik} ({count}).",
+  refTooFew: "Za mało danych: tło od {200|wynik:gen}, masz {count}.",
   refNoCell: "Porównanie wymaga tieru i klasy czołgu.",
   refLowTier: "Porównanie od VI poziomu.",
   refRowOwn: "Ty {value}",
@@ -650,10 +647,11 @@ const en: Record<UiKey, string> = {
   noXvm:
     "WN8 is not shown because downloading WN8 data is turned off. You can turn it on in Settings.",
   openSettings: "Open Settings",
+  openHint: "Open",
 
   sessionToday: "Today's session",
   sessionLast: "Last session",
-  sessionMeta: "Since {time}, {battles} random battles, {status}",
+  sessionMeta: "Since {time}, random battles: {battles}, {status}",
   sessionActive: "active",
   sessionEnded: "ended",
   sessionEnd: "End session",
@@ -689,7 +687,7 @@ const en: Record<UiKey, string> = {
     "In this session you deal {percent}% less damage than usual on these tanks ({baseline}).",
   heroComparedTooFew:
     "The comparison appears after 3 battles on tanks with at least 30 earlier battles (now {count}).",
-  heroComparedPart: "compared {compared} of {total} battles",
+  heroComparedPart: "compared {compared} of {total|bitwa}",
   battlesInSession: "Battles in this session",
   allBattles: "All {count}",
   colResult: "Result",
@@ -718,33 +716,33 @@ const en: Record<UiKey, string> = {
   signalWn8Below: "On {tank} your WN8 is {percent}% lower than usual.",
 
   tanksTitle: "Tanks",
-  tankBattles: "{count} battles",
+  tankBattles: "{count|bitwa}",
   allTanks: "All {count}",
   noTanks: "Play a random battle and your tanks appear here after the first one.",
-  tankMeta: "{class}, tier {tier}, {battles} battles",
+  tankMeta: "{class}, tier {tier}, {battles|bitwa}",
   tankVsOwn: "Against your own average on this tank",
   tankVsOwnNote: "Last 10 battles against the average of the last 100",
   tankAverageWas: "Your average {value}",
   hits: "Hits",
   tankTooFew: "Too few battles on this tank ({count} of 10).",
   damageOverTime: "Damage over time",
-  damageOverTimeNote: "last {count} battles",
+  damageOverTimeNote: "last {count|bitwa}",
   chartTooFew: "The chart appears after 2 battles on this tank.",
-  chartLabel: "Damage over time chart, {count} points",
+  chartLabel: "Damage over time chart, {count|punkt}",
   chartAverage: "Your average {value}",
   chartReadingBattle: "Battle {number}",
   chartReadingDamage: "damage {value}",
   chartReadingLine: "rolling average {value}",
   weeklyTitle: "Goals for this week",
-  weeklySubtitle: "{range}, {battles} battles so far",
+  weeklySubtitle: "{range}, {battles|bitwa} so far",
   weeklyGoalsLabel: "Weekly goals",
   weeklyNoGoals: "Too few battles in the four previous weeks to set goals (15 needed).",
   weeklyGoalSurvival: "Survive at least {target} of battles",
   weeklyGoalTank: "On {tank}, at least {target} damage with assist on average",
   weeklyGoalXp: "At least {target} XP on average",
-  weeklyStateAchieved: "achieved, {battles} battles",
+  weeklyStateAchieved: "achieved, {battles|bitwa}",
   weeklyStateClose: "close, {share}",
-  weeklyStateNow: "now, {battles} battles",
+  weeklyStateNow: "now, {battles|bitwa}",
   weeklyStateNowSurvival: "now, {survived} of {battles}",
   weeklyStateTooFew: "too few battles to judge ({battles} of 10)",
   weeklyStateTooFewTank: "too few battles on this tank ({battles} of 5)",
@@ -754,7 +752,7 @@ const en: Record<UiKey, string> = {
   weeklyVsTitle: "This week against the previous four",
 
   weeklyTooFew: "Too few battles for a trend ({battles} of 15).",
-  weeklyPreliminary: "Preliminary: {battles} battles, firmer from 30.",
+  weeklyPreliminary: "Preliminary: {battles|bitwa}, firmer from 30.",
   weeklyMetricDamage: "Damage with assist",
   weeklyMetricSurvival: "Survival",
   weeklyMetricXp: "XP",
@@ -764,8 +762,8 @@ const en: Record<UiKey, string> = {
   weeklyWins: "Wins",
 
   weeklyLastTitle: "Last week",
-  weeklyLastLine: "{achieved} of {goals} goals achieved in {battles} battles.",
-  weeklyLastNone: "No goals: too few earlier battles ({battles} battles that week).",
+  weeklyLastLine: "Goals achieved: {achieved} of {goals}, in {battles|bitwa}.",
+  weeklyLastNone: "No goals: too few earlier battles ({battles|bitwa} that week).",
   weeklyChallenges:
     "5-battle challenges this week: completed {completed}, failed {failed}, abandoned {abandoned}.",
   challengesTitle: "5-battle challenges",
@@ -791,8 +789,6 @@ const en: Record<UiKey, string> = {
   survivedOf: "survived, of {max}",
   survivedWord: "Survived",
   destroyedWord: "Destroyed",
-  dayToday: "Today",
-  dayYesterday: "Yesterday",
   historyView: "History view",
   tankFigure: "{label}, average {value}",
   tankFigureDamage: "damage",
@@ -800,11 +796,11 @@ const en: Record<UiKey, string> = {
   tankFigureSurvival: "survival",
   tankMapsTitle: "Your maps on this tank",
 
-  mapTileLabel: "{tag} {map}: {damage} damage on average, survival {survival}, {battles} battles",
+  mapTileLabel: "{tag} {map}: {damage} damage on average, survival {survival}, {battles|bitwa}",
   mapTagBest: "Best",
   mapTagWorst: "Weakest",
   mapTileDamage: "avg damage",
-  mapTileMeta: "survival {survival}, {battles} battles",
+  mapTileMeta: "survival {survival}, {battles|bitwa}",
   sessionMetaLine: "{title}: {meta}",
   tempWarmer: "warmer than usual",
   tempUsual: "as usual",
@@ -814,7 +810,7 @@ const en: Record<UiKey, string> = {
   headlineHigher: "{percent}% above",
   headlineLower: "{percent}% below",
   headlineCalm: "Calm session: results close to your average",
-  headlineNeutral: "Session: {battles} random battles",
+  headlineNeutral: "Session: {battles|bitwa}",
   bestMapBackground: "Background: the map of the best battle ({map}) from the game files",
   figureDamage: "average damage",
   figureWins: "wins",
@@ -828,7 +824,7 @@ const en: Record<UiKey, string> = {
   momentFalling: "Weaker battle after battle",
   momentEveryRising: "Every battle with more damage than the one before",
   momentEveryFalling: "Every battle with less damage than the one before",
-  momentThirds: "Average of the first {count} battles → of the last {count}",
+  momentThirds: "Average of the first {count|bitwa} → of the last {count}",
   momentToImprove: "To improve",
   momentSurvived: "{survived} of {battles} survived",
   momentDamage: "{value} avg damage",
@@ -840,14 +836,11 @@ const en: Record<UiKey, string> = {
   momentBestCaption: "{map}, {tank}",
   survivedYes: "yes",
   survivedNo: "no",
-  lastToday: "last today",
-  lastYesterday: "last yesterday",
-  lastDaysAgo: "last {count} days ago",
-  lastOn: "last on {date}",
+  lastOn: "last {date}",
   tanksListError: "The tank list for the filter could not be loaded.",
   whereBest: "Where it goes best",
   whereWorst: "Where it goes worst",
-  whereLine: "{map}: {damage} damage on average and {survival} survival in {battles} battles.",
+  whereLine: "{map}: {damage} damage on average and {survival} survival in {battles|bitwa}.",
   whereTooFew: "Maps appear after at least 4 battles on one map.",
   classLight: "Light tank",
   classMedium: "Medium tank",
@@ -882,7 +875,7 @@ const en: Record<UiKey, string> = {
 
   goalsTitle: "Goals",
   goalsActive: "Active goal",
-  goalsProgress: "{done} of {target} battles, {successes} successful",
+  goalsProgress: "{done} of {target|bitwa}, successful: {successes}",
   goalsNeed: "You need {required} successful battles out of {target}.",
   goalsFrozen: "Your average {value}",
   goalsAbandon: "Abandon goal",
@@ -895,31 +888,30 @@ const en: Record<UiKey, string> = {
   goalCompleted: "achieved",
   goalFailed: "not achieved",
   goalAbandoned: "abandoned",
-  goalDamage: "On {tank}: at least {threshold} damage in {required} of {target} battles",
-  goalSurvival: "On {tank}: survive {required} of {target} battles with at least {floor} damage",
-  goalSpotting: "On {tank}: at least {threshold} assist in {required} of {target} battles",
-  goalStun: "On {tank}: at least {threshold} stun assist in {required} of {target} battles",
+  goalDamage: "On {tank}: at least {threshold} damage in {required} of {target|bitwa}",
+  goalSurvival: "On {tank}: survive {required} of {target|bitwa} with at least {floor} damage",
+  goalSpotting: "On {tank}: at least {threshold} assist in {required} of {target|bitwa}",
+  goalStun: "On {tank}: at least {threshold} stun assist in {required} of {target|bitwa}",
   goalTrackLabel: "{done} of {target} goal battles",
 
   historyTitle: "History",
   historyBattles: "Battles",
   historySessions: "Sessions",
-  historyThermogram: "Thermogram: temperature of the last {count} sessions",
+  historyThermogram: "Thermogram: temperature of the last {count|sesja}",
   historyThermogramCell: "{date}: {temperature}",
-  historyThermogramAgoOne: "{count} session ago",
-  historyThermogramAgoFew: "{count} sessions ago",
-  historyThermogramAgoMany: "{count} sessions ago",
+  historyThermogramAgo: "{count|sesja} ago",
   historyThermogramLatest: "latest session",
   tempNone: "no comparison",
   filterTank: "Tank",
   filterMap: "Map",
   filterAll: "All",
+  comboNoTank: "No tank of that name",
   filterClear: "Clear filter",
   filterEmpty: "No battles match this filter.",
   historyEmpty: "Read the battle files in the game folder and your history fills itself.",
   historyFilling: "Your history is filling from your battle files.",
   loadMore: "Show more",
-  sessionRow: "{date}, {battles} battles",
+  sessionRow: "{date}, {battles|bitwa}",
   sessionsEmpty: "Play a random battle and your sessions appear here.",
   exportSession: "Export session",
 
@@ -946,27 +938,25 @@ const en: Record<UiKey, string> = {
   settingsImport: "Reading your history",
   settingsImportStart: "Read all battle files",
   settingsRebuild:
-    "History recalculation: {recalculated} battles recalculated, {notRandom} non-random skipped, {missing} full battles without a file, {conflicts} conflicts.",
+    "History recalculation: battles recalculated: {recalculated}, non-random skipped: {notRandom}, full battles without a file: {missing}, conflicts: {conflicts}.",
   settingsRebuildSkipped:
     "Skipped {partial} incomplete battle records and {sessions} empty sessions. They stay in the backup copy.",
   settingsWn8: "WN8 data",
   settingsWn8Toggle: "Download WN8 data from XVM",
   settingsWn8Consent:
     "When on, the app downloads a public file of expected values once a day. It sends none of your data.",
-  settingsWn8Version: "Data version: XVM {version}, {count} vehicles",
+  settingsWn8Version: "Data version: XVM {version}, {count|pojazd}",
   settingsWn8Skipped: "{count} invalid rows were skipped.",
   settingsWn8None: "No data downloaded yet.",
   settingsWn8Refresh: "Refresh WN8 data",
   settingsCatalog: "Vehicle catalog",
-  settingsCatalogReady: "Client version {version}, {count} vehicles",
+  settingsCatalogReady: "Client version {version}, {count|pojazd}",
   settingsCatalogMissing: "The vehicle catalog is not ready yet.",
   settingsLanguage: "Language",
   recapSessionTitle: "Session summary",
   recapBattleTitle: "Battle summary",
   recapWeekTitle: "Week summary",
-  recapNote:
-    "Put together from your numbers by fixed rules. Each sentence links to a number; hovering highlights it above.",
-  recapFact: "Fact {id}: {label}",
+  recapNote: "Put together from your numbers by fixed rules.",
   recapMore: "Show more ({count})",
   recapLess: "Show less",
   settingsAddress: "How Polish texts address you",
@@ -1028,7 +1018,7 @@ const en: Record<UiKey, string> = {
     "Bar: the middle half of the players. Line: the players' median. Dot: your median. Right line: 90% of the players.",
   howSummariesTitle: "Summaries",
   howSummariesText:
-    "Put together from your numbers by fixed rules and templates. Every sentence has a reference to its number (F1, F2…); hovering highlights it above. Polish only; the form of address is in Settings → You.",
+    "Put together from your numbers by fixed rules and templates. Polish only; the form of address is in Settings → You.",
   howTemperatureTitle: "Temperature (ember and frost)",
   howTemperatureText:
     "The color tells how a result compares with your own average in that place, never with other players: ember is warmer, steel as usual, blue cooler. A direction, not a judgement.",
@@ -1081,12 +1071,10 @@ const en: Record<UiKey, string> = {
   damastInfoSpark: "The spark under the plate: the best battle (no. {number}, {map}).",
   damastInfoSparkNoMap: "The spark under the plate: the best battle (no. {number}).",
   damastInfoSparkNoReference: "No spark: there is no average of yours to compare with.",
-  damastInfoSparkFew: "No spark: the best battle is named from {min} battles.",
+  damastInfoSparkFew: "No spark: the best battle is named from {min|bitwa}.",
   damastInfoMore: "More in “How it works”",
   damastCardTitle: "Session {date} · {battles}",
-  damastBattlesOne: "{count} battle",
-  damastBattlesFew: "{count} battles",
-  damastBattlesMany: "{count} battles",
+  damastBattles: "{count|bitwa}",
   damastDamage: "damage",
   damastTier: "average tier",
   navOverview: "Overview",
@@ -1105,8 +1093,9 @@ const en: Record<UiKey, string> = {
   ovPrevious: "before {value}",
   ovTanks: "Tanks",
 
-  ovSessionTime: "{date}, {from}–{to} · {battles}",
-  ovSparkline: "{metric} in {count} points of the last 100 battles: from {from} to {to}",
+  ovSessionHeading: "{day} {part}, {battles}",
+  ovSessionTime: "{label} · {from}–{to}",
+  ovSparkline: "{metric} in {count|punkt} of the last 100 battles: from {from} to {to}",
   ovGoalsAchieved: "goals met",
   ovGoalShare: "{share} of the goal",
   ovAllTanks: "All tanks",
@@ -1139,7 +1128,7 @@ const en: Record<UiKey, string> = {
   ovOpenHistory: "Open the history",
   ovOpenTanks: "Open the tanks",
   refTitle: "Against the players in your battles",
-  refLead: "{class}, tier {tier}: {count} results of other players.",
+  refLead: "{class}, tier {tier}: {count|wynik} of other players.",
 
   refOwnTooFew: "Your median from 10 battles in this cell (you have {count}).",
   refApproximate: "Approximate: fewer than 200 results ({count}).",
@@ -1241,9 +1230,39 @@ export const neutralPl: Partial<Record<UiKey, string>> = {
   survived: "Czołg przetrwał",
 };
 
+/** `{name|noun}` or `{name|noun:case}` in a template (spec 35 §4c). */
+const COUNT = /\{(\w+)\|([^}:]+)(?::(nom|loc|acc|gen))?\}/g;
+
+/**
+ * Spec 35 §4c: a number next to a noun always goes through the plural function. A template
+ * writes `{name|noun}` (nominative) or `{name|noun:case}`, or a fixed `{3|bitwa:loc}`, and gets "5 bitew", "w 1 bitwie",
+ * "1 sesję temu", "z 6 bitew"; a number given as formatted text ("1 234", "2,5") is read back.
+ */
+export function fillCounts(
+  text: string,
+  params: Record<string, string | number> | undefined,
+  language: Language,
+): string {
+  return text.replace(COUNT, (whole, name: string, noun: string, grammaticalCase?: string) => {
+    // A fixed number may stand in the template itself: "po {3|bitwa:loc}".
+    const value = /^\d+$/.test(name) ? Number(name) : params?.[name];
+    if (value === undefined || !(NOUNS as readonly string[]).includes(noun)) return whole;
+    const count =
+      typeof value === "number"
+        ? value
+        : Number(String(value).replace(/\s/g, "").replace(",", "."));
+    const form = (grammaticalCase ?? "nom") as GrammaticalCase;
+    // Not a count (a share "35%", a dash): of something, so the genitive plural ("35% bitew").
+    if (!Number.isFinite(count))
+      return `${String(value)}${NBSP}${pluralWord(5, noun as Noun, language, "gen")}`;
+    return countOf(count, noun as Noun, language, form);
+  });
+}
+
 /**
  * A text in `language`; Polish past-tense verbs written as `{~stem}` take the form of `address`
- * (spec 30 §2); the neutral form, the default, takes the text from `neutralPl`.
+ * (spec 30 §2); the neutral form, the default, takes the text from `neutralPl`. Counts written
+ * as `{name|noun:case}` take their plural form (spec 35 §4c).
  */
 export function t(
   language: Language,
@@ -1255,7 +1274,7 @@ export function t(
     language === "pl" && address === "neutral"
       ? (neutralPl[key] ?? uiTexts.pl[key])
       : uiTexts[language][key];
-  let text: string = applyAddress(source, address);
+  let text: string = fillCounts(applyAddress(source, address), params, language);
   for (const [name, value] of Object.entries(params ?? {})) {
     text = text.replaceAll(`{${name}}`, String(value));
   }

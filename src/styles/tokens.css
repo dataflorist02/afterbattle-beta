@@ -131,8 +131,6 @@
   color-scheme: dark;
 
   --bg: #0a101c;
-  --glow-blue: rgba(70, 104, 210, 0.2);
-  --glow-orange: rgba(240, 138, 60, 0.09);
   --card-bg: rgba(255, 255, 255, 0.035);
   --card-bg-hover: rgba(255, 255, 255, 0.06);
   --card-border: rgba(255, 255, 255, 0.07);
@@ -159,12 +157,12 @@
   --navy: #16223a;
   --navy-hi: #1e3156;
   --steel-line: #8b97ab;
-  --ember-lo: #e0661f;
-  --ember-deep: #9a3a1a;
-  --ember-white: #ffebd0;
+  --ember-lo: oklch(65.02% 0.1707 45.69);
+  --ember-deep: oklch(47.83% 0.1359 37.94);
+  --ember-white: oklch(94.91% 0.0416 75.44);
   /* Direction of a changed number (spec 29 §6): up warm, down cool, never red. */
   --up: var(--accent-soft);
-  --down: #6e8fc6;
+  --down: oklch(64.74% 0.0909 260.35);
   /* Scrollbar (spec 29 §7). */
   --scroll-thumb: rgba(139, 151, 171, 0.35);
   --scroll-thumb-hover: rgba(139, 151, 171, 0.6);
@@ -174,12 +172,11 @@
   --accent-soft: #f7b27a;
   --accent-bg: rgba(240, 138, 60, 0.14);
   --accent-border: rgba(240, 138, 60, 0.45);
-  --accent-glow: rgba(240, 138, 60, 0.12);
   --accent-hero-border: rgba(240, 138, 60, 0.3);
-  --accent-hero-bg: rgba(240, 138, 60, 0.1);
   --accent-link: #f3a36b;
   --accent-link-hover: #ffc08f;
-  --team-enemy: #6f87b8;
+  /* Spec 35 P15: lifted from #6f87b8 to 4.5:1 also on the hover and accent fills. */
+  --team-enemy: #758dbe;
   --team-enemy-bg: rgba(111, 135, 184, 0.22);
   --danger: #ff8f86;
   --battle-shade-strong: rgba(10, 16, 28, 0.96);
@@ -215,7 +212,6 @@
   --row-bg-fade: rgba(18, 25, 39, 0.55);
   --row-bg-clear: rgba(18, 25, 39, 0.5);
   --hero-shade-right: rgba(10, 16, 28, 0.45);
-  --accent-glow-strong: rgba(240, 138, 60, 0.45);
 
   /* Motion (E5-flare §7a): only transform and opacity move. Spec 31 §2: the only source of
      times and curves; base.css and components use these names, never a literal. */
@@ -226,7 +222,7 @@
   --motion-enter: 250ms;
   --motion-count: 600ms;
   --motion-row: 320ms;
-  --motion-stagger: 25ms;
+  --motion-stagger: 30ms;
   --motion-skeleton-delay: 300ms;
   --motion-progress: 300ms;
   --motion-delta: 1400ms;
@@ -238,11 +234,12 @@
 
   /* Żar (spec 33 §2): one temperature scale for the whole app, always against the player's own
      average. Ember for warmer, steel for as usual, frost for cooler; the shades in between are
-     mixed from these by the intensity, never written as literals. */
+     mixed from these by the intensity, never written as literals. Spec 35 D11: written in
+     OKLCH and mixed in OKLCH. */
   --ember-hot: var(--accent);
-  --ember-core: #ffb774;
-  --ember-glow: rgba(255, 150, 70, 0.45);
-  --steel: #3a4558;
+  --ember-core: oklch(83.32% 0.1184 62.97);
+  --ember-glow: oklch(77.02% 0.1564 54.82 / 0.45);
+  --steel: oklch(38.86% 0.0355 261.26);
   --frost: var(--down);
   /* Heating and cooling of a changed number, one sweep over a new thing, the breath of the one
      hot spot, the flash of a completed goal. */
@@ -250,11 +247,20 @@
   --ember-sweep: 520ms;
   --ember-breathe: 4200ms;
   --ember-flash: 1400ms;
+  /* Spec 35 P20: every confirmation (a saved setting, a saved card, a completed goal) flashes
+     with this one time and this one curve. */
+  --feedback-flash: var(--ember-flash);
+  --feedback-ease: var(--ease-out);
 
   --radius-card: 20px;
   --radius-row: 14px;
   --radius-tile: 16px;
   --radius-small: 8px;
+  /* Spec 35 P14: a rounded box inside another takes the outer radius minus the gap between
+     them, 4 px at least (a card's 20 px with its 20 px padding, the list's 8 px with 4 px). */
+  --radius-min: 4px;
+  --radius-in-card: max(var(--radius-min), calc(var(--radius-card) - var(--space-5)));
+  --radius-in-small: max(var(--radius-min), calc(var(--radius-small) - var(--space-1)));
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -263,6 +269,14 @@
   --space-6: 24px;
   --space-7: 28px;
   --space-8: 44px;
+  /* Spec 35 P8: the spacing scale. Small steps inside a group, large ones between groups,
+     48 and 64 between sections. */
+  --gap-xs: 4px;
+  --gap-s: 8px;
+  --gap-m: 16px;
+  --gap-l: 32px;
+  --gap-xl: 48px;
+  --gap-xxl: 64px;
   --target-min: 44px;
   --titlebar-height: 40px;
 
@@ -274,4 +288,9 @@
   --size-l: 18px;
   --size-xl: 36px;
   --size-hero: 104px;
+
+  /* Spec 35 D9: three line heights. Running text, labels and titles, large numbers. */
+  --leading-text: 1.55;
+  --leading-label: 1.2;
+  --leading-number: 0.95;
 }

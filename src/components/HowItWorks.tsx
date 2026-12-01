@@ -51,10 +51,19 @@ export function HowItWorks({
                 </span>
               </button>
             </h4>
-            <div id={`how-${entry.id}-body`} className="how-body" hidden={!expanded}>
-              {entry.paragraphs.map((paragraph) => (
-                <p key={paragraph.key}>{tr(paragraph.key, paragraph.params)}</p>
-              ))}
+            {/* Spec 35 D18: the body opens and closes on a transition that can turn back. */}
+            <div
+              id={`how-${entry.id}-body`}
+              className="how-body"
+              data-open={expanded}
+              inert={!expanded}
+              aria-hidden={expanded ? undefined : true}
+            >
+              <div className="how-body-inner">
+                {entry.paragraphs.map((paragraph) => (
+                  <p key={paragraph.key}>{tr(paragraph.key, paragraph.params)}</p>
+                ))}
+              </div>
             </div>
           </div>
         );

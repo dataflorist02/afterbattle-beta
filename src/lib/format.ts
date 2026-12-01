@@ -6,6 +6,9 @@ const ALWAYS = "always" as unknown as boolean;
 
 const locale = (language: Language) => (language === "pl" ? "pl-PL" : "en-GB");
 
+/** Joins a number and its unit so a line never breaks between them (spec 35 D12). */
+export const NBSP = String.fromCharCode(0xa0);
+
 /** Whole number with a non-breaking thin grouping, e.g. "3 184". */
 export function formatNumber(value: number | null | undefined, language: Language): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
@@ -31,7 +34,7 @@ export function formatThousands(value: number | null | undefined, language: Lang
     maximumFractionDigits: 1,
     useGrouping: ALWAYS,
   }).format(value / 1000);
-  return language === "pl" ? `${thousands} tys.` : `${thousands}k`;
+  return language === "pl" ? `${thousands}${NBSP}tys.` : `${thousands}k`;
 }
 
 const ROMAN_TIERS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"];
@@ -46,14 +49,6 @@ export function formatTime(timestamp: number, language: Language): string {
   return new Intl.DateTimeFormat(locale(language), { hour: "2-digit", minute: "2-digit" }).format(
     new Date(timestamp),
   );
-}
-
-export function formatDate(timestamp: number, language: Language): string {
-  return new Intl.DateTimeFormat(locale(language), {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(new Date(timestamp));
 }
 
 export function formatDuration(seconds: number | null | undefined): string {

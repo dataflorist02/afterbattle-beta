@@ -102,7 +102,7 @@ function previousVariants({ fact }: Kept<"poprzedni_tydzien">): string[] {
 }
 
 function challengesVariants({ fact }: Kept<"wyzwania">): string[] {
-  const of = `wyzwania na ${n(fact.battles)} bitew`;
+  const of = `wyzwania na ${count(fact.battles, BATTLES_ACC)}`;
   return [
     `${of} w tym tygodniu: ukończone ${n(fact.completed)}, nieudane ${n(fact.failed)}, porzucone ${n(fact.abandoned)}`,
     `zakończone ${of}: ukończone ${n(fact.completed)}, nieudane ${n(fact.failed)}, porzucone ${n(fact.abandoned)}`,
@@ -178,7 +178,7 @@ export function weekFactLabel(fact: WeekFactValue, context: RecapTextContext): s
     case "cel":
       return `cel: ${goalName(fact, context)}, ${fact.state === "too_few" ? "za mało bitew" : STATES[fact.state]}`;
     case "poprzedni_tydzien":
-      return `poprzedni tydzień: ${n(fact.achieved)} z ${n(fact.goals)} celów osiągnięte`;
+      return `poprzedni tydzień: osiągnięte cele: ${n(fact.achieved)} z ${n(fact.goals)}`;
     case "wyzwania":
       return `wyzwania: ukończone ${n(fact.completed)}, nieudane ${n(fact.failed)}, porzucone ${n(fact.abandoned)}`;
   }

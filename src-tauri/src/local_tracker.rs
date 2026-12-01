@@ -53,6 +53,17 @@ pub(crate) const IMPORT_CURSOR_KEY: &str = "import_cursor";
 const MAX_TRACKED_FILES: usize = 2_048;
 const MAX_DIRTY_FILES: usize = 256;
 const MAX_REPLAY_RETRIES: u8 = 5;
+/// How long the watcher thread waits for a file event before it scans the replay folder on its
+/// own.
+const IDLE_SCAN_WAIT: Duration = Duration::from_secs(30);
+/// The wait while a stored partial battle's file has changed and is not read again yet: the
+/// game appends the results of a battle the player left early to the same file, and a file is
+/// read once it is 2 s old and the same in two scans, so the results show about 3 s after the
+/// game writes them instead of up to a minute (E15).
+const SETTLE_SCAN_WAIT: Duration = Duration::from_secs(1);
+/// How long after the change the quick scans go on at most, also when the file never becomes
+/// readable.
+const SETTLE_WINDOW: Duration = Duration::from_secs(30);
 const SOURCE_CREDENTIAL_SERVICE: &str = "app.afterbattle.desktop.local-source";
 const SOURCE_CREDENTIAL_USER: &str = "wot-root";
 
@@ -277,6 +288,13 @@ pub struct LocalTracker {
     processed_files: Arc<Mutex<HashMap<PathBuf, (u64, SystemTime)>>>,
     dirty_files: Arc<Mutex<HashSet<PathBuf>>>,
     retry_files: Arc<Mutex<HashMap<PathBuf, RetryState>>>,
+    /// Replay files last stored as partial battles (left before the end): the game appends
+    /// their results later.
+    partial_files: Arc<Mutex<HashSet<PathBuf>>>,
+    /// Partial battles' files that changed and are not read again yet, with the time of the
+    /// change (E15): while any is younger than [`SETTLE_WINDOW`], the watcher scans every
+    /// [`SETTLE_SCAN_WAIT`].
+    settling_files: Arc<Mutex<HashMap<PathBuf, SystemTime>>>,
     operation_lock: Arc<Mutex<()>>,
     challenge_last_error_code: Arc<RwLock<Option<String>>>,
     /// Client catalog for vehicle tiers and classes at import time (E1b, E2).
@@ -346,6 +364,8 @@ impl LocalTracker {
             processed_files: Arc::new(Mutex::new(HashMap::new())),
             dirty_files: Arc::new(Mutex::new(HashSet::new())),
             retry_files: Arc::new(Mutex::new(HashMap::new())),
+            partial_files: Arc::new(Mutex::new(HashSet::new())),
+            settling_files: Arc::new(Mutex::new(HashMap::new())),
             operation_lock: Arc::new(Mutex::new(())),
             challenge_last_error_code,
             vehicle_catalog,
@@ -489,6 +509,14 @@ impl LocalTracker {
             .lock()
             .map_err(|_| AppError::Tracker)?
             .clear();
+        self.partial_files
+            .lock()
+            .map_err(|_| AppError::Tracker)?
+            .clear();
+        self.settling_files
+            .lock()
+            .map_err(|_| AppError::Tracker)?
+            .clear();
         *self.status.lock().map_err(|_| AppError::Tracker)? = SourceStatus::default();
         Ok(())
     }
@@ -564,6 +592,14 @@ impl LocalTracker {
             .lock()
             .map_err(|_| AppError::Tracker)?
             .clear();
+        self.partial_files
+            .lock()
+            .map_err(|_| AppError::Tracker)?
+            .clear();
+        self.settling_files
+            .lock()
+            .map_err(|_| AppError::Tracker)?
+            .clear();
         Ok(())
     }
 
@@ -616,6 +652,7 @@ impl LocalTracker {
                 };
                 let mut watcher: Option<RecommendedWatcher> = None;
                 let mut watched: Option<PathBuf> = None;
+                let mut wait = IDLE_SCAN_WAIT;
                 loop {
                     let root = tracker.root.read().ok().and_then(|r| r.clone());
                     if root != watched {
@@ -628,49 +665,106 @@ impl LocalTracker {
                         watched = root;
                     }
                     let mut events = Vec::new();
-                    if let Ok(event) = rx.recv_timeout(Duration::from_secs(30)) {
+                    if let Ok(event) = rx.recv_timeout(wait) {
                         events.push(event);
                     }
                     while let Ok(event) = rx.try_recv() {
                         events.push(event);
                     }
-                    for event in events.into_iter().flatten() {
-                        for path in event.paths {
-                            if !path.extension().is_some_and(|extension| {
-                                extension.eq_ignore_ascii_case("wotreplay")
-                            }) {
-                                continue;
-                            }
-                            let Ok(path) = fs::canonicalize(path) else {
-                                continue;
-                            };
-                            if let Ok(mut dirty) = tracker.dirty_files.lock() {
-                                if dirty.len() >= MAX_DIRTY_FILES && !dirty.contains(&path) {
-                                    dirty.clear();
-                                }
-                                dirty.insert(path.clone());
-                            }
-                            if let Ok(mut stable) = tracker.stable_files.lock() {
-                                stable.remove(&path);
-                            }
-                            if let Ok(mut processed) = tracker.processed_files.lock() {
-                                processed.remove(&path);
-                            }
-                            if let Ok(mut retries) = tracker.retry_files.lock() {
-                                retries.remove(&path);
-                            }
-                        }
-                    }
-                    if !tracker.paused.load(Ordering::Relaxed)
-                        && let Err(error) = tracker.reconcile()
-                    {
-                        tracker.note_error(&error);
-                    }
-                    // Sessions end on time also while the tracker is paused.
-                    let _ = tracker.end_stale_session();
+                    let changed = events
+                        .into_iter()
+                        .flatten()
+                        .flat_map(|event| event.paths)
+                        .collect::<Vec<_>>();
+                    wait = tracker.worker_tick(changed);
                 }
             })
             .ok();
+    }
+
+    /// One pass of the watcher thread: marks the replay files the watcher reported as changed,
+    /// scans the replay folder and ends a stale session. Returns how long the thread waits for
+    /// the next watcher event before it scans again on its own.
+    fn worker_tick(&self, changed: Vec<PathBuf>) -> Duration {
+        for path in changed {
+            if !path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("wotreplay"))
+            {
+                continue;
+            }
+            let Ok(path) = fs::canonicalize(path) else {
+                continue;
+            };
+            if let Ok(mut dirty) = self.dirty_files.lock() {
+                if dirty.len() >= MAX_DIRTY_FILES && !dirty.contains(&path) {
+                    dirty.clear();
+                }
+                dirty.insert(path.clone());
+            }
+            if let Ok(mut stable) = self.stable_files.lock() {
+                stable.remove(&path);
+            }
+            if let Ok(mut processed) = self.processed_files.lock() {
+                processed.remove(&path);
+            }
+            if let Ok(mut retries) = self.retry_files.lock() {
+                retries.remove(&path);
+            }
+            let waits_for_results = self
+                .partial_files
+                .lock()
+                .is_ok_and(|partial| partial.contains(&path));
+            if waits_for_results && let Ok(mut settling) = self.settling_files.lock() {
+                settling.insert(path, self.clock.now());
+            }
+        }
+        if !self.paused.load(Ordering::Relaxed)
+            && let Err(error) = self.reconcile()
+        {
+            self.note_error(&error);
+        }
+        // Sessions end on time also while the tracker is paused.
+        let _ = self.end_stale_session();
+        self.next_scan_wait()
+    }
+
+    /// [`SETTLE_SCAN_WAIT`] while a partial battle's changed file waits to be read again (at
+    /// most [`SETTLE_WINDOW`] after the change), otherwise [`IDLE_SCAN_WAIT`]. Files being
+    /// recorded during a battle are never partial battles, so a battle in progress keeps the
+    /// rhythm it had before E15.
+    fn next_scan_wait(&self) -> Duration {
+        let now = self.clock.now();
+        let Ok(mut settling) = self.settling_files.lock() else {
+            return IDLE_SCAN_WAIT;
+        };
+        settling.retain(|_, changed| {
+            now.duration_since(*changed)
+                .is_ok_and(|age| age <= SETTLE_WINDOW)
+        });
+        if settling.is_empty() {
+            IDLE_SCAN_WAIT
+        } else {
+            SETTLE_SCAN_WAIT
+        }
+    }
+
+    /// Remembers whether the file's battle was stored as partial (its results come later) and
+    /// ends the quick scans for it: the file has been read again.
+    fn note_stored_quality(&self, path: &Path, quality: &DataQuality) {
+        if let Ok(mut partial) = self.partial_files.lock() {
+            if *quality == DataQuality::Partial {
+                if partial.len() >= MAX_TRACKED_FILES && !partial.contains(path) {
+                    partial.clear();
+                }
+                partial.insert(path.to_path_buf());
+            } else {
+                partial.remove(path);
+            }
+        }
+        if let Ok(mut settling) = self.settling_files.lock() {
+            settling.remove(path);
+        }
     }
 
     fn replay_dir(&self) -> Result<PathBuf, AppError> {
@@ -872,8 +966,9 @@ impl LocalTracker {
                     }
                 }
             }
-            for (_, imported) in &parsed {
+            for (file, imported) in &parsed {
                 if let Ok(imported) = imported {
+                    self.note_stored_quality(&file.path, &imported.battle.data_quality);
                     let mut status = self.status.lock().unwrap_or_else(|e| e.into_inner());
                     status.client_version = imported
                         .client_version
@@ -1106,6 +1201,7 @@ impl LocalTracker {
                         }
                         ReplayUpsertOutcome::Duplicate => result.duplicates += 1,
                     }
+                    self.note_stored_quality(&safe_path, &imported.battle.data_quality);
                     let mut s = self.status.lock().unwrap_or_else(|e| e.into_inner());
                     s.last_replay_at = Some(imported.battle.battle_time);
                     s.client_version = imported.client_version.or(s.client_version.clone());
@@ -3259,6 +3355,254 @@ mod tests {
         assert_eq!(battles[0].piercing_enemy_hits, Some(20));
         assert_eq!(battles[0].explosion_hits, Some(2));
         assert_eq!(database.active_session().unwrap().unwrap().battle_count, 1);
+    }
+
+    /// Writes `bytes` and stamps the file with the injected clock's time, so file ages follow
+    /// the clock and not the wall time of the test run.
+    fn write_at(path: &Path, bytes: &[u8], clock: &crate::clock::ManualClock) {
+        fs::write(path, bytes).unwrap();
+        File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(clock.now())
+            .unwrap();
+    }
+
+    /// Runs watcher passes like the worker thread (no further file events): waits what the
+    /// previous pass returned, then scans, until `done` holds. Returns the time waited.
+    fn run_passes_until(
+        tracker: &LocalTracker,
+        clock: &crate::clock::ManualClock,
+        first_wait: Duration,
+        done: impl Fn() -> bool,
+    ) -> Duration {
+        let mut waited = Duration::ZERO;
+        let mut wait = first_wait;
+        let mut passes = 0;
+        while !done() {
+            assert!(waited <= Duration::from_secs(600), "never done");
+            // A pass that waits nothing would never let a file age: fail instead of spinning.
+            passes += 1;
+            assert!(passes <= 1_000, "{passes} passes, waited {waited:?}");
+            clock.advance(wait);
+            waited += wait;
+            wait = tracker.worker_tick(Vec::new());
+        }
+        waited
+    }
+
+    fn live_game_folder() -> (tempfile::TempDir, PathBuf) {
+        let directory = tempdir().unwrap();
+        let replay_directory = directory.path().join("replays");
+        fs::create_dir(&replay_directory).unwrap();
+        fs::write(directory.path().join("WorldOfTanks.exe"), []).unwrap();
+        (directory, replay_directory)
+    }
+
+    fn live_metadata() -> Value {
+        json!({
+            "battleType": 1,
+            "playerVehicle": "synthetic-Vehicle_A",
+            "mapDisplayName": "Synthetic map",
+            "mapName": "synthetic_map",
+            "gameplayID": "ctf",
+            "dateTime": Local::now().format("%d.%m.%Y %H:%M:%S").to_string()
+        })
+    }
+
+    #[test]
+    fn results_appended_to_a_left_battle_show_within_seconds() {
+        let (directory, replay_directory) = live_game_folder();
+        let replay_path = replay_directory.join("left-early.wotreplay");
+        let database = Database::initialize(directory.path().join("test.sqlite3")).unwrap();
+        let clock = crate::clock::ManualClock::starting_now();
+        let tracker = tracker(database.clone()).with_clock(Arc::new(clock.clone()));
+        *tracker.root.write().unwrap() = Some(fs::canonicalize(directory.path()).unwrap());
+        let quality = || {
+            database
+                .recent_battles(10)
+                .unwrap()
+                .first()
+                .map(|battle| battle.data_quality.clone())
+        };
+
+        // The player leaves the battle: the replay holds the metadata block only.
+        write_at(&replay_path, &replay_bytes(live_metadata()), &clock);
+        let wait = tracker.worker_tick(vec![replay_path.clone()]);
+        run_passes_until(&tracker, &clock, wait, || quality().is_some());
+        assert_eq!(quality(), Some(DataQuality::Partial));
+
+        // The battle ends: the game appends the results to the same file, without a new name.
+        clock.advance(Duration::from_secs(90));
+        write_at(
+            &replay_path,
+            &completed_replay_bytes(live_metadata(), realistic_results()),
+            &clock,
+        );
+        let wait = tracker.worker_tick(vec![replay_path.clone()]);
+        let waited = run_passes_until(&tracker, &clock, wait, || {
+            quality() == Some(DataQuality::Full)
+        });
+
+        assert!(
+            waited <= Duration::from_secs(5),
+            "full results after {waited:?}"
+        );
+        assert_eq!(database.recent_battles(10).unwrap().len(), 1);
+        assert_eq!(database.active_session().unwrap().unwrap().battle_count, 1);
+        // Nothing left to wait for: back to the calm rhythm.
+        assert_eq!(tracker.worker_tick(Vec::new()), IDLE_SCAN_WAIT);
+    }
+
+    #[test]
+    fn results_appended_to_a_battle_from_the_startup_import_show_within_seconds() {
+        let (directory, replay_directory) = live_game_folder();
+        let replay_path = replay_directory.join("left-before-start.wotreplay");
+        let database = Database::initialize(directory.path().join("test.sqlite3")).unwrap();
+        let clock = crate::clock::ManualClock::starting_now();
+        let tracker = tracker(database.clone()).with_clock(Arc::new(clock.clone()));
+        *tracker.root.write().unwrap() = Some(fs::canonicalize(directory.path()).unwrap());
+        write_at(&replay_path, &replay_bytes(live_metadata()), &clock);
+        clock.advance(Duration::from_secs(20));
+        tracker.run_full_import().unwrap();
+        assert_eq!(
+            database.recent_battles(10).unwrap()[0].data_quality,
+            DataQuality::Partial
+        );
+
+        write_at(
+            &replay_path,
+            &completed_replay_bytes(live_metadata(), realistic_results()),
+            &clock,
+        );
+        let wait = tracker.worker_tick(vec![replay_path.clone()]);
+        let waited = run_passes_until(&tracker, &clock, wait, || {
+            database.recent_battles(10).unwrap()[0].data_quality == DataQuality::Full
+        });
+
+        assert!(
+            waited <= Duration::from_secs(5),
+            "full results after {waited:?}"
+        );
+    }
+
+    #[test]
+    fn the_watcher_keeps_its_calm_rhythm_when_no_stored_battle_waits_for_results() {
+        let (directory, replay_directory) = live_game_folder();
+        let database = Database::initialize(directory.path().join("test.sqlite3")).unwrap();
+        let clock = crate::clock::ManualClock::starting_now();
+        let tracker = tracker(database.clone()).with_clock(Arc::new(clock.clone()));
+        *tracker.root.write().unwrap() = Some(fs::canonicalize(directory.path()).unwrap());
+
+        // Nothing changes.
+        assert_eq!(tracker.worker_tick(Vec::new()), IDLE_SCAN_WAIT);
+        // A file that keeps growing (a battle being recorded) is not a stored battle waiting for
+        // results: same rhythm as before E15, also on every further event.
+        let recording = replay_directory.join("recording.wotreplay");
+        for _ in 0..5 {
+            write_at(&recording, &replay_bytes(live_metadata()), &clock);
+            assert_eq!(tracker.worker_tick(vec![recording.clone()]), IDLE_SCAN_WAIT);
+            clock.advance(Duration::from_millis(500));
+        }
+        assert!(database.recent_battles(10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_left_battle_whose_file_never_completes_stops_the_quick_scans() {
+        let (directory, replay_directory) = live_game_folder();
+        let replay_path = replay_directory.join("never-completes.wotreplay");
+        let database = Database::initialize(directory.path().join("test.sqlite3")).unwrap();
+        let clock = crate::clock::ManualClock::starting_now();
+        let tracker = tracker(database.clone()).with_clock(Arc::new(clock.clone()));
+        *tracker.root.write().unwrap() = Some(fs::canonicalize(directory.path()).unwrap());
+        write_at(&replay_path, &replay_bytes(live_metadata()), &clock);
+        let wait = tracker.worker_tick(vec![replay_path.clone()]);
+        run_passes_until(&tracker, &clock, wait, || {
+            !database.recent_battles(10).unwrap().is_empty()
+        });
+
+        // Something is appended that never parses.
+        let mut broken = replay_bytes(live_metadata());
+        broken[4..8].copy_from_slice(&2_u32.to_le_bytes());
+        broken.extend_from_slice(&[0xff; 64]);
+        write_at(&replay_path, &broken, &clock);
+        let mut wait = tracker.worker_tick(vec![replay_path.clone()]);
+        assert_eq!(wait, SETTLE_SCAN_WAIT);
+        let mut waited = Duration::ZERO;
+        while wait == SETTLE_SCAN_WAIT {
+            assert!(waited <= Duration::from_secs(120), "quick scans never stop");
+            clock.advance(wait);
+            waited += wait;
+            wait = tracker.worker_tick(Vec::new());
+        }
+        assert_eq!(wait, IDLE_SCAN_WAIT);
+        assert!(waited <= SETTLE_WINDOW + SETTLE_SCAN_WAIT, "{waited:?}");
+        assert_eq!(
+            database.recent_battles(10).unwrap()[0].data_quality,
+            DataQuality::Partial
+        );
+    }
+
+    #[test]
+    fn a_full_set_of_partial_files_starts_again_and_every_other_size_keeps_them() {
+        let (directory, _) = live_game_folder();
+        let database = Database::initialize(directory.path().join("test.sqlite3")).unwrap();
+        let tracker = tracker(database);
+        let path = |index: usize| PathBuf::from(format!("partial-{index}.wotreplay"));
+        let remembered = || tracker.partial_files.lock().unwrap().len();
+
+        tracker.note_stored_quality(&path(0), &DataQuality::Partial);
+        tracker.note_stored_quality(&path(1), &DataQuality::Partial);
+        assert_eq!(remembered(), 2);
+        for index in 2..MAX_TRACKED_FILES {
+            tracker.note_stored_quality(&path(index), &DataQuality::Partial);
+        }
+        assert_eq!(remembered(), MAX_TRACKED_FILES);
+        // A file already remembered does not empty a full set.
+        tracker.note_stored_quality(&path(0), &DataQuality::Partial);
+        assert_eq!(remembered(), MAX_TRACKED_FILES);
+        // One more starts the set again, with the new file in it.
+        tracker.note_stored_quality(&path(MAX_TRACKED_FILES), &DataQuality::Partial);
+        assert_eq!(remembered(), 1);
+        assert!(
+            tracker
+                .partial_files
+                .lock()
+                .unwrap()
+                .contains(&path(MAX_TRACKED_FILES))
+        );
+        // Full results: the file no longer waits for anything.
+        tracker.note_stored_quality(&path(MAX_TRACKED_FILES), &DataQuality::Full);
+        assert_eq!(remembered(), 0);
+    }
+
+    #[test]
+    fn a_full_set_of_changed_files_starts_again_and_every_other_size_keeps_them() {
+        let (directory, replay_directory) = live_game_folder();
+        let database = Database::initialize(directory.path().join("test.sqlite3")).unwrap();
+        let clock = crate::clock::ManualClock::starting_now();
+        let tracker = tracker(database).with_clock(Arc::new(clock.clone()));
+        *tracker.root.write().unwrap() = Some(fs::canonicalize(directory.path()).unwrap());
+        // Files written just now: too young to be read, so they stay marked as changed.
+        let files = (0..=MAX_DIRTY_FILES)
+            .map(|index| {
+                let path = replay_directory.join(format!("changed-{index}.wotreplay"));
+                write_at(&path, &replay_bytes(live_metadata()), &clock);
+                path
+            })
+            .collect::<Vec<_>>();
+        let changed = || tracker.dirty_files.lock().unwrap().len();
+
+        tracker.worker_tick(files[..2].to_vec());
+        assert_eq!(changed(), 2);
+        tracker.worker_tick(files[2..MAX_DIRTY_FILES].to_vec());
+        assert_eq!(changed(), MAX_DIRTY_FILES);
+        // A file already marked does not empty a full set; one more starts it again.
+        tracker.worker_tick(vec![files[0].clone()]);
+        assert_eq!(changed(), MAX_DIRTY_FILES);
+        tracker.worker_tick(vec![files[MAX_DIRTY_FILES].clone()]);
+        assert_eq!(changed(), 1);
     }
 
     #[test]

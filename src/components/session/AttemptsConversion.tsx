@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, AppCommandError } from "../../api";
 import { translate, type TranslationKey } from "../../i18n/legacy";
 import { battleCountLabel } from "../../lib/presentation";
+import { countOf, pluralCategory } from "../../lib/plural";
 import { Dialog, SegmentedControl } from "../ui";
 import type {
   AttemptsConversionRate,
@@ -38,8 +39,8 @@ const percent = (value: number, language: Language) =>
     value,
   );
 function calculatedFromBattleCount(count: number, language: Language) {
-  if (language === "pl") return count === 1 ? "1 bitwy" : `${count} bitew`;
-  return battleCountLabel(count, language);
+  // "z 1 bitwy", "z 5 bitew" (spec 35 §4b).
+  return countOf(count, "bitwa", language, "gen");
 }
 export function contributingLabel(count: number, language: Language) {
   return translate(language, "attemptsConversionCalculatedFromV2", {
@@ -52,16 +53,16 @@ export function zeroDenominatorMessage(
   language: Language,
 ) {
   const key = kind === "shots" ? "attemptsConversionNoShots" : "attemptsConversionNoEnemyHits";
-  const plural = Math.abs(count) % 100;
-  const last = Math.abs(count) % 10;
+  // The verb agrees with the number like the noun does (spec 35 §4b).
+  const category = pluralCategory(count, language);
   const verb =
     language === "en"
-      ? count === 1
+      ? category === "one"
         ? "was"
         : "were"
-      : count === 1
+      : category === "one"
         ? "weszła"
-        : last >= 2 && last <= 4 && !(plural >= 12 && plural <= 14)
+        : category === "few"
           ? "weszły"
           : "weszło";
   return translate(language, key, { battles: battleCountLabel(count, language), verb });

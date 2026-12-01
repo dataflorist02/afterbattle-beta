@@ -4,6 +4,7 @@ import {
   checkCitations,
   checkNeutral,
   checkReference,
+  checkCounts,
   checkSentence,
   random,
   withoutNames,
@@ -15,6 +16,7 @@ import { legacyTexts } from "../../i18n/legacy";
 import { neutralPl, uiTexts } from "../../i18n/ui";
 import { battleFactLabel, battlePlans, battleSentences } from "./battle";
 import { fnv1a, finish, variantsFor } from "./compose";
+import { plain } from "../../test/text";
 
 const context = (address: Address) => ({
   address,
@@ -258,6 +260,8 @@ describe("battle summary invariants (spec 30 §7)", () => {
             for (const variant of variantsFor(plan, address)) {
               if (address === "neutral") checkNeutral(finish(variant, address));
               const sentence = finish(variant, address);
+              // Spec 35 §4e: every count agrees and keeps its hard space.
+              checkCounts(sentence);
               checkSentence(sentence, {
                 allowed: new Set(cited.flatMap((item) => numbers(item.fact))),
                 signs: cited.map((item) => sign(item.fact)).filter((value) => value !== null),
@@ -303,7 +307,7 @@ describe("battle summary invariants (spec 30 §7)", () => {
               const usual = formatNumber(fact.reference, "pl");
               // Zero: "0 obrażeń; zwykle na tym czołgu 2 900." exactly (decision 2026-11-16).
               if (value === 0 && fact.key === "obrazenia")
-                expect(sentence).toBe(`0 obrażeń; zwykle na tym czołgu ${usual}.`);
+                expect(plain(sentence)).toBe(plain(`0 obrażeń; zwykle na tym czołgu ${usual}.`));
               checkReference(
                 sentence,
                 names(facts),
@@ -333,8 +337,8 @@ describe("battle summary invariants (spec 30 §7)", () => {
       for (const variant of battlePlans(facts, context(address)).find(
         (plan) => plan.slot === "damage",
       )!.variants) {
-        expect(finish(variant, address)).toBe(
-          `0 obrażeń; zwykle na tym czołgu ${formatNumber(2_900, "pl")}.`,
+        expect(plain(finish(variant, address))).toBe(
+          plain(`0 obrażeń; zwykle na tym czołgu ${formatNumber(2_900, "pl")}.`),
         );
       }
   });
@@ -352,14 +356,20 @@ describe("battle summary invariants (spec 30 §7)", () => {
       battlePlans(facts, context(address))
         .find((plan) => plan.slot === "assist")!
         .variants.filter((variant) => fitsAddress(variant, address))
-        .map((variant) => finish(variant, address));
+        .map((variant) => plain(finish(variant, address)));
     const tail = `sojusznicy zadali ${formatNumber(2_630, "pl")} obrażeń, o 420 więcej niż zwykle na tym czołgu (${formatNumber(2_210, "pl")}).`;
     for (const address of ADDRESSES) {
-      expect(said(address)).toContain(`Dzięki Twojemu wykrywaniu i zrywaniu gąsienic ${tail}`);
+      expect(said(address)).toContain(
+        plain(`Dzięki Twojemu wykrywaniu i zrywaniu gąsienic ${tail}`),
+      );
       for (const sentence of said(address)) expect(sentence).not.toMatch(/wykryciu/u);
     }
-    expect(said("masculine")).toContain(`Dzięki temu, że wykrywałeś i zrywałeś gąsienice, ${tail}`);
-    expect(said("feminine")).toContain(`Dzięki temu, że wykrywałaś i zrywałaś gąsienice, ${tail}`);
+    expect(said("masculine")).toContain(
+      plain(`Dzięki temu, że wykrywałeś i zrywałeś gąsienice, ${tail}`),
+    );
+    expect(said("feminine")).toContain(
+      plain(`Dzięki temu, że wykrywałaś i zrywałaś gąsienice, ${tail}`),
+    );
     // Nowhere in the interface texts either: reference labels, UI texts, older texts.
     const label = battleFactLabel(
       { key: "asysta", assist: 2_630, reference: 2_210 },

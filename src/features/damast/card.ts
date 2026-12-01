@@ -12,6 +12,7 @@ import { renderStill } from "./engine";
 import { CARD_WORDMARK, loadBrandLogo } from "./logo";
 import { PLATE_WIDTH } from "./pattern";
 import type { DamastStats } from "./stats";
+import { dateInWords, dateWithYear } from "../../lib/dates";
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -96,10 +97,7 @@ export interface CardText {
 
 /** "13 bitew", "2 bitwy", "1 bitwa"; "13 battles" (Polish plural forms). */
 export function battlesLabel(count: number, language: Language, tr: Translate): string {
-  const form = new Intl.PluralRules(language === "pl" ? "pl-PL" : "en-GB").select(count);
-  const key: UiKey =
-    form === "one" ? "damastBattlesOne" : form === "few" ? "damastBattlesFew" : "damastBattlesMany";
-  return tr(key, { count });
+  return tr("damastBattles", { count });
 }
 
 /** The average tier with one decimal: "10,0". */
@@ -118,6 +116,21 @@ export function cardDate(timestamp: number): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
+/**
+ * The title over the numbers on Session: "Sesja 21 listopada · 13 bitew", the year only when it
+ * is not this year (author, 25.11). The card writes its own title, always with the year.
+ */
+export function screenTitle(
+  damast: DamastSession,
+  stats: DamastStats,
+  now: number,
+  language: Language,
+  tr: Translate,
+): string {
+  const date = dateInWords(damast.session.startedAt, now, language);
+  return tr("damastCardTitle", { date, battles: battlesLabel(stats.count, language, tr) });
+}
+
 /** Everything written on the card: the session's labels and numbers, nothing else. */
 export function cardText(
   damast: DamastSession,
@@ -125,10 +138,9 @@ export function cardText(
   language: Language,
   tr: Translate,
 ): CardText {
-  const date = new Intl.DateTimeFormat(language === "pl" ? "pl-PL" : "en-GB", {
-    day: "2-digit",
-    month: "2-digit",
-  }).format(new Date(damast.session.startedAt));
+  // Spec 35 §4d: the date in words; a card is kept, so never "dziś" or "wczoraj" on it, and
+  // always with the year (author, 25.11): a saved picture outlives the year.
+  const date = dateWithYear(damast.session.startedAt, language);
   const damage = {
     value: formatNumber(damast.averageDamage, language),
     label: tr("damastDamage"),

@@ -4,13 +4,16 @@
  * `?state=ready|loading|empty|error|noxvm|few|many|firstrun|ask|update` (`many`: 30 session
  * battles and 200 history rows, for the render-time measurement of E5-flare §7; `firstrun`: no
  * game folder yet, detection finds one synthetic folder — hotfix 1.0.0-beta.3; `ask`: the update
- * question; `update`: a found update — spec 32 §5).
+ * question; `update`: a found update — spec 32 §5; `ended`: the last session has ended, so Session
+ * shows its Damast plate — spec 35 P6, the README picture).
  */
 import * as fx from "../test/fixtures";
 
 type Handler = (args: Record<string, unknown>) => unknown;
 
 const state = new URLSearchParams(window.location.search).get("state") ?? "ready";
+/** State "ended": when the ended session of the README picture started. */
+const ENDED_AT = fx.NOW - 3 * 3_600_000;
 const never = new Promise(() => {});
 const fail = (code: string) => Promise.reject(JSON.stringify({ code, message: code }));
 
@@ -26,6 +29,11 @@ function snapshot() {
   if (state === "noxvm")
     return fx.snapshot({ advancedStatus: { xvmEnabled: false, xvmLastUpdatedAt: null } });
   if (state === "few") return fx.snapshot({ activeChallenge: null });
+  if (state === "ended")
+    return fx.snapshot({
+      activeSession: null,
+      recentSessions: [fx.session({ id: "session-0", status: "ended", startedAt: ENDED_AT })],
+    });
   return fx.snapshot({ activeChallenge: state === "ready" ? fx.activeChallenge() : null });
 }
 
@@ -70,8 +78,16 @@ function referenceGrid() {
 
 const handlers: Record<string, Handler> = {
   get_snapshot: () => snapshot(),
-  get_session_summary: () =>
-    state === "few" ? fx.summary(2, 2400) : state === "many" ? fx.summary(30) : fx.summary(),
+  get_session_summary: () => {
+    const summary =
+      state === "few" ? fx.summary(2, 2400) : state === "many" ? fx.summary(30) : fx.summary();
+    return state === "ended"
+      ? {
+          ...summary,
+          session: { ...summary.session, id: "session-0", status: "ended", startedAt: ENDED_AT },
+        }
+      : summary;
+  },
   get_session_story: () =>
     state === "few"
       ? fx.sessionStory({ headline: { kind: "neutral", percent: null, battles: 2 }, moments: [] })
@@ -121,7 +137,13 @@ const handlers: Record<string, Handler> = {
       ? { items: [], nextCursor: null }
       : fx.historyPage(state === "many" ? 200 : 12),
   // Spec 34: Damast plates of ended sessions; the cache is empty, so the window draws them.
-  get_damast_session: (args) => fx.damastSession(args.sessionId as string),
+  get_damast_session: (args) => {
+    const damast = fx.damastSession(args.sessionId as string);
+    // The README picture (state "ended"): the plate's session starts when the screen's does.
+    return state === "ended"
+      ? { ...damast, session: { ...damast.session, startedAt: ENDED_AT } }
+      : damast;
+  },
   get_damast_sessions: (args) => {
     const all = state === "empty" ? [] : fx.damastSessions(state === "many" ? 200 : 6);
     const cursor = args.cursor as { sessionId: string } | null;

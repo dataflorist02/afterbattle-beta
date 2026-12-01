@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   NUMBERS,
   checkCitations,
+  checkCounts,
   checkNeutral,
   checkSentence,
   random,
@@ -182,6 +183,8 @@ describe("week summary invariants (spec 30 §7)", () => {
           const cited = facts.filter((item) => plan.facts.includes(item.id));
           for (const variant of variantsFor(plan, address)) {
             if (address === "neutral") checkNeutral(finish(variant, address));
+            // Spec 35 §4e: every count agrees and keeps its hard space.
+            checkCounts(finish(variant, address));
             checkSentence(finish(variant, address), {
               allowed: new Set(cited.flatMap((item) => numbers(item.fact))),
               signs: [],
