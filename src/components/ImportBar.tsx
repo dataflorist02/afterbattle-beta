@@ -13,8 +13,10 @@ export function ImportBar({ progress }: { progress: Pick<ImportProgressEvent, "d
   return (
     <div className="card section">
       <div className="progress" role="status">
-        <span>
-          {tr("importProgress", {
+        {/* Spec 36 B6: the label, then the count, as two elements. */}
+        <span>{tr("importProgress")}</span>{" "}
+        <span className="num">
+          {tr("importProgressCount", {
             done: formatNumber(progress.done, language),
             total: formatNumber(progress.total, language),
           })}

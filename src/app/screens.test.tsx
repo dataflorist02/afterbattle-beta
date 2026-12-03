@@ -10,7 +10,7 @@ import { plain } from "../test/text";
 import { expectNoGluedNumbers } from "../test/glued";
 import { APP_VERSION } from "../release";
 import type { Language } from "../types";
-import { FULL_HEAT_PERCENT, SPARKS_MAX, SPARKS_MIN, USUAL_PERCENT } from "../lib/ember";
+import { FULL_HEAT_PERCENT, STEEL_HOT_PERCENT, USUAL_PERCENT } from "../lib/ember";
 import { CARD_HEIGHT, CARD_WIDTH } from "../features/damast/card";
 import {
   DAMAGE_WEIGHT,
@@ -145,6 +145,9 @@ function setDefaults() {
 
 /** A battle tile or row by its tank; summary references ("Fakt F7: … Alpha") are not battles. */
 const BATTLE_BUTTON = /^(?!Fakt ).*(Alpha|Bravo)/;
+/** Spec 35 §4d, spec 36 B6: the Session title is the session's day, nothing else. */
+const SESSION_TITLE =
+  /^(Dzisiejsza sesja|Wczorajsza sesja|Przedwczorajsza sesja|Sesja z\s\d+\s\p{L}+(\s\d{4})?)$/u;
 
 async function flush() {
   for (let index = 0; index < 6; index++) await act(async () => Promise.resolve());
@@ -177,21 +180,6 @@ async function go(label: string) {
 
 function expectNoCodes(container: HTMLElement) {
   expect(container.textContent ?? "").not.toMatch(/\b[a-z]+_[a-z_]+\b/);
-}
-
-/** Spec 31 §3: opens a summary card ("Pokaż więcej (N)"); returns its sentences, first one first. */
-function expandRecap(card: HTMLElement): HTMLElement[] {
-  const more = within(card).queryByRole("button", { name: /^Pokaż więcej/u });
-  if (more) fireEvent.click(more);
-  return recapSentences(card);
-}
-
-/** The sentences of a summary card the player can see now (the hidden rest is left out). */
-function recapSentences(card: HTMLElement): HTMLElement[] {
-  return [
-    card.querySelector<HTMLElement>(".recap-first")!,
-    ...within(card).queryAllByRole("listitem"),
-  ];
 }
 
 beforeEach(() => {
@@ -242,130 +230,36 @@ describe("navigation and footer", () => {
 
 describe("Session screen", () => {
   // Spec 35 P1: no fact badges any more; each sentence keeps its fact ids in data-facts.
-  it("shows the session summary under the numbers, its fact ids in the data (spec 30 §8)", async () => {
-    await renderApp();
-    expect(mocks.recap).toHaveBeenCalledWith("session", fx.summary().session.id);
-    const card = screen.getByRole("region", { name: "Podsumowanie sesji" });
-    const sentences = expandRecap(card);
-    expect(sentences.length).toBeGreaterThanOrEqual(3);
-    expect(sentences.length).toBeLessThanOrEqual(5);
-    expect(card.textContent).toMatch(/9\sbitew/i);
-    expect(card.textContent).not.toMatch(/łeś|łaś/);
-    expect(
-      within(card).getByText(/Złożone z Twoich liczb według stałych reguł\./),
-    ).toBeInTheDocument();
-    const cited = sentences.flatMap((sentence) =>
-      (sentence.getAttribute("data-facts") ?? "").split(" "),
-    );
-    expect(cited).toContain("F2");
-    expect(within(card).queryByRole("tooltip")).not.toBeInTheDocument();
-    expectNoCodes(document.body);
-  });
-
-  it("shows only the first sentence until 'Pokaż więcej (N)' opens the rest (spec 31 §3)", async () => {
-    await renderApp();
-    const card = screen.getByRole("region", { name: "Podsumowanie sesji" });
-    expect(card.querySelector(".recap-first")?.textContent).toMatch(/9\sbitew/u);
-    expect(within(card).queryAllByRole("listitem")).toHaveLength(0);
-    const more = within(card).getByRole("button", { name: /^Pokaż więcej \(\d\)$/u });
-    const hidden = Number(/\((\d)\)/u.exec(more.textContent ?? "")?.[1]);
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    const rest = document.getElementById(more.getAttribute("aria-controls") ?? "")!;
-    expect(rest).toBeInTheDocument();
-    // Hidden sentences take no focus and are not read out.
-    expect(rest).toHaveAttribute("inert");
-    expect(rest).toHaveAttribute("aria-hidden", "true");
-    expect(rest.querySelectorAll("li")).toHaveLength(hidden);
-    // No sentence is numbered, the first one and the rest alike (author, 2026-11-17).
-    expect(rest.querySelector("ol")).not.toHaveAttribute("start");
-
-    fireEvent.click(more);
-    const less = within(card).getByRole("button", { name: "Pokaż mniej" });
-    expect(less).toBe(more);
-    expect(less).toHaveAttribute("aria-expanded", "true");
-    expect(rest).not.toHaveAttribute("inert");
-    expect(within(card).getAllByRole("listitem")).toHaveLength(hidden);
-    expect(localStorage.getItem("afterbattle-recap-expanded")).toBe("true");
-
-    fireEvent.click(less);
-    expect(less).toHaveAttribute("aria-expanded", "false");
-    expect(localStorage.getItem("afterbattle-recap-expanded")).toBe("false");
-  });
-
-  it("remembers the open summary for every screen", async () => {
-    mocks.recap.mockImplementation((kind: string) =>
-      Promise.resolve(kind === "battle" ? fx.battleRecap() : fx.sessionRecap()),
-    );
-    await renderApp();
-    const card = screen.getByRole("region", { name: "Podsumowanie sesji" });
-    fireEvent.click(within(card).getByRole("button", { name: /^Pokaż więcej/u }));
-    fireEvent.click(within(card).getByRole("button", { name: "Pokaż mniej" }));
-    fireEvent.click(within(card).getByRole("button", { name: /^Pokaż więcej/u }));
-
-    // One setting for all screens: the battle summary opens already expanded.
-    fireEvent.click(screen.getAllByRole("button", { name: BATTLE_BUTTON })[0]);
-    await flush();
-    const battle = screen.getByRole("region", { name: "Podsumowanie bitwy" });
-    expect(within(battle).getByRole("button", { name: "Pokaż mniej" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(within(battle).getAllByRole("listitem").length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("follows the address setting in the summary", async () => {
-    localStorage.setItem("afterbattle-address", "feminine");
-    // A seed whose text has a verb (the neutral variants have none).
-    const recap = fx.sessionRecap();
-    const facts = recap.kind === "session" ? recap.facts : [];
-    const seed = Array.from({ length: 50 }, (_, value) => value).find((value) =>
-      sessionSentences({ seed: value, facts }, { address: "feminine", tank: (key) => key }).some(
-        (sentence) => /łaś/u.test(sentence.text),
-      ),
-    )!;
-    mocks.recap.mockResolvedValue({ ...recap, seed });
-    await renderApp();
-    const card = screen.getByRole("region", { name: "Podsumowanie sesji" });
-    expect(card.textContent).toMatch(/łaś/);
-    expect(card.textContent).not.toMatch(/łeś/);
-  });
-
-  it("hides the summary card in English (spec 30 §2)", async () => {
-    await renderApp("en");
-    expect(screen.queryByRole("region", { name: /summary/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Podsumowanie sesji" })).not.toBeInTheDocument();
-  });
-
-  it("leaves the summary out when the facts cannot be read", async () => {
-    mocks.recap.mockRejectedValue({ code: "database_error" });
-    await renderApp();
-    expect(screen.queryByRole("region", { name: "Podsumowanie sesji" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Momenty sesji" })).toBeInTheDocument();
-  });
+  // The tests of the session's summary card (spec 30 §8, spec 31 §3) left with the card: see
+  // "rc.5: no summary cards on Session and Battle". The templates keep their own tests in
+  // src/lib/recap.
 
   it("shows the hero average, the comparison and the battles", async () => {
     await renderApp();
-    expect(
-      screen.getByRole("heading", { level: 1, name: /Mocna sesja|Dzisiejsza sesja/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: SESSION_TITLE })).toBeInTheDocument();
     expect(screen.getByText(/^3\s184$/)).toBeInTheDocument();
-    // Spec 33 §4: the comparison as a number and "zwykle", how it is counted behind the "?".
-    expect(screen.getByText(/^o 18% więcej niż zwykle \(2\s702\)$/u)).toBeInTheDocument();
-    expect(screen.getByText(/Na Alpha zadajesz o 31% więcej obrażeń/)).toBeInTheDocument();
+    // Spec 36 B6: the comparison as a number and a short label; how it is counted behind "?".
+    expect(document.querySelector("#recap-target-damage")).toHaveTextContent(
+      /^\+18% wobec średniej/u,
+    );
+    // Spec 36 B6: what stands out on a tank is a number, a short label and the tank.
+    const signals = [...document.querySelectorAll(".signal")].map((signal) =>
+      [...signal.children].map((part) => part.textContent),
+    );
+    expect(signals).toContainEqual(["+31%", "obrażenia", "Alpha"]);
+    expect(document.body.textContent).not.toMatch(/zadajesz o/u);
     expect(screen.getAllByRole("img", { name: /Alpha|Bravo/ }).length).toBeGreaterThan(0);
     expectNoCodes(document.body);
   });
 
-  it("tells the session as a headline on the best map, a strip of battles and moments (E5-flare §2)", async () => {
+  // Spec 36 B6, B8 replaced the headline on the best map (E5-flare §2): the card is a plate of
+  // steel headed by the session's day; the strip and the moments are as before.
+  it("tells the session as a card of numbers, a strip of battles and moments", async () => {
     await renderApp();
-    const hero = screen
-      .getByRole("heading", { level: 1, name: "Mocna sesja: obrażenia o 18% wyżej niż zwykle" })
-      .closest("section")!;
-    expect(hero).toHaveClass("map-backdrop");
-    expect(
-      within(hero).getByText(/Tło: grafika mapy najlepszej bitwy \(Synthetic Hills\)/),
-    ).toBeInTheDocument();
-    expect(within(hero).getByText("o 18% wyżej")).toHaveClass("flare-accent");
+    const hero = screen.getByRole("heading", { level: 1, name: SESSION_TITLE }).closest("section")!;
+    expect(hero).toHaveClass("steel-card");
+    expect(hero).not.toHaveClass("map-backdrop");
+    expect(hero.querySelector(".flare-accent")).toBeNull();
     expect(within(hero).getByText("6 z 9")).toBeInTheDocument();
     expect(within(hero).getByText("średnie obrażenia")).toBeInTheDocument();
     const strip = screen.getByRole("list", { name: "Sesja bitwa po bitwie" });
@@ -373,7 +267,7 @@ describe("Session screen", () => {
     expect(tiles).toHaveLength(9);
     const best = tiles.filter((tile) => tile.classList.contains("tile-best"));
     expect(best).toHaveLength(1);
-    expect(best[0]).toHaveAccessibleName(/^Najlepsza, /);
+    expect(best[0]).toHaveAccessibleName(/^Najlepsza · /);
     for (const tile of tiles.filter((item) => item.classList.contains("tile-loss")))
       expect(within(tile).getByText(/Porażka/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Momenty sesji" })).toBeInTheDocument();
@@ -420,36 +314,22 @@ describe("Session screen", () => {
     expect(averages).not.toHaveTextContent(/Każda kolejna/);
   });
 
-  it("falls back to a plain title and no moments without a story", async () => {
+  it("keeps the day as the title and shows no moments without a story", async () => {
     mocks.sessionStory.mockRejectedValue({ code: "database_error" });
     await renderApp();
     // Spec 35 §4d: the session's day ("Dzisiejsza sesja", or the date of the fixture's day).
-    expect(
-      screen.getByRole("heading", {
-        level: 1,
-        name: /^(Dzisiejsza sesja|Wczorajsza sesja|Przedwczorajsza sesja|Sesja z\s\d+\s\p{L}+)$/u,
-      }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: SESSION_TITLE })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Momenty sesji" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /obrażeń/ }).length).toBeGreaterThan(0);
     cleanup();
-    mocks.sessionStory.mockResolvedValue(
-      fx.sessionStory({ headline: { kind: "neutral", percent: null, battles: 9 }, moments: [] }),
-    );
-    await renderApp();
-    expect(
-      screen.getByRole("heading", { level: 1, name: /^Sesja: 9\sbitew$/u }),
-    ).toBeInTheDocument();
-    cleanup();
-    for (const [kind, title] of [
-      ["tough", "Trudna sesja: obrażenia o 18% niżej niż zwykle"],
-      ["calm", "Spokojna sesja: wyniki blisko Twojej średniej"],
-    ] as const) {
+    // Spec 36 B6 (D20: no judging): whatever headline the story carries, the title is the day.
+    for (const kind of ["neutral", "strong", "tough", "calm"] as const) {
       mocks.sessionStory.mockResolvedValue(
         fx.sessionStory({ headline: { kind, percent: kind === "calm" ? null : 18, battles: 9 } }),
       );
       await renderApp();
-      expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: SESSION_TITLE })).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/Mocna sesja|Trudna sesja|Spokojna sesja/u);
       cleanup();
     }
   });
@@ -523,16 +403,17 @@ describe("Session screen", () => {
       fx.snapshot({ advancedStatus: { xvmEnabled: false, xvmLastUpdatedAt: null } }),
     );
     await renderApp();
-    expect(screen.getByText("Porównanie ze średnią pojawi się po 3 bitwach.")).toBeInTheDocument();
-    expect(screen.getByText(/WN8 nie jest pokazywane/)).toBeInTheDocument();
+    // Spec 36 B6: what the comparison still needs, as a number and a label.
+    const note = () => plain(document.querySelector("#recap-target-damage")?.textContent);
+    expect(note()).toMatch(/^od 3 bitew porównanie/u);
+    // Spec 36 B6, B7: a state with its action, not a sentence.
+    expect(screen.getByText("WN8 wyłączone")).toBeInTheDocument();
     expect(screen.queryByText("WN8 sesji")).not.toBeInTheDocument();
     cleanup();
     mocks.sessionSummary.mockResolvedValue(fx.summary());
     mocks.sessionBaselineComparison.mockResolvedValue(fx.comparison(12));
     await renderApp();
-    expect(
-      screen.getByText(/Za mało bitew na tych czołgach do porównania \(12 z 30\)/),
-    ).toBeInTheDocument();
+    expect(note()).toMatch(/^12 z 30 bitew do porównania/u);
   });
 
   it("never calls a session 53% below the average close to it (E5-ui §4, regression)", async () => {
@@ -553,10 +434,13 @@ describe("Session screen", () => {
     mocks.sessionSummary.mockResolvedValue(fx.summary(8, 1528));
     mocks.sessionBaselineComparison.mockResolvedValue(spread);
     await renderApp();
-    expect(screen.getByText(/^o 53% mniej niż zwykle \(3\s244\)$/u)).toBeVisible();
-    expect(
-      screen.getByText(/W tej sesji zadajesz o 53% mniej obrażeń niż zwykle na tych czołgach/),
-    ).toBeVisible();
+    expect(document.querySelector("#recap-target-damage")).toHaveTextContent(
+      /^\u221253% wobec średniej/u,
+    );
+    // Spec 36 B6: the session's own damage is the card's note alone; "Co wyróżnia tę sesję"
+    // would repeat it, so with no tank line the section is not shown at all.
+    expect(screen.queryByText(/W tej sesji zadajesz/u)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Co wyróżnia tę sesję" })).toBeNull();
     expect(screen.queryByText(/bliskie Twojej średniej/)).not.toBeInTheDocument();
   });
 
@@ -578,83 +462,25 @@ describe("Session screen", () => {
 });
 
 describe("Battle screen", () => {
-  it("shows the battle summary, its fact ids in the data (spec 30 §2, §8; spec 35 P1)", async () => {
-    mocks.recap.mockImplementation((kind: string) =>
-      Promise.resolve(kind === "battle" ? fx.battleRecap() : fx.sessionRecap()),
-    );
-    await renderApp();
-    fireEvent.click(screen.getAllByRole("button", { name: BATTLE_BUTTON })[0]);
-    await flush();
-    expect(mocks.recap).toHaveBeenCalledWith("battle", expect.any(String));
-    const card = screen.getByRole("region", { name: "Podsumowanie bitwy" });
-    const sentences = expandRecap(card);
-    expect(sentences.length).toBeGreaterThanOrEqual(3);
-    expect(sentences[0].textContent).toMatch(/wygran/iu);
-    expect(card.textContent).toMatch(/pierwsze miejsce w drużynie/u);
-    expect(card.querySelector("[data-facts~='F5']")).not.toBeNull();
-    expect(card.textContent).not.toMatch(/\bF\d\b/u);
-    expectNoCodes(document.body);
-  });
-
-  it("hides the battle summary in English", async () => {
-    mocks.recap.mockImplementation((kind: string) =>
-      Promise.resolve(kind === "battle" ? fx.battleRecap() : fx.sessionRecap()),
-    );
-    await renderApp("en");
-    fireEvent.click(screen.getAllByRole("button", { name: BATTLE_BUTTON })[0]);
-    await flush();
-    expect(
-      screen.queryByRole("region", { name: /Podsumowanie|summary/iu }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("puts the title on the map image header, or on a placeholder that says where it comes from", async () => {
-    clearGameImages();
-    const created = vi.fn(() => "blob:synthetic-map");
-    const original = URL.createObjectURL;
-    URL.createObjectURL = created;
-    mocks.gameImage.mockImplementation((kind: string) =>
-      Promise.resolve(kind === "map" ? new Uint8Array([1, 2, 3]).buffer : new ArrayBuffer(0)),
-    );
-    try {
-      await renderApp();
-      fireEvent.click(screen.getAllByRole("button", { name: BATTLE_BUTTON })[0]);
-      await flush();
-      const header = screen.getByRole("heading", { level: 1, name: /na mapie/ }).closest("header")!;
-      expect(header).toHaveClass("map-backdrop");
-      expect(header).toHaveAttribute("data-loaded", "true");
-      expect(header.style.getPropertyValue("--map-picture")).toContain("blob:synthetic-map");
-      expect(within(header).getByText(/Tło: grafika mapy .* z plików gry/)).toBeInTheDocument();
-    } finally {
-      URL.createObjectURL = original;
-    }
-    cleanup();
-    clearGameImages();
-    mocks.gameImage.mockResolvedValue(new ArrayBuffer(0));
-    await renderApp();
-    fireEvent.click(screen.getAllByRole("button", { name: BATTLE_BUTTON })[0]);
-    await flush();
-    const placeholder = screen
-      .getByRole("heading", { level: 1, name: /na mapie/ })
-      .closest("header")!;
-    expect(placeholder).toHaveAttribute("data-loaded", "false");
-    expect(placeholder.className).toMatch(/map-ph-[0-5]/);
-    expect(within(placeholder).getByText(/Tło: grafika mapy .* z plików gry/)).toBeInTheDocument();
-  });
-
   it("compares both teams with totals only and shows remaining health", async () => {
     await renderApp();
     fireEvent.click(screen.getAllByRole("button", { name: BATTLE_BUTTON })[0]);
     await flush();
     expect(screen.getByRole("heading", { level: 1, name: /na mapie/ })).toBeInTheDocument();
-    expect(screen.getByText("obrażeń, najwięcej w drużynie, 24% jej obrażeń")).toBeInTheDocument();
+    // Spec 36 B6: the label, then each fact as its own element.
+    expect(
+      [...document.querySelectorAll(".battle-flare-hero .figure-label > span")].map(
+        (part) => part.textContent,
+      ),
+    ).toEqual(["obrażeń", "24% obrażeń drużyny", "najwięcej w drużynie"]);
     expect(screen.getByText("312 HP")).toBeInTheDocument();
-    expect(screen.getByText(/^czołg przetrwał, z 1\s950$/)).toBeInTheDocument();
+    expect(screen.getByText(/^czołg przetrwał · z 1\s950$/)).toBeInTheDocument();
     const you = screen.getByRole("heading", { name: "Twoja bitwa" }).closest("section")!;
     expect(within(you).getByText("15 z 18")).toBeInTheDocument();
     expectNoGluedNumbers(you);
     const record = screen
-      .getByRole("heading", { name: "Ty na mapie Synthetic Hills" })
+      // Spec 36 B7: the heading's button also says to readers what the card opens.
+      .getByRole("heading", { name: /^Ty na mapie Synthetic Hills, / })
       .closest("section")!;
     expect(within(record).getByText("31")).toBeInTheDocument();
     expect(within(record).getByText("61%")).toBeInTheDocument();
@@ -663,16 +489,21 @@ describe("Battle screen", () => {
     expect(screen.getByRole("heading", { name: "Drużyny" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/slot|gracz \d/i);
     await go(`← Wróć`);
-    expect(
-      screen.getByRole("heading", { level: 1, name: /Mocna sesja|Dzisiejsza sesja/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: SESSION_TITLE })).toBeInTheDocument();
   });
 
   it("opens History filtered by the battle's map from the map card", async () => {
     await renderApp();
     fireEvent.click(screen.getAllByRole("button", { name: BATTLE_BUTTON })[0]);
     await flush();
-    await go("Wszystkie bitwy na tej mapie");
+    // Spec 36 B7: the whole card is the target; its button is around the title.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Ty na mapie Synthetic Hills, Wszystkie bitwy na tej mapie",
+      }),
+    );
+    await flush();
+    await frame();
     expect(screen.getByRole("heading", { level: 1, name: "Historia" })).toBeInTheDocument();
     expect(mocks.battleHistory).toHaveBeenLastCalledWith(
       expect.objectContaining({ mapKey: "90_synthetic_hills" }),
@@ -711,8 +542,10 @@ describe("Tanks screen", () => {
       name: /^Ostatnie 10\sbitew wobec średniej ze 100 ostatnich$/u,
     });
     expect(within(figures).getByText(/2\s940/)).toBeInTheDocument();
-    expect(within(figures).getByText(/^obrażenia, średnio 2\s702$/)).toBeInTheDocument();
-    expect(within(figures).getByText("przetrwanie, średnio 34%")).toBeInTheDocument();
+    // Spec 36 B6: the label, and the average as a second, quieter line.
+    expect(within(figures).getByText("obrażenia")).toBeInTheDocument();
+    expect(within(figures).getByText(/^średnio 2\s702$/)).toBeInTheDocument();
+    expect(within(figures).getByText("średnio 34%")).toBeInTheDocument();
     const grid = screen
       .getByRole("heading", { name: "Twoje mapy na tym czołgu" })
       .closest("section")!;
@@ -729,11 +562,18 @@ describe("Tanks screen", () => {
   it("shows class, tier and battle count in the header", async () => {
     await renderApp();
     await go("Czołgi");
-    expect(screen.getByText(/^Czołg średni, X poziom, 214 bitew, ostatnia /)).toBeInTheDocument();
+    // Spec 36 B6: the facts are separate elements, not a line with commas.
+    const facts = () =>
+      [...document.querySelectorAll(".tank-header .facts > span, header .facts > span")].map(
+        (fact) => plain(fact.textContent),
+      );
+    expect(facts().slice(0, 3)).toEqual(["Czołg średni", "poziom X", "214 bitew"]);
+    expect(facts()[3]).toMatch(/^ostatnia /u);
     cleanup();
     await renderApp("en");
     await go("Tanks");
-    expect(screen.getByText(/^Medium tank, tier X, 214 battles, last /)).toBeInTheDocument();
+    expect(facts().slice(0, 3)).toEqual(["Medium tank", "tier X", "214 battles"]);
+    expect(facts()[3]).toMatch(/^last /u);
   });
 
   it("names the last battle relative to today (E5-ui §6)", () => {
@@ -792,7 +632,11 @@ describe("Tanks screen", () => {
       mocks.vehicleHistoryOverview.mockResolvedValue(fx.overview(3, tier));
       await renderApp();
       await go("Czołgi");
-      expect(screen.getByText(/^Czołg średni, 214 bitew/)).toBeInTheDocument();
+      expect(
+        [...document.querySelectorAll("header .facts > span")]
+          .slice(0, 2)
+          .map((fact) => plain(fact.textContent)),
+      ).toEqual(["Czołg średni", "214 bitew"]);
       expect(document.body.textContent).not.toMatch(/poziom/);
       cleanup();
     }
@@ -803,7 +647,8 @@ describe("Tanks screen", () => {
     mocks.performanceTrends.mockResolvedValue(fx.trends(1));
     await renderApp();
     await go("Czołgi");
-    expect(screen.getByText("Za mało bitew na tym czołgu (1 z 10).")).toBeInTheDocument();
+    // Spec 36 B6: a count instead of a sentence with brackets.
+    expect(screen.getByText(/^1 z 10\sbitew$/u)).toBeInTheDocument();
     expect(screen.getByText("Wykres pojawi się po 2 bitwach na tym czołgu.")).toBeInTheDocument();
     cleanup();
     mocks.vehicleHistoryOverview.mockResolvedValue(fx.overview(0));
@@ -924,14 +769,7 @@ describe("vehicle names (E5-ui §2)", () => {
   });
 });
 
-describe("tank map tags (spec 26 §5)", () => {
-  it("marks two best maps from three maps up and the weakest one", () => {
-    expect([0, 1].map((index) => mapTag(index, 2))).toEqual(["best", null]);
-    expect([0, 1, 2].map((index) => mapTag(index, 3))).toEqual(["best", "best", "worst"]);
-    expect([0, 1, 2, 3].map((index) => mapTag(index, 4))).toEqual(["best", "best", null, "worst"]);
-    expect(mapTag(0, 1)).toBe("best");
-  });
-});
+// The tags' rule moved to "rc.5: no more 'Otwórz'" (spec 36 B7: one best map, the lowest damage).
 
 /**
  * jsdom has no layout: rows are laid out here every 60 px from y = 200 (E8-ui-fix wave). Other
@@ -1572,7 +1410,9 @@ describe("loading screen (spec 29 §5)", () => {
       }),
     );
     expect(bar()).toBeNull();
-    expect(screen.getByText("Odczyt powtórek: 10 z 400")).toBeInTheDocument();
+    // Spec 36 B6: the label and the count are two elements.
+    expect(screen.getByText("Odczyt powtórek")).toBeInTheDocument();
+    expect(screen.getByText("10 z 400")).toBeInTheDocument();
   });
 
   it("has no pulse and leaves at once with reduced motion", async () => {
@@ -1798,7 +1638,13 @@ describe("weekly report (E7)", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Cele na ten tydzień" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/^9–15 listopada, 39 bitew do tej pory$/)).toBeInTheDocument();
+    // Spec 36 B6: the dates and the battles apart, without "do tej pory".
+    expect(
+      [...document.querySelectorAll("#recap-target-week-battles > span")].map((part) =>
+        plain(part.textContent),
+      ),
+    ).toEqual(["9–15 listopada", "39 bitew"]);
+    expect(document.body.textContent).not.toMatch(/do tej pory/u);
     const goals = screen.getByRole("region", { name: "Cele tygodnia" });
     expect(
       within(goals).getByRole("heading", { name: /^Przeżyj co najmniej 35%\sbitew$/u }),
@@ -1811,9 +1657,13 @@ describe("weekly report (E7)", () => {
     // Spec 33 §4: where the goals come from is in "Jak to działa" (Twoja średnia), behind a "?".
     expect(within(goals).queryByText(/Cel to Twoja mediana z 4 tygodni/u)).not.toBeInTheDocument();
     expect(within(goals).queryByText(/Twoja średnia z 4 tygodni/u)).not.toBeInTheDocument();
-    expect(within(goals).getByText("teraz, 12 z 39")).toBeInTheDocument();
-    expect(within(goals).getByText("osiągnięty, 14 bitew")).toBeInTheDocument();
-    expect(within(goals).getByText("blisko, 96%")).toBeInTheDocument();
+    // Spec 36 B6: a number and a short label on every tile.
+    const status = (text: RegExp) =>
+      within(goals).getByText((content) => text.test(plain(content)));
+    expect(status(/^12 z 39 bitew$/u)).toBeInTheDocument();
+    expect(status(/^osiągnięty · 14 bitew$/u)).toBeInTheDocument();
+    expect(status(/^96% celu$/u)).toBeInTheDocument();
+    expect(goals.textContent).not.toMatch(/teraz,|blisko,|za mało bitew/u);
     expect(within(goals).getByRole("img", { name: "cel osiągnięty" })).toBeInTheDocument();
     const trend = screen
       .getByRole("heading", { name: "Ten tydzień wobec poprzednich czterech" })
@@ -1827,7 +1677,11 @@ describe("weekly report (E7)", () => {
       within(trend).getByRole("button", { name: "Jak to działa: Twoja średnia" }),
     ).toBeInTheDocument();
     expect(within(trend).getByText(/2\s150/)).toBeInTheDocument();
-    expect(screen.getByText(/Wyzwania na 5 bitew w tym tygodniu: ukończone 1/)).toBeInTheDocument();
+    expect(
+      [...document.querySelectorAll("#recap-target-challenges > span")].map(
+        (part) => part.textContent,
+      ),
+    ).toEqual(["Wyzwania tygodnia", "1 ukończone", "0 nieudane", "0 porzucone"]);
     // D12: no goal is about wins.
     expect(goals.textContent).not.toMatch(/wygran|win rate/i);
     expectNoGluedNumbers(trend);
@@ -1849,13 +1703,14 @@ describe("weekly report (E7)", () => {
     );
     await renderApp();
     await go("Cele");
-    expect(screen.getByText("Za mało bitew na trend (6 z 15).")).toBeInTheDocument();
+    expect(screen.getByText(/^6 z 15\sbitew$/u)).toBeInTheDocument();
     expect(screen.getByText(/Za mało bitew w czterech poprzednich tygodniach/)).toBeInTheDocument();
     expect(screen.getByText("poprzednio za mało bitew")).toBeInTheDocument();
     expect(screen.queryByText("WN8")).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Bez celów: za mało wcześniejszych bitew \(3 bitwy/),
-    ).toBeInTheDocument();
+    // Spec 36 B6: "bez celów · 3 bitwy".
+    expect(plain(document.querySelector("#recap-target-previous-week")?.textContent)).toBe(
+      "bez celów · 3 bitwy",
+    );
   });
 
   it("judges last week's goals in one line and still shows the challenges when the report fails", async () => {
@@ -1873,7 +1728,10 @@ describe("weekly report (E7)", () => {
     );
     await renderApp();
     await go("Cele");
-    expect(screen.getByText("Osiągnięte cele: 2 z 3, w 46 bitwach.")).toBeInTheDocument();
+    // Spec 36 B6: "2 z 3 celów · 46 bitew".
+    expect(plain(document.querySelector("#recap-target-previous-week")?.textContent)).toBe(
+      "2 z 3 celów · 46 bitew",
+    );
     cleanup();
     mocks.weeklyReport.mockRejectedValue({ code: "database_error" });
     await renderApp();
@@ -1884,31 +1742,23 @@ describe("weekly report (E7)", () => {
 });
 
 describe("Goals screen", () => {
-  it("shows the week summary under the week header (spec 30 §2, §4.3)", async () => {
+  // Spec 36 B6: the week's summary card is gone from Goals. Each of its sentences repeated a
+  // number the screen already shows (the header, the tiles, the trend rows, last week, the
+  // challenges), so nothing was left of the panel.
+  it("has no week summary: every number it named is on the screen already", async () => {
     mocks.recap.mockImplementation((kind: string) =>
       Promise.resolve(kind === "week" ? fx.weekRecap() : fx.sessionRecap()),
     );
     await renderApp();
     await go("Cele");
-    expect(mocks.recap).toHaveBeenCalledWith("week", "current");
-    const card = screen.getByRole("region", { name: "Podsumowanie tygodnia" });
-    expect(expandRecap(card).length).toBeGreaterThanOrEqual(3);
-    expect(card.querySelector("[data-facts~='F3']")).not.toBeNull();
-    expect(card.textContent).not.toMatch(/\bF\d\b/u);
-  });
-
-  it("says only that the week has too few battles under 15", async () => {
-    mocks.recap.mockImplementation((kind: string) =>
-      Promise.resolve(kind === "week" ? fx.weekRecap(6) : fx.sessionRecap()),
-    );
-    await renderApp();
-    await go("Cele");
-    const card = screen.getByRole("region", { name: "Podsumowanie tygodnia" });
-    const sentences = recapSentences(card);
-    expect(sentences).toHaveLength(1);
-    expect(sentences[0].textContent).toMatch(/^Za mało bitew w tym tygodniu/u);
-    // One sentence: nothing to open.
-    expect(within(card).queryByRole("button", { name: /^Pokaż/u })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Podsumowanie tygodnia" })).toBeNull();
+    expect(mocks.recap).not.toHaveBeenCalledWith("week", "current");
+    // The numbers themselves: the battles, a goal's tile, an indicator, the wins, last week.
+    expect(document.querySelector("#recap-target-week-battles")).not.toBeNull();
+    expect(document.querySelector("#recap-target-goal-survival")).not.toBeNull();
+    expect(document.querySelector("#recap-target-indicator-survival")).not.toBeNull();
+    expect(document.querySelector("#recap-target-week-wins")).not.toBeNull();
+    expect(document.querySelector("#recap-target-previous-week")).not.toBeNull();
   });
 
   it("hides the week summary in English", async () => {
@@ -1926,11 +1776,12 @@ describe("Goals screen", () => {
     mocks.snapshot.mockResolvedValue(fx.snapshot({ activeChallenge: fx.activeChallenge() }));
     await renderApp();
     await go("Cele");
+    // Spec 36 B6: no "label: value" in a goal's name.
     expect(
-      screen.getByText(/Na Alpha: co najmniej 1\s900 obrażeń w 3 z 5 bitew/),
+      screen.getByText(/Na Alpha co najmniej 1\s900 obrażeń w 3 z 5 bitew/),
     ).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /^2 z 5\sbitew celu$/u })).toBeInTheDocument();
-    const title = screen.getByRole("heading", { name: /Na Alpha: co najmniej/ });
+    const title = screen.getByRole("heading", { name: /Na Alpha co najmniej/ });
     expect(within(title).getByRole("img", { name: "Alpha" })).toBeInTheDocument();
     expect(document.querySelector("main .map-backdrop")).toBeNull();
     expect(document.body.textContent).not.toMatch(/procent wygranych|win rate/i);
@@ -1988,7 +1839,7 @@ describe("Settings screen", () => {
       await go("Ustawienia");
       await go("Odczytaj wszystkie powtórki");
       expect(mocks.startImport).toHaveBeenCalledTimes(1);
-      expect(screen.getByText(/^Wersja klienta 2\.0, 1\s270 pojazdów$/u)).toBeInTheDocument();
+      expect(screen.getByText(/^klient 2\.0 · 1\s270 pojazdów$/u)).toBeInTheDocument();
       const xvm = screen.getByRole("checkbox", { name: "Pobieraj dane WN8 z XVM" });
       expect(xvm).toBeChecked();
       fireEvent.click(xvm);
@@ -1999,7 +1850,7 @@ describe("Settings screen", () => {
     });
 
     // Spec 31 §4 changes how these are saved: at once, without "Zapisz" (was: one Save button).
-    it("you: language and the inactivity limit are saved at once, with 'Zapisano.'", async () => {
+    it("you: language and the inactivity limit are saved at once, with 'Zapisano'", async () => {
       await renderApp();
       await go("Ustawienia");
       expect(screen.queryByRole("button", { name: "Zapisz" })).not.toBeInTheDocument();
@@ -2010,7 +1861,7 @@ describe("Settings screen", () => {
       await flush();
       expect(mocks.updatePreferences).toHaveBeenCalledWith("pl", 45);
       const you = screen.getByRole("region", { name: "Ty" });
-      expect(within(you).getByRole("status")).toHaveTextContent("Zapisano.");
+      expect(within(you).getByRole("status")).toHaveTextContent("Zapisano");
       // Leaving the field unchanged saves nothing again.
       fireEvent.blur(minutes);
       await flush();
@@ -2022,14 +1873,14 @@ describe("Settings screen", () => {
       expect(screen.getByRole("radiogroup", { name: "Language" })).toBeInTheDocument();
     });
 
-    it("you: the address form is kept at once, with 'Zapisano.'", async () => {
+    it("you: the address form is kept at once, with 'Zapisano'", async () => {
       await renderApp();
       await go("Ustawienia");
       fireEvent.click(screen.getByRole("radio", { name: "On" }));
       await flush();
       expect(localStorage.getItem("afterbattle-address")).toBe("masculine");
       const you = screen.getByRole("region", { name: "Ty" });
-      expect(within(you).getByRole("status")).toHaveTextContent("Zapisano.");
+      expect(within(you).getByRole("status")).toHaveTextContent("Zapisano");
     });
 
     it("about: privacy texts, diagnostics copied, version", async () => {
@@ -2039,7 +1890,11 @@ describe("Settings screen", () => {
       await go("Ustawienia");
       expect(screen.getByText(/Aplikacja nie ma telemetrii/u)).toBeInTheDocument();
       await go("Kopiuj raport diagnostyczny");
-      expect(writeText).toHaveBeenCalledWith("{}");
+      // Spec 36 A1, A2: the backend's report with what the window measured itself.
+      const copied = JSON.parse((writeText.mock.calls[0] as unknown as [string])[0]);
+      expect(Object.keys(copied)).toEqual(["interface"]);
+      expect(Object.keys(copied.interface)).toEqual(["damast", "refreshes"]);
+      expect(screen.getByText("Ostatnie importy")).toBeInTheDocument();
       const about = screen.getByRole("region", { name: "O aplikacji" });
       expect(about).toHaveTextContent(APP_VERSION);
       expect(screen.getByRole("button", { name: "Usuń wszystkie dane" })).toBeInTheDocument();
@@ -2085,7 +1940,7 @@ describe("Settings screen", () => {
       ).toBeInTheDocument();
       has("Dane", "button", /^Odczytaj wszystkie powtórki$/u);
       has("Dane", "checkbox", /^Pobieraj dane WN8 z XVM$/u);
-      expect(within(group("Dane")).getByText(/^Wersja klienta 2\.0/u)).toBeInTheDocument();
+      expect(within(group("Dane")).getByText(/^klient 2\.0 · /u)).toBeInTheDocument();
       expect(
         within(group("Prywatność i dane")).getByText(/nie ma telemetrii/u),
       ).toBeInTheDocument();
@@ -2214,12 +2069,18 @@ describe("Settings screen", () => {
     await go("Ustawienia");
     expect(screen.getByRole("heading", { name: "Prywatność i dane" })).toBeInTheDocument();
     expect(screen.getByText(/trzymane tylko w pamięci/)).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /przeliczone bitwy: 2\s013, pominięte nielosowe: 188, pełne bitwy bez pliku: 3/,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/niepełne zapisy bitew/)).not.toBeInTheDocument();
+    // Spec 36 B6: a label, then numbers with their short labels, each its own element.
+    const counts = (label: string) =>
+      [...(screen.getByText(label).closest(".facts")?.querySelectorAll(".fact-count") ?? [])].map(
+        (count) => plain(count.textContent),
+      );
+    expect(counts("Przeliczenie historii")).toEqual([
+      "2 013 przeliczone",
+      "188 pominięte nielosowe",
+      "3 bez pliku",
+      "0 konflikty",
+    ]);
+    expect(screen.queryByText("W kopii zapasowej")).not.toBeInTheDocument();
     expectNoCodes(document.body);
   });
 
@@ -2238,14 +2099,17 @@ describe("Settings screen", () => {
     );
     await renderApp();
     await go("Ustawienia");
-    expect(screen.getByText(/przeliczone bitwy: 123/)).toHaveTextContent(
-      "pełne bitwy bez pliku: 2",
-    );
-    expect(
-      screen.getByText(
-        "Pominięte niepełne zapisy bitew: 503, puste sesje: 14. Zostają w kopii zapasowej.",
-      ),
-    ).toBeInTheDocument();
+    const counts = (label: string) =>
+      [...(screen.getByText(label).closest(".facts")?.querySelectorAll(".fact-count") ?? [])].map(
+        (count) => plain(count.textContent),
+      );
+    expect(counts("Przeliczenie historii")).toEqual([
+      "123 przeliczone",
+      "0 pominięte nielosowe",
+      "2 bez pliku",
+      "0 konflikty",
+    ]);
+    expect(counts("W kopii zapasowej")).toEqual(["503 niepełne zapisy", "14 puste sesje"]);
     expectNoCodes(document.body);
   });
 });
@@ -2302,9 +2166,7 @@ describe("screen states (spec 25 §5)", () => {
       await renderApp();
       expect(screen.getByRole("alert")).toHaveTextContent(errorText);
       await go("Spróbuj ponownie");
-      expect(
-        screen.getByRole("heading", { level: 1, name: /Mocna sesja|Dzisiejsza sesja/ }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: SESSION_TITLE })).toBeInTheDocument();
     });
   });
 
@@ -2349,7 +2211,11 @@ describe("screen states (spec 25 §5)", () => {
       mocks.snapshot.mockResolvedValue(withoutXvm());
       await renderApp();
       await go("Czołgi");
-      expect(screen.getByText(/^Czołg średni, X poziom, 214 bitew/)).toBeInTheDocument();
+      expect(
+        [...document.querySelectorAll("header .facts > span")]
+          .slice(0, 3)
+          .map((fact) => plain(fact.textContent)),
+      ).toEqual(["Czołg średni", "poziom X", "214 bitew"]);
       expect(screen.getByText(/2\s940/)).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: /Synthetic Hills: średnio 3\s480\sobrażeń/ }),
@@ -2366,9 +2232,7 @@ describe("screen states (spec 25 §5)", () => {
       expect(busy()).toHaveLength(1);
       expect(screen.queryByRole("heading", { level: 1, name: /na mapie/ })).not.toBeInTheDocument();
       await go("← Wróć");
-      expect(
-        screen.getByRole("heading", { level: 1, name: /Mocna sesja|Dzisiejsza sesja/ }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: SESSION_TITLE })).toBeInTheDocument();
     });
 
     it("explains an error and retries", async () => {
@@ -2438,7 +2302,7 @@ describe("screen states (spec 25 §5)", () => {
       await renderApp();
       await go("Cele");
       expect(
-        screen.getByText(/Na Alpha: co najmniej 1\s900 obrażeń w 3 z 5 bitew/),
+        screen.getByText(/Na Alpha co najmniej 1\s900 obrażeń w 3 z 5 bitew/),
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Zacznij" })).toBeInTheDocument();
       expect(main().textContent).not.toMatch(/WN8/);
@@ -2489,7 +2353,8 @@ describe("screen states (spec 25 §5)", () => {
       await renderApp();
       await go("Historia");
       expect(screen.getByText("Historia wypełnia się z plików powtórek.")).toBeInTheDocument();
-      expect(screen.getByText(/Odczyt powtórek: 300 z 2\s000/)).toBeInTheDocument();
+      expect(screen.getByText("Odczyt powtórek")).toBeInTheDocument();
+      expect(screen.getByText(/^300 z 2\s000$/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("radio", { name: "Sesje" }));
       await flush();
       expect(
@@ -2626,7 +2491,7 @@ describe("game folder (hotfix 1.0.0-beta.3)", () => {
       String.raw`D:\Games\World_of_Tanks_EU\replays`,
       "pl",
     );
-    expect(screen.getByRole("status")).toHaveTextContent("Zapisano.");
+    expect(screen.getByRole("status")).toHaveTextContent("Zapisano");
   });
 
   it("does nothing when the folder dialog is closed without a choice", async () => {
@@ -2636,7 +2501,7 @@ describe("game folder (hotfix 1.0.0-beta.3)", () => {
     expect(mocks.pickGameFolder).toHaveBeenCalledTimes(1);
     expect(mocks.configureLocal).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.queryByText("Zapisano.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Zapisano")).not.toBeInTheDocument();
   });
 
   it("says exactly what is wrong with a chosen folder", async () => {
@@ -2648,7 +2513,7 @@ describe("game folder (hotfix 1.0.0-beta.3)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Folder z nagraniami bitew (replays) jest pusty. W grze włącz Ustawienia → Ogólne → Nagrywaj bitwy",
     );
-    expect(screen.queryByText("Zapisano.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Zapisano")).not.toBeInTheDocument();
   });
 
   it("says when detection finds nothing and offers the manual choice", async () => {
@@ -2742,7 +2607,7 @@ describe("Tank screen: against the players in your battles (spec 32 §3)", () =>
     await openTanks();
     expect(mocks.referenceTables).toHaveBeenCalled();
     const card = section();
-    expect(card).toHaveTextContent(/Czołgi średnie X poziomu: 5\s354\swyniki innych graczy/u);
+    expect(card).toHaveTextContent(/Czołgi średnie X · 5\s354\swyniki graczy/u);
     // Spec 33 §4: what the marker means is in "Jak to działa" (Na tle graczy), behind the "?".
     expect(card).not.toHaveTextContent(/Znacznik: Twoja mediana/u);
     expect(
@@ -2809,11 +2674,11 @@ describe("Tank screen: against the players in your battles (spec 32 §3)", () =>
     await openTanks();
     const rows: [string, RegExp, string][] = [
       ["Obrażenia", /Ty 1\s870 · gracze 1\s650/u, "58."],
-      ["Asysta (radio i gąsienice)", /Ty 410 · gracze 320/u, "63."],
+      ["Asysta z radia i gąsienic", /Ty 410 · gracze 320/u, "63."],
       ["Wykrycia", /Ty 1,5 · gracze 1(?!,)/u, "61."],
       ["Zniszczenia", /Ty 1 · gracze 1/u, "53."],
       ["Zablokowane pancerzem", /Ty 1\s200 · gracze 860/u, "66."],
-      ["Czas życia (s)", /Ty 269 · gracze 277/u, "47."],
+      ["Czas życia w sekundach", /Ty 269 · gracze 277/u, "47."],
     ];
     for (const [name, numbers, percentile] of rows) {
       const row = within(section()).getByRole("group", { name });
@@ -2821,7 +2686,9 @@ describe("Tank screen: against the players in your battles (spec 32 §3)", () =>
       expect(row.querySelector(".ref-percentile"), name).toHaveTextContent(percentile);
     }
     expect(
-      within(within(section()).getByRole("group", { name: "Czas życia (s)" })).getByRole("img"),
+      within(within(section()).getByRole("group", { name: "Czas życia w sekundach" })).getByRole(
+        "img",
+      ),
     ).toHaveAccessibleName(
       /środkowa połowa graczy 180–380, mediana graczy 277, 90% graczy do 440/u,
     );
@@ -2829,7 +2696,7 @@ describe("Tank screen: against the players in your battles (spec 32 §3)", () =>
 
   it("keeps accuracy as background only", async () => {
     await openTanks();
-    const accuracy = within(section()).getByRole("group", { name: "Celność (%)" });
+    const accuracy = within(section()).getByRole("group", { name: "Celność w %" });
     expect(accuracy).toHaveTextContent(/tylko tło/u);
     expect(accuracy).toHaveTextContent(/gracze 71/u);
     expect(accuracy).not.toHaveTextContent(/Ty /u);
@@ -2855,7 +2722,8 @@ describe("Tank screen: against the players in your battles (spec 32 §3)", () =>
       fx.referenceTables({ level: "count_only", population: 120 }),
     );
     await openTanks();
-    expect(section()).toHaveTextContent("Za mało danych: tło od 200 wyników, masz 120.");
+    // Spec 36 B6: a count, not a sentence.
+    expect(plain(section().textContent)).toContain("tło · 120 z 200 wyników");
     expect(within(section()).queryAllByRole("group")).toHaveLength(0);
   });
 
@@ -2871,8 +2739,8 @@ describe("Tank screen: against the players in your battles (spec 32 §3)", () =>
       }),
     );
     await openTanks();
-    expect(section()).toHaveTextContent(/Orientacyjnie: mniej niż 200 wyników \(140\)/u);
-    expect(section()).toHaveTextContent("Twoja mediana od 10 bitew w tej komórce (masz 4).");
+    expect(plain(section().textContent)).toContain("orientacyjnie · 140 z 200 wyników");
+    expect(plain(section().textContent)).toContain("Twoja mediana · 4 z 10 bitew");
     expect(section().querySelector(".ref-own")).toBeNull();
   });
 
@@ -2914,26 +2782,29 @@ describe("Overview and the start screen (spec 32 §4)", () => {
 
   it("opens Session during a session, and a choice in the navigation wins", async () => {
     await renderApp();
-    expect(screen.getByRole("region", { name: "Podsumowanie sesji" })).toBeInTheDocument();
+    expect(document.querySelector(".session-card")).not.toBeNull();
     await go("Przegląd");
     expect(screen.getByRole("heading", { name: "Przegląd", level: 1 })).toBeInTheDocument();
   });
 
-  it("shows the last session with its first summary sentence and opens it", async () => {
+  it("shows the last session as a card of numbers and opens it", async () => {
     await openOverview();
     const last = block("Ostatnia sesja");
     expect(mocks.sessionSummary).toHaveBeenCalledWith("session-0");
     expect(last).toHaveTextContent(/9 bitew/u);
-    // RC-Przeglad: the card spans the row, the best battle's map is its background, and the
-    // big numbers are the average damage, the wins and the session's WN8.
-    expect(last).toHaveClass("map-backdrop");
+    // RC-Przeglad: the card spans the row and the big numbers are the average damage, the wins
+    // and the session's WN8. Spec 36 B8: a plate of steel, no longer the best battle's map.
+    expect(last).toHaveClass("steel-card");
+    expect(last).not.toHaveClass("map-backdrop");
     expect(last).toHaveTextContent(/3\s184\s*średnie obrażenia/u);
     expect(last).toHaveTextContent(/6 z 9\s*wygranych/u);
     expect(last).toHaveTextContent(/2\s150\s*WN8 sesji/u);
-    expect(last).toHaveTextContent(/Wygrane: 6 z 9 bitew/u);
+    // Spec 36 B6: no sentence about the session on the card.
+    expect(last).not.toHaveTextContent(/Wygrane:/u);
+    expect(last.querySelector(".overview-session-sentence")).toBeNull();
     fireEvent.click(within(last).getByRole("button", { name: /Otwórz sesję/u }));
     await flush();
-    expect(screen.getByRole("region", { name: "Podsumowanie sesji" })).toBeInTheDocument();
+    expect(document.querySelector(".session-card")).not.toBeNull();
   });
 
   it("shows trends over 100 battles, win rate as context, WN8 only with XVM", async () => {
@@ -2957,7 +2828,9 @@ describe("Overview and the start screen (spec 32 §4)", () => {
     mocks.snapshot.mockResolvedValue({ ...noRecentSession(), ...{} });
     mocks.performanceTrends.mockResolvedValue(fx.overviewTrends(false));
     await renderApp();
-    expect(block("Trendy")).toHaveTextContent(/WN8: wyłączone/u);
+    // Spec 36 B6: the column's label, then the state as one word.
+    expect(block("Trendy")).toHaveTextContent(/WN8\s*wyłączone/u);
+    expect(block("Trendy")).not.toHaveTextContent(/Ustawienia, grupa Dane/u);
   });
 
   it("names the best tanks by their percentile in their group and the most played in a line", async () => {
@@ -2975,9 +2848,13 @@ describe("Overview and the start screen (spec 32 §4)", () => {
       expect.stringMatching(/^Alpha.*131\sbitew.*81\..*w średnich X$/u),
       expect.stringMatching(/^Charlie.*41\sbitew.*79\..*w średnich X$/u),
     ]);
-    expect(tanks).toHaveTextContent(
-      /Najczęściej grane: Alpha \(214\), Bravo \(174\), Charlie \(134\)/u,
-    );
+    // Spec 36 B6: a label and three items, a name and a number each.
+    expect(
+      [...tanks.querySelectorAll(".overview-most-played > span")].map((item) =>
+        plain(item.textContent),
+      ),
+    ).toEqual(["Najczęściej grane", "Alpha 214", "Bravo 174", "Charlie 134"]);
+    expect(tanks.querySelector(".overview-most-played")?.textContent).not.toMatch(/[(),:]/u);
     expect(tanks.textContent).not.toMatch(/lepsz|gorsz|słab|świetn/iu);
     fireEvent.click(within(tanks).getAllByRole("button", { name: /Alpha/u })[0]);
     await flush();
@@ -3018,21 +2895,19 @@ describe("Overview and the start screen (spec 32 §4)", () => {
     const tiles = within(background).getAllByRole("listitem");
     expect(tiles.map((tile) => tile.textContent)).toEqual([
       expect.stringMatching(/^średnie X\s*58\.$/u),
-      expect.stringMatching(/^lekkie VI\s*Tło od 200\swyników, masz 120\.$/u),
+      expect.stringMatching(/^lekkie VI\s*120 z 200\swyników$/u),
     ]);
     // Four columns, no holes: one value tile (1) and the collecting tile widened to 3.
     expect(tiles[0].style.gridColumn).toBe("");
     expect(tiles[1].style.gridColumn).toBe("span 3");
-    fireEvent.click(within(background).getByRole("button", { name: "Otwórz czołgi" }));
+    fireEvent.click(within(background).getByRole("button", { name: /, Otwórz czołgi$/u }));
     await flush();
     expect(screen.getByRole("heading", { name: "Alpha", level: 1 })).toBeInTheDocument();
   });
 
-  it("opens History from the trends and shows the map of the session's best battle", async () => {
+  it("opens History from the trends", async () => {
     await openOverview();
-    // RC-Przeglad: the card itself carries the map (no separate picture inside it).
-    expect(block("Ostatnia sesja")).toHaveClass("map-backdrop");
-    fireEvent.click(within(block("Trendy")).getByRole("button", { name: "Otwórz historię" }));
+    fireEvent.click(within(block("Trendy")).getByRole("button", { name: /, Otwórz historię$/u }));
     await flush();
     expect(screen.getByRole("heading", { name: "Historia", level: 1 })).toBeInTheDocument();
   });
@@ -3058,7 +2933,7 @@ describe("Overview and the start screen (spec 32 §4)", () => {
     expect(block("Czołgi")).toHaveTextContent(
       "Pojawią się, gdy czołg ma 10 bitew w grupie, a grupa co najmniej 200 wyników innych graczy.",
     );
-    expect(block("Czołgi")).toHaveTextContent(/Najczęściej grane: Alpha \(214\)/u);
+    expect(plain(block("Czołgi").textContent)).toMatch(/Najczęściej grane Alpha 214/u);
   });
 
   it("keeps every number in one piece (no breakable space inside a number)", async () => {
@@ -3318,28 +3193,35 @@ describe("Żar (spec 33)", () => {
   }
 
   describe("Session", () => {
-    it("warms the card of numbers by the session against the own average, with sparks", async () => {
+    // Spec 36 B8: the card says the temperature as a state of steel and a dot by the word;
+    // the bottom tint and the sparks of spec 33 §3 are gone.
+    const temperatureDot = (card: HTMLElement) =>
+      card.querySelector<HTMLElement>(".session-temp .temp-mark");
+
+    it("heats the plate for a session above the own average, without sparks", async () => {
       const { container } = await renderApp();
-      const hero = container.querySelector(".session-flare-hero") as HTMLElement;
+      const hero = container.querySelector(".session-card") as HTMLElement;
       // 3 184 against 2 702 on the same tanks: +18%, intensity (18 − 5) / 25.
-      expect(hero).toHaveAttribute("data-temp", "warmer");
-      expect(hero).toHaveClass("ember-tinted");
-      expect(hero.style.getPropertyValue("--heat")).toBe("0.52");
-      expect(hero.querySelectorAll(".ember-spark")).toHaveLength(11);
+      expect(hero).toHaveAttribute("data-steel", "hot");
+      expect(hero).not.toHaveClass("ember-tinted");
+      expect(temperatureDot(hero)).toHaveAttribute("data-temp", "warmer");
+      expect(temperatureDot(hero)?.style.getPropertyValue("--heat")).toBe("0.52");
+      expect(hero.querySelector(".ember-spark")).toBeNull();
       expect(within(hero).getByText("cieplej niż zwykle")).toBeInTheDocument();
     });
 
-    it("cools the card without sparks below the own average", async () => {
+    it("frosts the plate below the own average", async () => {
       // One session temperature (author's decision after E14): the Damast one.
       mocks.damastSession.mockImplementation((id: string) => Promise.resolve(fx.coolerDamast(id)));
       const { container } = await renderApp();
-      const hero = container.querySelector(".session-flare-hero") as HTMLElement;
-      expect(hero).toHaveAttribute("data-temp", "cooler");
-      expect(hero.querySelector(".ember-spark")).toBeNull();
+      const hero = container.querySelector(".session-card") as HTMLElement;
+      expect(hero.dataset.steel).toMatch(/^(cool|frosted|frozen)$/);
+      expect(temperatureDot(hero)).toHaveAttribute("data-temp", "cooler");
+      expect(hero.querySelector(".ember-spark, .steel-pulse")).toBeNull();
       expect(within(hero).getByText("chłodniej niż zwykle")).toBeInTheDocument();
     });
 
-    it("has no temperature while the comparison is not there yet", async () => {
+    it("is clean steel without a word while the comparison is not there yet", async () => {
       // Without any own average before the session there is no temperature (spec 34 §2).
       mocks.damastSession.mockImplementation((id: string) => {
         const plate = fx.damastSession(id);
@@ -3349,9 +3231,10 @@ describe("Żar (spec 33)", () => {
         });
       });
       const { container } = await renderApp();
-      const hero = container.querySelector(".session-flare-hero") as HTMLElement;
-      expect(hero).not.toHaveAttribute("data-temp");
-      expect(hero.querySelector(".ember-spark")).toBeNull();
+      const hero = container.querySelector(".session-card") as HTMLElement;
+      expect(hero).toHaveAttribute("data-steel", "clean");
+      expect(hero.querySelector(".session-temp")).toBeNull();
+      expect(hero.querySelector(".ember-spark, .steel-pulse, .steel-glint")).toBeNull();
     });
 
     it("makes the best battle's tile the one hot spot, breathing", async () => {
@@ -3418,9 +3301,10 @@ describe("Żar (spec 33)", () => {
     it("keeps the temperature and a still hot spot with reduced motion, without sparks or sweeps", async () => {
       reduceMotion();
       const { container } = await renderApp();
-      const hero = container.querySelector(".session-flare-hero") as HTMLElement;
-      expect(hero).toHaveAttribute("data-temp", "warmer");
-      expect(hero.querySelector(".ember-spark")).toBeNull();
+      const hero = container.querySelector(".session-card") as HTMLElement;
+      expect(hero).toHaveAttribute("data-steel", "hot");
+      expect(temperatureDot(hero)).toHaveAttribute("data-temp", "warmer");
+      expect(hero.querySelector(".ember-spark, .steel-glint")).toBeNull();
       expect(hotSpots(container)).toHaveLength(1);
       await newBattle();
       expect(container.querySelectorAll(".battle-strip .tile")).toHaveLength(10);
@@ -3435,10 +3319,12 @@ describe("Żar (spec 33)", () => {
       await renderApp();
       await go("Przegląd");
       const card = lastSession();
-      expect(card).toHaveAttribute("data-temp", "warmer");
-      expect(card).toHaveClass("ember-tinted");
-      expect(card.style.getPropertyValue("--heat")).toBe("0.52");
-      expect(card.querySelector(".ember-spark")).toBeNull();
+      // Spec 36 B8: the same plate as on Session, calmer.
+      expect(card).toHaveAttribute("data-steel", "hot");
+      const dot = card.querySelector<HTMLElement>(".session-temp .temp-mark");
+      expect(dot).toHaveAttribute("data-temp", "warmer");
+      expect(dot?.style.getPropertyValue("--heat")).toBe("0.52");
+      expect(card.querySelector(".ember-spark, .steel-pulse")).toBeNull();
       expect(card).toHaveTextContent(/cieplej niż zwykle/u);
     });
 
@@ -3467,7 +3353,11 @@ describe("Żar (spec 33)", () => {
       mocks.damastSession.mockImplementation((id: string) => Promise.resolve(fx.coolerDamast(id)));
       await renderApp();
       await go("Przegląd");
-      expect(lastSession()).toHaveAttribute("data-temp", "cooler");
+      expect(lastSession().dataset.steel).toMatch(/^(cool|frosted|frozen)$/);
+      expect(lastSession().querySelector(".session-temp .temp-mark")).toHaveAttribute(
+        "data-temp",
+        "cooler",
+      );
       expect(lastSession()).toHaveTextContent(/chłodniej niż zwykle/u);
     });
   });
@@ -3688,7 +3578,7 @@ describe("Żar (spec 33)", () => {
       expect(line.style.stroke.replace(/"/g, "")).toBe(`url(#${gradient.id})`);
     });
 
-    it("makes the tank's best map the one hot spot; the second best keeps only its tag", async () => {
+    it("makes the tank's best map the one hot spot, with the one 'Najlepiej' tag", async () => {
       const report = fx.vehicleReport();
       report.maps.push({ ...report.maps[1], mapKey: "92_grey_harbor", mapName: "Grey Harbor" });
       mocks.vehicleHistoryReport.mockResolvedValue(report);
@@ -3699,7 +3589,8 @@ describe("Żar (spec 33)", () => {
       expect(hot[0]).toHaveTextContent("Synthetic Hills");
       expect(glowingNumber(hot[0], ".map-tile-damage .num")).toMatch(/^\d[\d ]*$/u);
       expect(container.querySelectorAll(".map-tile.tile-best")).toHaveLength(1);
-      expect(container.querySelectorAll(".map-tag-best")).toHaveLength(2);
+      // Spec 36 B7: one best map (two "Najlepiej" tags read as two hot spots).
+      expect(container.querySelectorAll(".map-tag-best")).toHaveLength(1);
     });
   });
 
@@ -3736,12 +3627,12 @@ describe("Żar (spec 33)", () => {
       try {
         const { container } = await openBattle();
         const meta = () => plain(container.querySelector(".battle-hero-meta")?.textContent);
-        expect(meta()).toMatch(/^12 listopada \d+:\d+, bitwa trwała/u);
+        expect(meta()).toMatch(/^12 listopada \d+:\d+ czas bitwy /u);
         cleanup();
         vi.setSystemTime(new Date(2027, 0, 10, 20));
         const later = await openBattle();
         expect(plain(later.container.querySelector(".battle-hero-meta")?.textContent)).toMatch(
-          /^12 listopada 2026 \d+:\d+, bitwa trwała/u,
+          /^12 listopada 2026 \d+:\d+ czas bitwy /u,
         );
       } finally {
         vi.useRealTimers();
@@ -3872,7 +3763,7 @@ describe("Żar (spec 33)", () => {
       expect(hotSpots(container)).toHaveLength(0);
     });
 
-    it("flashes once with 'Zapisano.' after every save", async () => {
+    it("flashes once with 'Zapisano' after every save", async () => {
       await renderApp();
       await go("Ustawienia");
       fireEvent.click(screen.getByRole("radio", { name: "On" }));
@@ -3894,7 +3785,7 @@ describe("Żar (spec 33)", () => {
       fireEvent.click(screen.getByRole("radio", { name: "On" }));
       await flush();
       const saved = within(screen.getByRole("region", { name: "Ty" })).getByRole("status");
-      expect(saved).toHaveTextContent("Zapisano.");
+      expect(saved).toHaveTextContent("Zapisano");
       expect(saved.querySelector(".ember-flash")).toBeNull();
     });
   });
@@ -3905,7 +3796,6 @@ describe("Żar (spec 33)", () => {
       "Twoja średnia",
       "WN8 i XVM",
       "Na tle graczy",
-      "Podsumowania",
       "Temperatura (żar i chłód)",
       "Damast",
       "Prywatność i aktualizacje",
@@ -3923,7 +3813,8 @@ describe("Żar (spec 33)", () => {
       return document.getElementById(button.getAttribute("aria-controls")!)!;
     }
 
-    it("lists eight short entries under 'O aplikacji', closed until clicked", async () => {
+    // Seven since rc.5: the entry about the summaries left with their cards.
+    it("lists seven short entries under 'O aplikacji', closed until clicked", async () => {
       await renderApp();
       await go("Ustawienia");
       const about = screen.getByRole("region", { name: "O aplikacji" });
@@ -3984,23 +3875,25 @@ describe("Żar (spec 33)", () => {
       expect(entry).toHaveTextContent(/Pasek: środkowa połowa graczy/u);
     });
 
-    // Spec 35 P1: the fact badges left the screens, so the entry no longer speaks of references.
-    it("summaries: templates", async () => {
-      const entry = await openEntry("Podsumowania");
-      expect(entry).toHaveTextContent(/według stałych reguł/u);
-      expect(entry).not.toHaveTextContent(/odnośnik/u);
-    });
-
     it("the temperature with the thresholds of the code", async () => {
       const entry = await openEntry("Temperatura (żar i chłód)");
       expect(entry).toHaveTextContent(new RegExp(`mniej niż ±${USUAL_PERCENT}%`, "u"));
       expect(entry).toHaveTextContent(new RegExp(`pełny przy ±${FULL_HEAT_PERCENT}%`, "u"));
+      // Spec 36 B8: the seven states of the session card, with the thresholds of ember.ts.
       expect(entry).toHaveTextContent(
         new RegExp(
-          `od ${SPARKS_MIN} przy \\+${USUAL_PERCENT}% do ${SPARKS_MAX} przy \\+${FULL_HEAT_PERCENT}%`,
+          `ciepła od \\+${USUAL_PERCENT}%, rozgrzana od \\+${STEEL_HOT_PERCENT}%, rozżarzona od \\+${FULL_HEAT_PERCENT}%`,
           "u",
         ),
       );
+      expect(entry).toHaveTextContent(
+        new RegExp(
+          `chłodna od −${USUAL_PERCENT}%, oszroniona od −${STEEL_HOT_PERCENT}%, zmrożona od −${FULL_HEAT_PERCENT}%`,
+          "u",
+        ),
+      );
+      expect(plain(entry.textContent)).toMatch(/temperaturę od 3 bitew/u);
+      expect(entry).not.toHaveTextContent(/[Ii]skry tylko na karcie/u);
       expect(entry).toHaveTextContent(/nigdy do innych graczy/u);
     });
 
@@ -4049,7 +3942,7 @@ describe("Żar (spec 33)", () => {
         within(about)
           .getAllByRole("button")
           .filter((button) => button.hasAttribute("aria-expanded")),
-      ).toHaveLength(8);
+      ).toHaveLength(7);
       expect(within(about).getByRole("button", { name: "Damast" })).toBeInTheDocument();
     });
   });
@@ -4147,30 +4040,18 @@ describe("Żar (spec 33)", () => {
      * player reads for itself (insights and the first summary sentence).
      */
     const DATA_AND_CONTENT: RegExp[] = [
-      /^(Dzisiejsza sesja|Wczorajsza sesja|Przedwczorajsza sesja|Sesja z \d+ \p{L}+( \d{4})?): Od \d+:\d+, bitwy losowe: \d+, (aktywna|zakończona)$/u,
-      /^\d+ listopada( \d{4})?,? \d+:\d+.*(bitwa trwała|bitew)/u,
-      // Spec 35 P9: the card's name, its hours and its temperature under the fact heading.
-      /^Ostatnia sesja · \d+:\d+–\d+:\d+( · \p{L}+( \p{L}+)* niż zwykle)?$/u,
-      /^Poziomy \d+ i \d+, plutony: \d+ i \d+$/u,
       /^· \p{L}+ [IVX]+ · \d+ bit(wy|ew)$/u,
-      /^Najczęściej grane: /u,
-      /^Czołg \p{L}+, [IVX]+ poziom, \d+ bitew, ostatnia /u,
-      /^Czołgi \p{L}+ [IVX]+ poziomu: [\d\s]+ wynik(i|ów) innych graczy\.$/u,
-      /^\d+–\d+ listopada, \d+ bitew do tej pory$/u,
-      /^Wyzwania na 5 bitew w tym tygodniu: ukończone \d+, nieudane \d+, porzucone \d+\.$/u,
-      /^\d+ \d+ z \d+ bitew, \d+ udanych$/u,
-      /^Potrzeba \d+ udanych bitew z \d+\. Twoja średnia [\d\s]+$/u,
-      /^\d+ z \d+ bitew miało jednostronny przebieg$/u,
-      /^o \d+% (więcej|mniej) niż zwykle \([\d\s]+\)\??porównano \d+ z \d+ bitew$/u,
-      // Insights of the session and the first summary sentence: findings, not how they are found.
-      /^W tej sesji zadajesz o \d+% (więcej|mniej) obrażeń niż zwykle/u,
-      /^Na \p{L}+ (zadajesz|przeżywasz|masz) /u,
-      /^Wygrane: \d+ z \d+ bitew, czyli/u,
+      /^Czołgi \p{L}+ [IVX]+ · [\d\s]+ wynik(i|ów) graczy$/u,
+      /^\d+ udane · \d+ z \d+ bitew$/u,
+      /^\d+ z \d+ · jednostronny przebieg$/u,
     ];
     /** A sentence or a note of five words or more, outside summaries and "Jak to działa". */
     function explanations(root: HTMLElement): string[] {
       const texts = Array.from(root.querySelectorAll<HTMLElement>("p, .muted, [class*='note']"))
-        .filter((element) => !element.closest(".recap, .how, [role='dialog'], nav, .app-footer"))
+        // Spec 36 B6: a row of facts is separate numbers and labels, never a sentence.
+        .filter(
+          (element) => !element.closest(".recap, .how, [role='dialog'], nav, .app-footer, .facts"),
+        )
         .map((element) => (element.textContent ?? "").replace(/\s+/g, " ").trim())
         .filter((text) => (text.match(/\p{L}+/gu) ?? []).length >= 5)
         .filter((text) => !DATA_AND_CONTENT.some((pattern) => pattern.test(text)));
@@ -4328,10 +4209,16 @@ describe("Damast (spec 34)", () => {
         html?.style.getPropertyValue("--heat") ?? "",
       ];
     };
+    // Session and Overview: the dot by the temperature word on the plate (spec 36 B8).
     await go("Sesja");
-    read("Sesja", container.querySelector(".session-flare-hero"));
+    read("Sesja", container.querySelector(".session-card .session-temp .temp-mark"));
     await go("Przegląd");
-    read("Przegląd", screen.getByRole("region", { name: "Ostatnia sesja" }));
+    read(
+      "Przegląd",
+      screen
+        .getByRole("region", { name: "Ostatnia sesja" })
+        .querySelector(".session-temp .temp-mark"),
+    );
     await go("Historia");
     read("termogram", container.querySelector(".thermogram-cell"));
     fireEvent.click(screen.getByRole("radio", { name: "Sesje" }));
@@ -4344,9 +4231,16 @@ describe("Damast (spec 34)", () => {
       termogram: ["cooler", heat],
       płytka: ["cooler", heat],
     });
-    // "zwykle N" stays on Session as the damage reference (author's decision).
+    // The damage against the own average stays on Session as its own number (author's decision
+    // after E14; since spec 36 B6 "+18% wobec średniej").
     await go("Sesja");
-    expect(container.querySelector(".session-flare-hero")).toHaveTextContent(/zwykle/u);
+    expect(container.querySelector(".session-card #recap-target-damage")).toHaveTextContent(
+      /wobec średniej/u,
+    );
+    // The plate of both cards is in the cold state of the same temperature.
+    expect((container.querySelector(".session-card") as HTMLElement).dataset.steel).toMatch(
+      /^(cool|frosted|frozen)$/,
+    );
   });
 
   it("puts the plate, its battle bar and the numbers under an ended session", async () => {
@@ -4509,12 +4403,8 @@ describe("Damast (spec 34)", () => {
     });
     const { container } = await openEnded();
     const spaced = (text: string | null | undefined) => (text ?? "").replace(/\s/gu, " ");
-    // The card of numbers shows the best battle's map.
-    expect(
-      within(container.querySelector(".session-flare-hero") as HTMLElement).getByText(
-        /Tło: grafika mapy najlepszej bitwy \(Test Valley\)/u,
-      ),
-    ).toBeInTheDocument();
+    // Spec 36 B8: the card of numbers is a plate of steel and names no map.
+    expect(container.querySelector(".session-card")).not.toHaveTextContent(/Test Valley|Tło:/u);
     // The spark under the plate and the strip's mark: the same battle.
     const dots = Array.from(container.querySelectorAll(".damast-strip .damast-dot"));
     expect(dots.findIndex((dot) => dot.classList.contains("damast-best"))).toBe(3);
@@ -4608,13 +4498,13 @@ describe("Damast (spec 34)", () => {
     const live = screen
       .getByRole("region", { name: "Damast" })
       .querySelector(".damast-actions [aria-live='polite']") as HTMLElement;
-    expect(live).toHaveTextContent("Zapisano kartę.");
+    expect(live).toHaveTextContent("Karta zapisana");
     // Spec 35 P20: the same flash as every other confirmation.
     expect(live.querySelector(".ember-flash")).not.toBeNull();
     act(() => {
       vi.advanceTimersByTime(3_900);
     });
-    expect(live).toHaveTextContent("Zapisano kartę.");
+    expect(live).toHaveTextContent("Karta zapisana");
     act(() => {
       vi.advanceTimersByTime(200);
     });
@@ -4807,13 +4697,15 @@ function damastTileKey(index: number): string {
   return tileKeyOf(damastStats(fx.damastSessions(index + 1)[index]).plate);
 }
 
-describe("affordance of clickable cards, tiles and rows (spec 35 D16)", () => {
+describe("affordance of clickable cards, tiles and rows (spec 35 D16, spec 36 B7)", () => {
   const CLICKABLE = ".table-row, .hrow, .tile, .map-tile, .damast-tile, .overview-link";
+  /** Tiles react to the pointer as a whole and carry no sign; rows end with a bare arrow. */
+  const TILES = ".tile, .map-tile, .damast-tile";
 
   /**
-   * Every card, tile and row that opens something lifts on hover and shows "Otwórz ›". The
-   * Damast plates are the exception (author, 25.11, to D16): "Otwórz ›" sat over the WN8 label,
-   * so a plate only lifts and gets lighter, with the pointer and the focus ring.
+   * Every card, tile and row that opens something is a button that lifts on hover. Since spec
+   * 36 B7 nothing says "Otwórz": tiles (Session's battles, a tank's maps, the Damast plates)
+   * have no sign at all, rows keep the arrow alone.
    */
   function expectAffordance(container: HTMLElement, least: number) {
     const items = Array.from(container.querySelectorAll<HTMLElement>(CLICKABLE));
@@ -4821,16 +4713,16 @@ describe("affordance of clickable cards, tiles and rows (spec 35 D16)", () => {
     for (const item of items) {
       expect(item.tagName, item.className).toBe("BUTTON");
       expect(item, item.className).toHaveClass("clickable");
+      expect(item).not.toHaveTextContent(/Otwórz|›/u);
       const hint = item.querySelector(".open-hint");
-      if (item.classList.contains("damast-tile")) {
+      if (item.matches(TILES)) {
         expect(hint, item.className).toBeNull();
-        expect(item.querySelector("svg.icon"), item.className).toBeNull();
-        expect(item).not.toHaveTextContent(/Otwórz|›/u);
         continue;
       }
       expect(hint, item.className).not.toBeNull();
       expect(hint).toHaveAttribute("aria-hidden", "true");
       expect(hint?.querySelector("svg.icon")).not.toBeNull();
+      expect(hint?.textContent).toBe("");
     }
     // A card that opens nothing does not react to the pointer.
     for (const card of Array.from(container.querySelectorAll<HTMLElement>(".card")))
@@ -4863,13 +4755,6 @@ describe("affordance of clickable cards, tiles and rows (spec 35 D16)", () => {
     await go("Przegląd");
     expect(container.querySelector(".overview-link.clickable")).not.toBeNull();
     expectAffordance(container, 1);
-  });
-
-  it("shows the word only on the larger cards; rows and small tiles carry the arrow alone", async () => {
-    const { container } = await renderApp();
-    await go("Czołgi");
-    expect(container.querySelector(".map-tile .open-hint")).toHaveTextContent("Otwórz");
-    expect(container.querySelector(".table-row .open-hint")?.textContent).toBe("");
   });
 });
 
@@ -4949,163 +4834,509 @@ describe("Jak to działa opens and closes on a transition (spec 35 D18)", () => 
   });
 });
 
-describe("no fact badges on the screens (spec 35 P1)", () => {
-  it("drops F1, F2 … from the summaries and keeps the ids on the sentences", async () => {
-    mocks.recap.mockImplementation((kind: string) =>
-      Promise.resolve(kind === "battle" ? fx.battleRecap() : fx.sessionRecap()),
-    );
-    const { container } = await renderApp();
-    const card = container.querySelector<HTMLElement>(".recap")!;
-    fireEvent.click(within(card).getByRole("button", { name: /^Pokaż więcej/u }));
-    expect(within(card).queryAllByRole("button", { name: /^Fakt F\d/u })).toHaveLength(0);
-    expect(card.querySelector(".recap-ref")).toBeNull();
-    expect(card.textContent).not.toMatch(/\bF\d+\b/u);
-    const sentences = Array.from(card.querySelectorAll("[data-facts]"));
-    expect(sentences.length).toBeGreaterThanOrEqual(3);
-    expect(sentences[0].getAttribute("data-facts")).toMatch(/^F\d+( F\d+)*$/u);
-    expect(within(card).getByText("Złożone z Twoich liczb według stałych reguł.")).toBeTruthy();
-  });
-});
-
-describe("no heading that repeats its card (spec 35 P2)", () => {
-  it("keeps the summary's name for assistive tech only, not over the sentence", async () => {
-    await renderApp();
-    const card = screen.getByRole("region", { name: "Podsumowanie sesji" });
-    const heading = within(card).getByRole("heading", { name: "Podsumowanie sesji" });
-    expect(heading).toHaveClass("visually-hidden");
-    expect(card.querySelector(".recap-title")).toBeNull();
-  });
-});
-
-describe("a heading that says a fact (spec 35 P9)", () => {
-  it("heads the last session card with its day, part of day and battles; the name goes small", async () => {
+describe("a heading that says a fact (spec 35 P9, spec 36 B6)", () => {
+  it("heads the last session card with the session's day; its facts stand under it", async () => {
     await renderApp();
     await go("Przegląd");
     const card = screen.getByRole("region", { name: "Ostatnia sesja" });
     const heading = within(card).getByRole("heading", { level: 2 });
-    expect(heading.textContent).toMatch(
-      /^(Dziś|Wczoraj|Przedwczoraj|\d+\s\p{L}+(\s\d{4})?) (rano|po południu|wieczorem|w nocy), \d+\s(bitwa|bitwy|bitew)$/u,
-    );
-    expect(card.querySelector(".overview-session-time")?.textContent).toMatch(
-      /^Ostatnia sesja · /u,
-    );
+    // Spec 36 B6 replaced "Wczoraj wieczorem, 6 bitew" (a comma joining two facts): the day
+    // is the heading, the hours and the battles are separate elements.
+    expect(heading.querySelector(".card-open")?.firstChild?.textContent).toMatch(SESSION_TITLE);
+    expect(card.querySelectorAll(".facts > *").length).toBeGreaterThanOrEqual(2);
+    expect(card.querySelector(".overview-session-time")).toBeNull();
     // Facts only, no judgement of the player.
     expect(heading.textContent).not.toMatch(/dobr|słab|świetn|udan/u);
   });
 });
 
-describe("one main action per screen (spec 35 P10)", () => {
-  /** Filled buttons outside dialogs: the main action of the screen, one at most. */
-  const primaries = (container: HTMLElement) =>
-    Array.from(container.querySelectorAll<HTMLElement>(".button-primary")).filter(
-      (button) => !button.closest("[role='dialog']"),
+describe("rc.5: the session card is a plate of steel with a header of facts (spec 36 B5, B6, B8)", () => {
+  const HOUR = 3_600_000;
+  /** A session of `count` battles that started yesterday at 22:40 local time. */
+  function yesterday(count: number, minutes: number, status: "active" | "ended" = "ended") {
+    const start = new Date();
+    start.setDate(start.getDate() - 1);
+    start.setHours(22, 40, 0, 0);
+    const startedAt = start.getTime();
+    const session = fx.session({
+      id: "session-y",
+      status,
+      startedAt,
+      lastBattleAt: startedAt + minutes * 60_000,
+      endedAt: status === "ended" ? startedAt + 2 * HOUR : null,
+      battleCount: count,
+      analyzedBattleCount: count,
+    });
+    mocks.snapshot.mockResolvedValue(
+      fx.snapshot({
+        activeSession: status === "active" ? session : null,
+        recentSessions: [session],
+      }),
+    );
+    mocks.sessionSummary.mockResolvedValue(fx.summary(count));
+    // Every battle far above the own average: +50%.
+    mocks.damastSession.mockImplementation((id: string) => {
+      const plate = fx.damastSession(id, startedAt);
+      return Promise.resolve({
+        ...plate,
+        session,
+        battles: plate.battles.slice(0, count).map((battle) => ({
+          ...battle,
+          tier: 10,
+          damage: 4_500,
+          wn8: 3_000,
+        })),
+      });
+    });
+    return session;
+  }
+  const facts = (container: HTMLElement) =>
+    [...container.querySelectorAll(".session-card .steel-card-text .facts > *")].map((part) =>
+      plain(part.textContent),
     );
 
-  it("fills only 'Zapisz kartę' on an ended session's screen", async () => {
+  it("heads the card with the session's day and three separate facts", async () => {
+    yesterday(6, 51);
+    const { container } = await renderApp();
+    await go("Sesja");
+    const card = container.querySelector<HTMLElement>(".session-card")!;
+    expect(card).toHaveClass("steel-card");
+    expect(within(card).getByRole("heading", { level: 1 })).toHaveTextContent(/^Wczorajsza sesja$/);
+    expect(facts(container)).toEqual(["22:40–23:31", "6 bitew losowych", "cieplej niż zwykle"]);
+    // The temperature: a dot of its colour, then the word.
+    const dot = card.querySelector(".session-temp .temp-mark")!;
+    expect(dot).toHaveAttribute("data-temp", "warmer");
+    expect(dot).toHaveAttribute("aria-hidden", "true");
+    // No sentence of the old header, no state word, no judging headline.
+    expect(card.textContent).not.toMatch(/Od \d|bitwy losowe:|zakończona|aktywna|Mocna|Trudna/u);
+  });
+
+  it("writes a single hour for a session of one battle, not a range", async () => {
+    yesterday(1, 0);
+    const { container } = await renderApp();
+    await go("Sesja");
+    expect(facts(container)).toEqual(["22:40", "1 bitwa losowa"]);
+  });
+
+  it("has no temperature below three battles: no word, clean steel (B5)", async () => {
+    yesterday(2, 14);
+    const { container } = await renderApp();
+    await go("Sesja");
+    expect(facts(container)).toEqual(["22:40–22:54", "2 bitwy losowe"]);
+    const card = container.querySelector<HTMLElement>(".session-card")!;
+    expect(card).toHaveAttribute("data-steel", "clean");
+    expect(card.querySelector(".steel-pulse, .steel-glint, .session-temp")).toBeNull();
+    // Three battles of the same kind are glowing.
+    cleanup();
+    yesterday(3, 30);
+    const three = await renderApp();
+    await go("Sesja");
+    expect(three.container.querySelector(".session-card")).toHaveAttribute("data-steel", "glowing");
+  });
+
+  it("shows the state of steel instead of sparks, a tint or the map", async () => {
+    const { container } = await renderApp();
+    await go("Sesja");
+    const card = container.querySelector<HTMLElement>(".session-card")!;
+    // The fixture session: +18% against the own average.
+    expect(card).toHaveAttribute("data-steel", "hot");
+    expect(card.querySelector(".steel-pulse")).not.toBeNull();
+    expect(card.querySelector(".ember-spark, .ember-sparks")).toBeNull();
+    expect(card).not.toHaveClass("ember-tinted");
+    expect(card).not.toHaveClass("map-backdrop");
+    expect(card.textContent).not.toMatch(/Tło:/u);
+  });
+
+  it("cross-fades to the new state on the same card when the data change", async () => {
+    let emit: (event: { name: string }) => void = () => undefined;
+    mocks.onEvents.mockImplementation((handler: typeof emit) => {
+      emit = handler;
+      return () => {};
+    });
+    const { container } = await renderApp();
+    await go("Sesja");
+    const card = container.querySelector<HTMLElement>(".session-card")!;
+    const shown = () =>
+      [...card.querySelectorAll<HTMLElement>(".steel-layer")]
+        .filter((layer) => layer.dataset.on === "true")
+        .map((layer) => layer.dataset.layer);
+    expect(shown()).toEqual(["hot"]);
+    mocks.damastSession.mockImplementation((id: string) => Promise.resolve(fx.coolerDamast(id)));
+    mocks.snapshot.mockResolvedValue(fx.snapshot());
+    await act(async () => emit({ name: "data-changed" }));
+    await flush();
+    expect(container.querySelector(".session-card")).toBe(card);
+    expect(card.dataset.steel).toMatch(/^(cool|frosted|frozen)$/);
+    expect(shown()).toEqual([card.dataset.steel]);
+    expect(within(card).getByText("chłodniej niż zwykle")).toBeInTheDocument();
+  });
+
+  it("writes the damage against the own average as a number and a short label", async () => {
+    const { container } = await renderApp();
+    await go("Sesja");
+    const note = container.querySelector<HTMLElement>("#recap-target-damage")!;
+    // The fixture compares 8 of the 9 battles (one tank has too few earlier battles).
+    expect(
+      [...note.querySelectorAll(":scope > span")].map((part) => plain(part.textContent)),
+    ).toEqual(["+18%", "wobec średniej · 8 z 9 bitew"]);
+    expect(note.textContent).not.toMatch(/[(),]|niż zwykle/u);
+  });
+
+  it("keeps the session's action outside the plate", async () => {
+    const { container } = await renderApp();
+    await go("Sesja");
+    const end = screen.getByRole("button", { name: "Zakończ sesję" });
+    expect(end.closest(".steel-card")).toBeNull();
+    expect(end.closest(".session-actions")).not.toBeNull();
+    expect(container.querySelector(".steel-card button:not(.help-link)")).toBeNull();
+  });
+
+  it("uses the same hours for a page without numbers yet", async () => {
+    yesterday(4, 20, "active");
+    mocks.sessionSummary.mockImplementation(() => new Promise(() => {}));
+    await renderApp();
+    await go("Sesja");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Wczorajsza sesja$/);
+    expect(
+      [...document.querySelectorAll(".page-header .facts > *")].map((part) =>
+        plain(part.textContent),
+      ),
+    ).toEqual(["22:40–23:00", "4 bitwy losowe"]);
+  });
+});
+
+describe("rc.5: Overview's session card (spec 36 B6, B7, B8)", () => {
+  it("is the calmer plate with the same header of facts, opened by the whole card", async () => {
+    mocks.performanceTrends.mockResolvedValue(fx.overviewTrends());
+    const { container } = await renderApp();
+    await go("Przegląd");
+    const card = container.querySelector<HTMLElement>(".overview-session")!;
+    expect(card).toHaveClass("steel-card");
+    expect(card).toHaveAttribute("data-steel", "hot");
+    // Calmer: the plate alone.
+    expect(card.querySelector(".steel-pulse, .steel-glint, .ember-spark")).toBeNull();
+    const heading = within(card).getByRole("heading", { level: 2 });
+    // What is seen: the session's day. Readers also hear what the card opens.
+    expect(heading.querySelector(".card-open")?.firstChild?.textContent).toMatch(
+      /^(Dzisiejsza sesja|Wczorajsza sesja|Przedwczorajsza sesja|Sesja z\s\d+\s\p{L}+(\s\d{4})?)$/u,
+    );
+    expect(plain(heading.textContent)).toMatch(/esj.*, Otwórz sesję$/u);
+    const parts = [...card.querySelectorAll(".facts > *")].map((part) => plain(part.textContent));
+    expect(parts).toHaveLength(3);
+    expect(parts[0]).toMatch(/^\d\d:\d\d–\d\d:\d\d$/);
+    expect(parts.slice(1)).toEqual(["9 bitew losowych", "cieplej niż zwykle"]);
+    // No sentence about the session; a small line under the wins instead.
+    expect(card.querySelector(".overview-session-sentence")).toBeNull();
+    expect(plain(card.querySelector(".figure-note")?.textContent)).toBe("52% w ostatnich 100");
+    // No "Otwórz sesję" link: the heading's button covers the card.
+    expect(within(card).queryByRole("button", { name: /^Otwórz/u })).toBeNull();
+    const open = within(heading).getByRole("button");
+    expect(open).toHaveClass("card-open");
+    fireEvent.click(open);
+    await flush();
+    expect(container.querySelector(".session-card")).not.toBeNull();
+  });
+});
+
+/** The text a sighted player reads: without what only readers get (`visually-hidden`). */
+function visibleText(root: Element): string {
+  return [root, ...root.querySelectorAll("*")]
+    .filter((element) => !element.closest(".visually-hidden"))
+    .flatMap((element) => [...element.childNodes])
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => node.textContent ?? "")
+    .join(" ");
+}
+
+describe("rc.5: no more 'Otwórz' (spec 36 B7)", () => {
+  /** A tank with five maps, from the highest average damage down (the mockup's numbers). */
+  function fiveMaps() {
+    const report = fx.vehicleReport();
+    report.maps = [
+      ["Synthetic Hills", 3912, 25, 4],
+      ["Port Delta", 3458, 20, 5],
+      ["Grey Harbor", 3168, 20, 5],
+      ["Frostfield", 2595, 17, 6],
+      ["Mesa Line", 2281, 0, 6],
+    ].map(([mapName, averageDamage, survivalRate, battles], index) => ({
+      mapKey: `9${index}_synthetic_map`,
+      mapName: mapName as string,
+      averageDamage: averageDamage as number,
+      survivalRate: survivalRate as number,
+      battles: battles as number,
+    }));
+    mocks.vehicleHistoryReport.mockResolvedValue(report);
+  }
+
+  it("tags one best map and the lowest damage; the rule keeps two maps untagged below three", () => {
+    expect([0, 1, 2, 3, 4].map((index) => mapTag(index, 5))).toEqual([
+      "best",
+      null,
+      null,
+      null,
+      "worst",
+    ]);
+    expect([0, 1, 2].map((index) => mapTag(index, 3))).toEqual(["best", null, "worst"]);
+    expect([0, 1].map((index) => mapTag(index, 2))).toEqual(["best", null]);
+    expect(mapTag(0, 1)).toBe("best");
+  });
+
+  it("makes a map tile one target without 'Otwórz', with one hot spot and steel bars", async () => {
+    fiveMaps();
+    const { container } = await renderApp();
+    await go("Czołgi");
+    const tiles = [...container.querySelectorAll<HTMLElement>(".map-tile")];
+    expect(tiles).toHaveLength(5);
+    for (const tile of tiles) {
+      expect(tile.tagName).toBe("BUTTON");
+      expect(tile).toHaveClass("clickable");
+      expect(tile.querySelector(".open-hint")).toBeNull();
+      expect(tile).not.toHaveTextContent(/Otwórz|›/u);
+      // The bar is steel on every tile: no second colour for "above the average".
+      expect(tile.querySelector(".map-tile-fill")).not.toHaveClass("map-tile-above");
+    }
+    // One tag for the best map, one for the lowest damage (a fact, not "the weakest").
+    expect(tiles.map((tile) => tile.querySelector(".map-tag")?.textContent ?? null)).toEqual([
+      "Najlepiej",
+      null,
+      null,
+      null,
+      "Najniższe obrażenia",
+    ]);
+    expect(container.querySelector(".map-grid")).not.toHaveTextContent(/Najsłabiej/u);
+    // One hot spot: the number of the best map glows, nothing else in the grid.
+    expect(container.querySelectorAll(".map-grid .ember-figure")).toHaveLength(1);
+    expect(tiles[0].querySelector(".ember-figure")).not.toBeNull();
+    expect(container.querySelectorAll(".map-grid .ember-hot")).toHaveLength(1);
+    // Two facts in a line, joined by one middle dot.
+    expect(tiles.map((tile) => plain(tile.querySelector(".map-tile-meta")?.textContent))).toEqual([
+      "przetrwanie 25% · 4 bitwy",
+      "przetrwanie 20% · 5 bitew",
+      "przetrwanie 20% · 5 bitew",
+      "przetrwanie 17% · 6 bitew",
+      "przetrwanie 0% · 6 bitew",
+    ]);
+    const css = readFileSync("src/styles/base.css", "utf8");
+    expect(css).toMatch(/\.map-tile-fill\s*\{[^}]*background:\s*var\(--steel-line\);/);
+    expect(css).not.toMatch(/map-tile-above/);
+  });
+
+  it("drops the hint from the battle tiles of Session as well; rows keep a bare arrow", async () => {
+    const { container } = await renderApp();
+    await go("Sesja");
+    expect(container.querySelectorAll(".battle-strip .tile").length).toBeGreaterThan(0);
+    expect(container.querySelector(".battle-strip .open-hint")).toBeNull();
+    expect(container.querySelector(".table-row .open-hint")?.textContent).toBe("");
+    expect(document.body.textContent).not.toMatch(/Otwórz/u);
+  });
+
+  describe("Overview: the card is the target", () => {
+    const CARDS: [title: string, said: string, lands: RegExp][] = [
+      ["Trendy", "Otwórz historię", /^Historia$/u],
+      ["Cele tygodnia", "Otwórz cele", /^Cele na ten tydzień$/u],
+      ["Czołgi", "Wszystkie czołgi", /^Alpha$/u],
+      ["Na tle graczy z Twoich bitew", "Otwórz czołgi", /^Alpha$/u],
+    ];
+
+    it.each(CARDS)("%s opens its screen by the whole card", async (title, said, lands) => {
+      mocks.performanceTrends.mockResolvedValue(fx.overviewTrends());
+      await renderApp();
+      await go("Przegląd");
+      // The region keeps its plain name; the link text is gone from the screen.
+      const card = screen.getByRole("region", { name: title });
+      expect(card).toHaveClass("opens");
+      expect(visibleText(card)).not.toContain(said);
+      // A real button around the title: role, name, Enter and Space come with it.
+      const open = card.querySelector<HTMLElement>(".card-open")!;
+      expect(open.tagName).toBe("BUTTON");
+      expect(open.closest("h2")).not.toBeNull();
+      expect(open).toHaveAccessibleName(`${title}, ${said}`);
+      expect(card.querySelectorAll(".card-open")).toHaveLength(1);
+      expect(card.querySelector("button.link")).toBeNull();
+      fireEvent.click(open);
+      await flush();
+      expect(screen.getByRole("heading", { level: 1, name: lands })).toBeInTheDocument();
+    });
+
+    it("leaves the controls inside a card their own targets", async () => {
+      await renderApp();
+      await go("Przegląd");
+      const tanks = screen.getByRole("region", { name: "Czołgi" });
+      // The "?" still opens its entry of "Jak to działa", a tank row its tank.
+      fireEvent.click(within(tanks).getByRole("button", { name: "Jak to działa: Na tle graczy" }));
+      await flush();
+      expect(screen.getByRole("heading", { level: 1, name: "Ustawienia" })).toBeInTheDocument();
+    });
+
+    it("has no text link on the screen and nothing that says 'Otwórz'", async () => {
+      const { container } = await renderApp();
+      await go("Przegląd");
+      expect(container.querySelector("main button.link")).toBeNull();
+      expect(visibleText(container.querySelector("main")!)).not.toMatch(/Otwórz|Wszystkie czołgi/u);
+    });
+
+    it("gives a card the pointer, a hover and a focus ring drawn around the whole card", () => {
+      const css = readFileSync("src/styles/base.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(css).toMatch(/\n\.opens \{[^}]*cursor:\s*pointer;/);
+      expect(css).toMatch(/\n\.opens:hover \{[^}]*transform:\s*translateY\(-2px\);/);
+      expect(css).toMatch(/\n\.card-open::after \{[^}]*position:\s*absolute;[^}]*inset:\s*0;/);
+      expect(css).toMatch(/\n\.card-open:focus-visible::after \{[^}]*outline:\s*2px solid/);
+      // Controls inside lie above the card's hit area.
+      expect(css).toMatch(
+        /\n\.opens :is\([^)]*button[^)]*\):not\(\.card-open\) \{[^}]*z-index:\s*1;/,
+      );
+    });
+  });
+
+  it("opens the battles of a map by the whole 'Ty na mapie' card of Battle", async () => {
+    const { container } = await renderApp();
+    await go("Sesja");
+    fireEvent.click(container.querySelector<HTMLElement>(".battle-strip button")!);
+    await flush();
+    const card = container.querySelector<HTMLElement>(".map-record")!;
+    expect(card).toHaveClass("opens");
+    expect(card.querySelector("button.link")).toBeNull();
+    const open = card.querySelector<HTMLElement>(".card-open")!;
+    expect(open).toHaveAccessibleName(/^Ty na mapie .+, Wszystkie bitwy na tej mapie$/u);
+    fireEvent.click(open);
+    await flush();
+    expect(screen.getByRole("heading", { level: 1, name: "Historia" })).toBeInTheDocument();
+  });
+
+  it("says WN8 is off as a state with one action, not a sentence with 'Otwórz Ustawienia'", async () => {
+    mocks.snapshot.mockResolvedValue(
+      fx.snapshot({ advancedStatus: { xvmEnabled: false, xvmLastUpdatedAt: null } }),
+    );
+    const { container } = await renderApp();
+    await go("Sesja");
+    const state = container.querySelector<HTMLElement>(".wn8-off")!;
+    expect([...state.children].map((part) => part.textContent)).toEqual([
+      "WN8 wyłączone",
+      "Włącz w Ustawieniach",
+    ]);
+    expect(screen.queryByRole("button", { name: /Otwórz/u })).toBeNull();
+    fireEvent.click(within(state).getByRole("button", { name: "Włącz w Ustawieniach" }));
+    await flush();
+    expect(screen.getByRole("heading", { level: 1, name: "Ustawienia" })).toBeInTheDocument();
+  });
+});
+
+describe("rc.5: no summary cards on Session and Battle (author, 2026-12-03)", () => {
+  /** Sections of the open screen that show nothing, and headings with nothing under them. */
+  function emptyPlaces(container: HTMLElement): string[] {
+    const found: string[] = [];
+    for (const section of container.querySelectorAll<HTMLElement>("main section, main .card")) {
+      const shows =
+        (section.textContent ?? "").trim() !== "" || section.querySelector("canvas, img, svg");
+      if (!shows) found.push(`empty: ${section.className}`);
+      const heading = section.querySelector(":scope > h2, :scope > .card-head h2");
+      if (heading && section.children.length === 1 && section.firstElementChild === heading)
+        found.push(`heading alone: ${heading.textContent}`);
+    }
+    return found;
+  }
+
+  beforeEach(() => {
+    mocks.recap.mockImplementation((kind: string) =>
+      Promise.resolve(kind === "battle" ? fx.battleRecap() : fx.sessionRecap()),
+    );
+  });
+
+  it("shows no summary on Session and asks the backend for none", async () => {
+    const { container } = await renderApp();
+    await go("Sesja");
+    expect(screen.queryByRole("region", { name: /Podsumowanie/u })).toBeNull();
+    expect(container.querySelector(".recap, .recap-first, .recap-more")).toBeNull();
+    expect(mocks.recap).not.toHaveBeenCalled();
+    // The sentences of spec 30 are not on the screen in any form.
+    expect(container.textContent).not.toMatch(/Wygrane: \d+ z \d+ bitew, czyli|Pokaż więcej/u);
+    // Nothing is left where the card was: the numbers, then the strip of battles.
+    expect(emptyPlaces(container)).toEqual([]);
+    const blocks = [...container.querySelectorAll(".screen > *")].map(
+      (block) => block.className.split(" ")[0],
+    );
+    expect(blocks.slice(0, 3)).toEqual(["steel-card", "session-actions", "section"]);
+    expect(container.querySelector(".screen > .section h2")?.textContent).toBe(
+      "Sesja bitwa po bitwie",
+    );
+  });
+
+  it("shows no summary under an ended session's plate either", async () => {
+    const summary = fx.summary();
     mocks.snapshot.mockResolvedValue(
       fx.snapshot({
         activeSession: null,
-        recentSessions: [
-          fx.session({ id: "session-0", status: "ended", startedAt: fx.NOW - 24 * 3_600_000 }),
-        ],
+        recentSessions: [fx.session({ id: "session-0", status: "ended" })],
       }),
     );
-    const summary = fx.summary();
     mocks.sessionSummary.mockResolvedValue({
       ...summary,
       session: { ...summary.session, id: "session-0", status: "ended" },
     });
     const { container } = await renderApp();
     await go("Sesja");
-    expect(primaries(container).map((button) => button.textContent)).toEqual(["Zapisz kartę"]);
+    expect(screen.getByRole("region", { name: "Damast" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Podsumowanie/u })).toBeNull();
+    expect(emptyPlaces(container)).toEqual([]);
   });
 
-  it("fills at most one button on every other screen", async () => {
-    // Two goal suggestions: each has "Zacznij", none of them is the screen's one main action.
-    const goal = {
-      suggestionId: "suggestion-1",
-      challengeType: "damage_consistency",
-      vehicleName: "Alpha",
-      thresholdValue: 1900,
-      contributionFloor: null,
-      requiredSuccesses: 3,
-      targetBattles: 5,
-      frozenBaselineValue: 2702,
-    };
-    mocks.challengeSuggestions.mockResolvedValue({
-      suggestions: [goal, { ...goal, suggestionId: "suggestion-2", vehicleName: "Bravo" }],
-      unavailableReason: null,
-    });
+  it("shows no summary on Battle and asks the backend for none", async () => {
     const { container } = await renderApp();
-    expect(primaries(container).length).toBeLessThanOrEqual(1);
-    for (const page of ["Przegląd", "Historia", "Czołgi", "Cele", "Ustawienia"]) {
-      await go(page);
-      expect(primaries(container).length, page).toBeLessThanOrEqual(1);
-    }
+    await go("Sesja");
+    fireEvent.click(container.querySelector<HTMLElement>(".battle-strip button")!);
+    await flush();
+    expect(screen.getByRole("heading", { level: 1, name: /na mapie/u })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Podsumowanie/u })).toBeNull();
+    expect(container.querySelector(".recap")).toBeNull();
+    expect(mocks.recap).not.toHaveBeenCalled();
+    expect(emptyPlaces(container)).toEqual([]);
+    // The card of numbers is followed by the battle's own numbers.
+    expect(screen.getByRole("heading", { name: "Twoja bitwa" })).toBeInTheDocument();
   });
-});
 
-describe("Jak to działa after the fact badges left (spec 35 P1)", () => {
-  it("no longer speaks of references to numbers in the summaries' entry", async () => {
+  it("has no summaries in English either, and no entry about them in 'Jak to działa'", async () => {
+    await renderApp("en");
+    expect(screen.queryByRole("region", { name: /summary/iu })).toBeNull();
+    cleanup();
     await renderApp();
     await go("Ustawienia");
-    fireEvent.click(screen.getByRole("button", { name: "Podsumowania" }));
-    const body =
-      document.getElementById("how-summaries-body") ??
-      document.querySelector(".how-body[data-open='true']")!;
-    expect(body.textContent).toMatch(/^Złożone z Twoich liczb według stałych reguł i szablonów\./u);
-    expect(body.textContent).not.toMatch(/F1|odnośnik|podświetla/u);
-  });
-});
-
-describe("skeletons in the reserved place (spec 35 P19)", () => {
-  it("shows the tank's maps and chart as skeletons while they load", async () => {
-    mocks.vehicleHistoryReport.mockReturnValue(new Promise(() => {}));
-    const { container } = await renderApp();
-    await go("Czołgi");
-    expect(container.querySelector(".tank-main .skeleton-area.skeleton-maps")).not.toBeNull();
-    expect(container.querySelector(".tank-main .skeleton-area.skeleton-chart")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Podsumowania" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Temperatura (żar i chłód)" })).toBeInTheDocument();
   });
 
-  it("shows a History plate whose picture is not there yet as a skeleton", async () => {
-    // Sessions of their own: their plates are in no cache from the tests before.
-    mocks.damastSessions.mockResolvedValue(fx.damastPage(fx.damastSessions(2, 90)));
-    mocks.damastTile.mockReturnValue(new Promise(() => {}));
-    const { container } = await renderApp();
-    await go("Historia");
-    fireEvent.click(screen.getByRole("radio", { name: "Sesje" }));
-    await flush();
-    const waiting = container.querySelector(".damast-tile span.damast-tile-image");
-    expect(waiting).toHaveClass("skeleton-area");
-  });
-});
-
-describe("the session's day in its title (spec 35 §4d)", () => {
-  it("calls yesterday's ended session 'Wczorajsza sesja', a running one of today 'Dzisiejsza'", async () => {
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    yesterday.setHours(20, 0, 0, 0);
-    mocks.sessionStory.mockResolvedValue(null);
-    mocks.snapshot.mockResolvedValue(
-      fx.snapshot({
-        activeSession: null,
-        recentSessions: [
-          fx.session({ id: "session-0", status: "ended", startedAt: yesterday.getTime() }),
-        ],
-      }),
-    );
-    const summary = fx.summary();
-    mocks.sessionSummary.mockResolvedValue({
-      ...summary,
-      session: {
-        ...summary.session,
-        id: "session-0",
-        status: "ended",
-        startedAt: yesterday.getTime(),
-      },
+  it("keeps the templates of spec 30 in the code: they still make sentences from the facts", () => {
+    const recap = fx.sessionRecap();
+    if (recap.kind !== "session") throw new Error("the fixture is a session summary");
+    const sentences = sessionSentences(recap, {
+      address: "neutral",
+      tank: (_key, name) => name ?? "—",
     });
-    await renderApp();
-    await go("Sesja");
-    expect(screen.getByRole("heading", { level: 1, name: "Wczorajsza sesja" })).toBeInTheDocument();
+    expect(sentences.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("rc.5: what 'Jak to działa' says about a battle (author, 2026-12-03)", () => {
+  it.each([
+    [
+      "pl",
+      "Ustawienia",
+      "Temperatura (żar i chłód)",
+      "W trakcie bitwy aplikacja nie czyta powtórki. Wyniki pojawiają się po jej zakończeniu.",
+    ],
+    [
+      "en",
+      "Settings",
+      "Temperature (ember and frost)",
+      "During a battle the app does not read the replay. The results appear after it ends.",
+    ],
+  ] as const)("says it in %s", async (language, settings, entry, sentence) => {
+    await renderApp(language);
+    await go(settings);
+    const button = screen.getByRole("button", { name: entry });
+    fireEvent.click(button);
+    await flush();
+    const body = document.getElementById(button.getAttribute("aria-controls")!)!;
+    expect(body.textContent).toContain(sentence);
+    expect(body.textContent).not.toMatch(/Nic nie rusza się w trakcie bitwy|Nothing moves during/u);
   });
 });

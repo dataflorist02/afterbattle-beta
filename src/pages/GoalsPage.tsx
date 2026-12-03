@@ -1,17 +1,15 @@
 import { useTankLabel } from "../components/TankName";
-import { Recap } from "../components/Recap";
 import { WeeklyReportView, closestGoal, trackStyle } from "../components/WeeklyReport";
 import { EmberNumber } from "../components/Ember";
 import { prefersReducedMotion } from "../lib/motion";
 import { useState } from "react";
 import { api } from "../api";
-import { Async, Card, Dialog, Empty, ErrorState, VehicleImage } from "../components/ui";
+import { Async, Card, Dialog, Empty, ErrorState, Facts, VehicleImage } from "../components/ui";
 import { useAsync } from "../hooks/useAsync";
 import { useDataVersion } from "../app/dataVersion";
 import { useLanguage } from "../i18n/language";
 import type { UiKey } from "../i18n/ui";
 import { formatNumber, formatPercent } from "../lib/format";
-import { weekSentences } from "../lib/recap/week";
 import type {
   AppSnapshot,
   ChallengePresentation,
@@ -148,10 +146,13 @@ function ActiveGoal({
       >
         <div style={{ width: `${percent}%` }} />
       </div>
-      <p className="muted">
-        {tr("goalsNeed", { required: goal.requiredSuccesses, target: goal.targetBattles })}{" "}
-        {tr("goalsFrozen", { value: baselineValue(goal, language) })}
-      </p>
+      {/* Spec 36 B6: two facts, two elements. */}
+      <Facts>
+        <span>
+          {tr("goalsNeed", { required: goal.requiredSuccesses, target: goal.targetBattles })}
+        </span>
+        <span>{tr("goalsFrozen", { value: baselineValue(goal, language) })}</span>
+      </Facts>
       {error !== null && <ErrorState code={error} />}
       <div className="actions">
         <button type="button" className="button" onClick={() => setConfirm(true)}>
@@ -286,21 +287,9 @@ function History() {
   );
 }
 
-/** "Podsumowanie tygodnia" (spec 30 §2, §4.3): Polish only; under 15 battles one sentence. */
-function WeekRecap() {
-  const { language, address, tr } = useLanguage();
-  const label = useTankLabel();
-  const version = useDataVersion();
-  const recap = useAsync(() => api.recap("week", "current").catch(() => null), [], {
-    refreshKey: version,
-  });
-  const data = recap.state.status === "ready" ? recap.state.data : null;
-  if (language !== "pl" || data?.kind !== "week") return null;
-  const context = { address, tank: (key: string, name: string | null) => label(key, name).short };
-  const sentences = weekSentences(data, context);
-  if (sentences.length === 0) return null;
-  return <Recap id="week-recap" title={tr("recapWeekTitle")} sentences={sentences} />;
-}
+// Spec 36 B6: the week's summary card is gone from this screen. Every one of its sentences
+// repeated a number the screen already shows (the battles in the header, the indicators and the
+// wins in "Ten tydzień…", the goals' tiles, last week, the challenges).
 
 /** Goals in v2.0 are the existing 5-battle tank challenges (spec 25 §1, §5.4). */
 export function GoalsPage({
@@ -323,7 +312,6 @@ export function GoalsPage({
     <>
       {weekly.state.status === "ready" ? (
         <WeeklyReportView
-          summary={<WeekRecap />}
           hotKey={hotKey}
           completed={completed}
           report={weekly.state.data}

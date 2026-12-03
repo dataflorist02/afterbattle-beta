@@ -5,7 +5,7 @@ import { BattleTable } from "../components/BattleTable";
 import { DamageChart, type ChartBattle } from "../components/DamageChart";
 import { TankName, useTankLabel } from "../components/TankName";
 import { MapBackdrop } from "../components/MapBackdrop";
-import { Async, Card, Empty, OpenHint, VehicleImage } from "../components/ui";
+import { Async, Card, Empty, Facts, VehicleImage } from "../components/ui";
 import { TankCombobox } from "../components/TankCombobox";
 import { useAsync } from "../hooks/useAsync";
 import { useDataVersion } from "../app/dataVersion";
@@ -97,16 +97,19 @@ function HeaderFigure({
   return (
     <div className="figure">
       <span className="num figure-value">{format(recent?.value)}</span>{" "}
-      <span className="figure-label">
-        {tr("tankFigure", { label: tr(label), value: format(average?.value) })}
-      </span>
+      {/* Spec 36 B6: the label, and the average as a second, quieter line. */}
+      <span className="figure-label">{tr(label)}</span>
+      <span className="figure-note">{tr("tankFigure", { value: format(average?.value) })}</span>
     </div>
   );
 }
 
-/** Tags of the map grid (spec 26 §5): two best from 3 maps up, the weakest from 3 maps up. */
+/**
+ * Tags of the map grid (spec 26 §5, spec 36 B7): the best map, and from 3 maps up the one with
+ * the lowest average damage. One "best" only: its number is the screen's one hot spot.
+ */
 export function mapTag(index: number, count: number): "best" | "worst" | null {
-  if (index === 0 || (index === 1 && count >= 3)) return "best";
+  if (index === 0) return "best";
   if (count >= 3 && index === count - 1) return "worst";
   return null;
 }
@@ -187,17 +190,10 @@ function TankMaps({
                       battles: map.battles,
                     })}
                   </span>
+                  {/* Spec 36 B7: the bar is steel on every tile; the tile itself is the target. */}
                   <span className="map-tile-bar" aria-hidden="true">
-                    <span
-                      className={
-                        average !== null && map.averageDamage >= average
-                          ? "map-tile-fill map-tile-above"
-                          : "map-tile-fill"
-                      }
-                      style={{ width: `${share * 100}%` }}
-                    />
+                    <span className="map-tile-fill" style={{ width: `${share * 100}%` }} />
                   </span>
-                  <OpenHint word />
                 </MapBackdrop>
               </li>
             );
@@ -305,16 +301,19 @@ function TankDetail({
           <h1 className="page-title truncate" title={name}>
             {name}
           </h1>
-          <p className="muted">
+          {/* Spec 36 B6: the tank's facts are separate elements, not a line with commas. */}
+          <Facts>
             {[
-              tier === null
-                ? `${className}, ${tr("tankBattles", { count: tank.totalBattles })}`
-                : tr("tankMeta", { class: className, tier, battles: tank.totalBattles }),
+              className,
+              tier === null ? null : tr("tankMeta", { tier }),
+              tr("tankBattles", { count: tank.totalBattles }),
               lastBattle(tank.lastBattleAt, Date.now(), language, tr),
             ]
               .filter(Boolean)
-              .join(", ")}
-          </p>
+              .map((fact) => (
+                <span key={fact}>{fact}</span>
+              ))}
+          </Facts>
         </div>
         {ready && (
           <div className="tank-figures" role="group" aria-label={tr("tankVsOwnNote")}>

@@ -42,7 +42,12 @@ describe("E5 checkpoint checks (spec 20 E5 step 4, spec 25 §8)", () => {
         path.startsWith("docs/design/rc/") ||
         path.startsWith("docs/design/zar/") ||
         path.startsWith("docs/design/damast/") ||
+        // docs/mockups/rc5/: the author's rc.5 mockups (spec 36), synthetic data, no game art.
+        path.startsWith("docs/mockups/rc5/") ||
         /^src\/features\/damast\/reference\/(hot|flat|cool)\.png$/.test(path) ||
+        // src/assets/steel/: the session card's seven pictures of steel, drawn by
+        // tools/steel/textures.mjs (spec 36 B8); steel.test.ts checks them pixel by pixel.
+        /^src\/assets\/steel\/steel-[a-z]+\.png$/.test(path) ||
         path === "public/favicon.svg";
       expect(allowed, path).toBe(true);
       expect(statSync(path).size, path).toBeLessThan(2_000_000);

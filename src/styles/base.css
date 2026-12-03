@@ -439,17 +439,6 @@ h3 {
   background: var(--card-bg);
 }
 
-.signal {
-  display: flex;
-  gap: var(--space-4);
-  align-items: flex-start;
-}
-.signal p {
-  margin: 0;
-  color: var(--text-body);
-  line-height: var(--leading-text);
-}
-
 .state {
   padding: var(--space-6);
   color: var(--text-2);
@@ -1552,13 +1541,11 @@ button.moment {
   background: var(--track);
   overflow: hidden;
 }
+/* Spec 36 B7: the bars are steel on every tile; the one hot spot is the best map's number. */
 .map-tile-fill {
   display: block;
   height: 100%;
-  background: var(--text-soft);
-}
-.map-tile-above {
-  background: var(--accent);
+  background: var(--steel-line);
 }
 
 .battle-flare-hero {
@@ -1637,10 +1624,6 @@ button.moment {
 }
 .map-record .figure-value {
   font-size: 40px;
-}
-.map-record-link {
-  margin-left: auto;
-  min-height: var(--target-min);
 }
 
 .history-rows {
@@ -1873,6 +1856,25 @@ button.moment {
 }
 .setting-state {
   font-size: var(--size-s);
+}
+/* Spec 36 A1, A2: what Diagnostics measured; a label, then numbers with their short labels. */
+.diagnostic-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--gap-s);
+  font-size: var(--size-s);
+}
+.diagnostic-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--gap-m);
+  margin: 0;
+  color: var(--text-2);
+}
+.diagnostic-label {
+  flex: 0 0 11em;
+  color: var(--text);
 }
 .setting-list {
   display: flex;
@@ -2189,38 +2191,26 @@ button.moment {
   font-variant-numeric: tabular-nums;
 }
 
-/* The last session: the Session header's map and gradient, smaller. */
+/* The last session: the Session card's plate of steel, smaller and calmer (spec 36 B8). */
 .overview-session {
   min-height: 0;
   padding: var(--space-6) var(--space-7);
-  justify-content: flex-start;
   gap: var(--gap-m);
 }
-.overview-session-time {
-  margin: var(--space-1) 0 0;
-  color: var(--text-soft);
-  font-size: var(--size-s);
-}
-.overview-session-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--gap-m) var(--gap-l);
-}
 .overview-session-figures {
-  gap: var(--space-7);
+  /* The wins carry a line of context under their label: the numbers share a line, not the
+     last lines. */
+  align-items: baseline;
+  gap: var(--gap-m) var(--space-7);
+}
+.overview-session-figures .overview-best {
+  align-self: flex-end;
 }
 .overview-session .figure-value {
   white-space: nowrap;
 }
 .overview-session .figure-main .figure-value {
   font-size: 56px;
-}
-.overview-session-sentence {
-  flex: 1 1 320px;
-  max-width: 560px;
-  margin: 0 0 var(--space-2);
-  color: var(--text-body);
 }
 /* Spec 33 §3: the session's best battle at the end of the card, the screen's hot spot. E14
    polish: a small block, label / damage / map on the left; the body aligns its bottom with the
@@ -2249,6 +2239,10 @@ button.moment {
 .overview-best-map {
   font-size: 13px;
   line-height: var(--leading-label);
+  color: var(--text-soft);
+}
+/* On the plate every text is one of the two colours its contrast test counts with. */
+.steel-card .overview-best-label {
   color: var(--text-soft);
 }
 
@@ -2809,26 +2803,245 @@ button.moment:focus-visible::before {
   pointer-events: none;
   animation: ember-flash var(--feedback-flash) var(--feedback-ease) both;
 }
-/* Sparks over a warmer session card: they rise once into place and stay still. */
-@keyframes ember-spark {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
+/* Spec 36 B8: the session card is a plate of brushed steel. Seven generated pictures lie over
+   each other; the state's one is shown, and a change of state cross-fades two of them. */
+.steel-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 248px;
+  padding: var(--space-7) var(--space-8);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--card-border);
+  background: var(--steel-plate);
+  color: var(--text);
 }
-.ember-sparks {
+.steel-layers,
+.steel-layer,
+.steel-glints {
   position: absolute;
   inset: 0;
-  overflow: hidden;
   pointer-events: none;
 }
-.ember-spark {
-  position: absolute;
+.steel-layers {
+  z-index: -1;
+}
+.steel-layer {
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity var(--steel-fade) var(--ease-in-out);
+}
+.steel-layer[data-on="true"] {
+  opacity: 1;
+}
+.steel-layer[data-layer="glowing"] {
+  background-image: url("../assets/steel/steel-glowing.png");
+}
+.steel-layer[data-layer="hot"] {
+  background-image: url("../assets/steel/steel-hot.png");
+}
+.steel-layer[data-layer="warm"] {
+  background-image: url("../assets/steel/steel-warm.png");
+}
+.steel-layer[data-layer="clean"] {
+  background-image: url("../assets/steel/steel-clean.png");
+}
+.steel-layer[data-layer="cool"] {
+  background-image: url("../assets/steel/steel-cool.png");
+}
+.steel-layer[data-layer="frosted"] {
+  background-image: url("../assets/steel/steel-frosted.png");
+}
+.steel-layer[data-layer="frozen"] {
+  background-image: url("../assets/steel/steel-frozen.png");
+}
+/* The card's text stays on the part of the plate that is dark in every state (the pictures'
+   contrast test counts with this width and these colours). */
+.steel-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-m);
+  max-width: 62%;
+}
+.steel-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+}
+/* Spec 36 B6: a session's facts are separate elements in a row (its hours, its battles, its
+   temperature as a dot of colour and a word), never a sentence. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--gap-m);
+  margin: 0;
+  color: var(--text-soft);
+}
+.session-hours {
+  font-variant-numeric: tabular-nums;
+}
+.session-temp {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-s);
+}
+.temp-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--ember-core);
-  box-shadow: 0 0 8px var(--ember-glow);
-  animation: ember-spark var(--ember-heat) var(--ease-out) both;
-  animation-delay: calc(var(--spark-index, 0) * var(--motion-stagger));
+}
+/* A count in a row of facts: the number in the text colour, its label quieter. */
+.fact-count .num {
+  color: var(--text);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+/* Spec 36 B6: what stands out on a tank is a number, a short label and the tank. */
+.signal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--gap-s);
+  margin: 0;
+}
+.signal-value {
+  font-size: 24px;
+  line-height: var(--leading-number);
+  color: var(--text);
+}
+.signal-tank {
+  color: var(--text-2);
+}
+/* A number and its short label under the card's figures; the second one is quieter. */
+.card-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--gap-s);
+  margin: 0;
+  font-size: var(--size-s);
+  color: var(--text-soft);
+}
+.card-note-value {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.figure-note {
+  font-size: var(--size-xs);
+  color: var(--text-soft);
+}
+/* WN8 is off: a state and its one action, in a row. */
+.wn8-off {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-s) var(--gap-m);
+  margin: 0;
+  color: var(--text-2);
+}
+/* The session's action stands under the plate, at its right end. */
+.session-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+/* Spec 36 B7: a card that opens a screen. The button around its title covers the whole card;
+   controls inside the card lie above that area and stay their own targets. */
+.opens {
+  position: relative;
+  cursor: pointer;
+  transition:
+    transform var(--motion-hover) var(--ease-out),
+    opacity var(--motion-hover) var(--ease-out);
+}
+.opens:hover {
+  transform: translateY(-2px);
+  background-color: var(--card-bg-hover);
+}
+.card-open {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.card-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.card-open:focus-visible {
+  outline: none;
+}
+.card-open:focus-visible::after {
+  outline: 2px solid var(--accent-link);
+  outline-offset: 2px;
+}
+.opens :is(button, a, input, select, [tabindex]):not(.card-open) {
+  position: relative;
+  z-index: 1;
+}
+/* A hot plate: a soft glow at the right end whose opacity rises and falls. It stays in place. */
+@keyframes steel-pulse {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+.steel-pulse {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 34%;
+  background: radial-gradient(ellipse 100% 72% at 100% 50%, var(--ember-glow), transparent 72%);
+  opacity: 0.4;
+  animation: steel-pulse var(--steel-pulse) var(--ease-in-out) infinite;
+}
+.steel-card[data-steel="glowing"] .steel-pulse {
+  width: 46%;
+}
+/* A frosted plate: single crystals glint one after another, each in its own place. */
+@keyframes steel-glint {
+  0%,
+  14%,
+  100% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  6% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.steel-glint {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--frost-glint);
+  box-shadow: 0 0 6px var(--frost-glint);
+  opacity: 0;
+  animation: steel-glint var(--steel-glint) var(--ease-in-out) infinite;
+  animation-delay: calc(var(--glint-index, 0) * var(--steel-glint-gap));
+}
+/* The card moves while the window is visible, also without the focus; it pauses when the
+   window is minimised or hidden. */
+:root[data-hidden="true"] .steel-pulse,
+:root[data-hidden="true"] .steel-glint {
+  animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2838,7 +3051,11 @@ button.moment:focus-visible::before {
     animation: none !important;
     transition-property: opacity !important;
   }
-  .ember-sparks {
+  /* Spec 36 B8: the plate shows its final state at once, without glints. */
+  .steel-layer {
+    transition-duration: var(--motion-instant) !important;
+  }
+  .steel-glints {
     display: none;
   }
   /* The hot spot's glow stands still, half lit. */
@@ -3587,7 +3804,8 @@ button.moment:focus-visible::before {
   padding-right: var(--space-8);
 }
 @media (prefers-reduced-motion: reduce) {
-  .clickable:hover {
+  .clickable:hover,
+  .opens:hover {
     transform: none;
   }
 }
@@ -3625,8 +3843,7 @@ p.muted,
    the capitals and the baseline, so equal padding above and below looks equal. */
 .button,
 .segment,
-.welcome-dot,
-.open-hint-word {
+.welcome-dot {
   text-box: trim-both cap alphabetic;
 }
 

@@ -6,31 +6,31 @@ import { GameFolderActions } from "../components/GameFolderActions";
 import { AttemptsConversionPanel } from "../components/session/AttemptsConversion";
 import { BattlePaceSummaryPanel } from "../components/session/BattlePace";
 import { ImportBar } from "../components/ImportBar";
-import { Recap } from "../components/Recap";
+import { SessionFacts } from "../components/session/SessionFacts";
 import {
   BattleStrip,
   Figure,
   SessionHero,
   SessionMoments,
+  type CardNote,
 } from "../components/session/SessionStory";
 import { useTankLabel } from "../components/TankName";
 import { SessionDamast } from "../features/damast/SessionDamast";
 import { damastBestBattleId, damastHeat, damastStats } from "../features/damast/stats";
-import { Async, Dialog, Empty, ErrorState } from "../components/ui";
+import { Async, Dialog, Empty, ErrorState, Facts } from "../components/ui";
 import { useAsync } from "../hooks/useAsync";
 import { useDataVersion } from "../app/dataVersion";
 import { useLanguage } from "../i18n/language";
 import type { UiKey } from "../i18n/ui";
 import type { Address } from "../lib/recap/address";
-import { formatNumber, formatTime } from "../lib/format";
+import { formatNumber } from "../lib/format";
 import { prefersReducedMotion, reservedChars, useArrivals, useCountedNumber } from "../lib/motion";
-import { sessionSentences } from "../lib/recap/session";
 import {
+  MIN_BASELINE_BATTLES,
   MIN_SESSION_BATTLES,
   sessionDamageReference,
   sessionInsightLines,
   type InsightFallback,
-  type InsightLine,
   type SessionDamageReference,
 } from "../lib/sessionReference";
 import type {
@@ -39,8 +39,6 @@ import type {
   BattleRef,
   DamastSession,
   ImportProgressEvent,
-  Language,
-  Recap as RecapFacts,
   Session,
   SessionBaselineComparison,
   SessionInsight,
@@ -50,23 +48,31 @@ import type {
 } from "../types";
 import { capitalized, sessionDay } from "../lib/dates";
 
-const signalKeys: Record<string, [UiKey, UiKey]> = {
-  damage: ["signalDamageAbove", "signalDamageBelow"],
-  survival: ["signalSurvivalAbove", "signalSurvivalBelow"],
-  assist: ["signalAssistAbove", "signalAssistBelow"],
-  wn8: ["signalWn8Above", "signalWn8Below"],
+const signalKeys: Record<string, UiKey> = {
+  damage: "signalDamage",
+  survival: "signalSurvival",
+  assist: "signalAssist",
+  wn8: "signalWn8",
 };
 
 type Translate = (key: UiKey, params?: Record<string, string | number>) => string;
 
-function signalText(signal: SessionInsight, tank: string, tr: Translate) {
-  const [above, below] = signalKeys[signal.metric] ?? signalKeys.damage;
+/** A signed whole number with a real minus: "+31", "−53". */
+function signed(size: number, negative: boolean): string {
+  return `${negative ? "−" : "+"}${size}`;
+}
+
+/**
+ * One thing that stands out on a tank (spec 36 B6): a number and a short label, the tank next
+ * to it. Survival moves in percentage points, the others in percent.
+ */
+export function signalParts(signal: SessionInsight, tr: Translate) {
   const size = Math.round(Math.abs(signal.deltaValue));
-  return tr(signal.direction === "negative" ? below : above, {
-    tank,
-    percent: size,
-    points: size,
-  });
+  const number = signed(size, signal.direction === "negative");
+  return {
+    value: signal.metric === "survival" ? tr("signalPoints", { points: number }) : `${number}%`,
+    label: tr(signalKeys[signal.metric] ?? signalKeys.damage),
+  };
 }
 
 const fallbackKeys: Record<InsightFallback, UiKey> = {
@@ -78,16 +84,13 @@ const fallbackKeys: Record<InsightFallback, UiKey> = {
 };
 
 function Highlights({ comparison }: { comparison: SessionBaselineComparison | null }) {
-  const { language, tr } = useLanguage();
+  const { tr } = useLanguage();
   const label = useTankLabel();
   const { lines, fallback } = sessionInsightLines(comparison);
-  const text = (line: InsightLine) =>
-    line.kind === "session_damage"
-      ? tr(line.direction === "negative" ? "sessionDamageBelow" : "sessionDamageAbove", {
-          percent: line.percent,
-          baseline: formatNumber(line.baseline, language),
-        })
-      : signalText(line.signal, label(line.vehicleKey, line.tankName).short, tr);
+  // Spec 36 B6: the session's own damage against the average is the note on the card of
+  // numbers; here it would repeat that number, so only the tanks' lines are listed.
+  const tanks = lines.filter((line) => line.kind === "tank");
+  if (fallback === null && tanks.length === 0) return null;
   return (
     <section className="section" aria-labelledby="signals-h">
       <h2 id="signals-h" className="section-title">
@@ -97,56 +100,65 @@ function Highlights({ comparison }: { comparison: SessionBaselineComparison | nu
         <p className="muted">{tr(fallbackKeys[fallback])}</p>
       ) : (
         <div className="insight-list">
-          {lines.map((line) => (
-            <div key={line.kind === "tank" ? line.key : "session"} className="card signal">
-              <p>{text(line)}</p>
-            </div>
-          ))}
+          {tanks.map((line) => {
+            const parts = signalParts(line.signal, tr);
+            return (
+              <Facts key={line.key} className="card signal">
+                <span className="num signal-value">{parts.value}</span>
+                <span className="signal-label">{parts.label}</span>
+                <span className="signal-tank">{label(line.vehicleKey, line.tankName).short}</span>
+              </Facts>
+            );
+          })}
         </div>
       )}
     </section>
   );
 }
 
-/** "Podsumowanie sesji" (spec 30 §8): Polish only, hidden in English and without 3 sentences. */
-function SessionRecap({ recap }: { recap: RecapFacts | null }) {
-  const { language, address, tr } = useLanguage();
-  const label = useTankLabel();
-  if (language !== "pl" || recap?.kind !== "session") return null;
-  const context = { address, tank: (key: string, name: string | null) => label(key, name).short };
-  const sentences = sessionSentences(recap, context);
-  if (sentences.length === 0) return null;
-  return <Recap id="session-recap" title={tr("recapSessionTitle")} sentences={sentences} />;
-}
+// The session's summary card (spec 30 §8) is not shown since rc.5 (author, 2026-12-03): its
+// sentences broke the rule of spec 36 B6. The templates stay in src/lib/recap.
 
-/** Hero note: the same reference as the insights (E5-ui §4). */
-function heroNote(
+/**
+ * The line under the card's numbers (spec 36 B6): the damage against the own average as a
+ * number and a short label, or what the comparison still needs. The same reference as the
+ * insights (E5-ui §4).
+ */
+export function damageNote(
   reference: SessionDamageReference,
   analyzedBattles: number,
-  language: Language,
   tr: Translate,
-): string[] {
-  if (analyzedBattles < MIN_SESSION_BATTLES) return [tr("compareAfterThree")];
+): CardNote {
+  if (analyzedBattles < MIN_SESSION_BATTLES)
+    return { value: tr("compareFromValue"), label: tr("compareFromLabel") };
   if (reference.state === "baseline_too_small" || reference.state === "no_data")
-    return [tr("baselineTooSmall", { count: reference.baselineBattles })];
+    return {
+      value: tr("compareCountValue", {
+        count: reference.baselineBattles,
+        needed: MIN_BASELINE_BATTLES,
+      }),
+      label: tr("compareCountLabel"),
+    };
   if (reference.state === "session_too_small" || reference.baseline === null)
-    return [tr("heroComparedTooFew", { count: reference.sessionBattles })];
+    return {
+      value: tr("compareCountValue", {
+        count: reference.sessionBattles,
+        needed: MIN_SESSION_BATTLES,
+      }),
+      label: tr("compareCountLabel"),
+    };
   const change = reference.change ?? 0;
-  const baseline = formatNumber(reference.baseline, language);
-  const note = [
-    change === 0
-      ? tr("damageSameAsBaseline", { baseline })
-      : tr("damageVsBaseline", {
-          percent: Math.abs(change),
-          direction: tr(change > 0 ? "more" : "less"),
-          baseline,
-        }),
-  ];
-  if (reference.sessionBattles < analyzedBattles)
-    note.push(
-      tr("heroComparedPart", { compared: reference.sessionBattles, total: analyzedBattles }),
-    );
-  return note;
+  const sign = change > 0 ? "+" : change < 0 ? "\u2212" : "";
+  return {
+    value: `${sign}${Math.abs(change)}%`,
+    label:
+      reference.sessionBattles < analyzedBattles
+        ? tr("damageVsAveragePart", {
+            compared: reference.sessionBattles,
+            total: analyzedBattles,
+          })
+        : tr("damageVsAverage"),
+  };
 }
 
 function SessionBody({
@@ -154,10 +166,8 @@ function SessionBody({
   summary,
   comparison,
   story,
-  recap,
   damast,
   snapshot,
-  meta,
   action,
   onOpenBattle,
   onOpenHistory,
@@ -168,11 +178,9 @@ function SessionBody({
   summary: SessionSummary;
   comparison: SessionBaselineComparison | null;
   story: SessionStory | null;
-  recap: RecapFacts | null;
   /** The plate's data: the session's temperature, and the plate once it has ended. */
   damast: DamastSession | null;
   snapshot: AppSnapshot;
-  meta: ReactNode;
   action: ReactNode;
   onOpenBattle: (battleId: string) => void;
   onOpenHistory: () => void;
@@ -196,31 +204,28 @@ function SessionBody({
     snapshot.advancedStatus.xvmEnabled &&
     snapshot.wn8Presentation.expectedValues.availability === "available";
   // Spec 35 §4d: "Dzisiejsza sesja", "Wczorajsza sesja", "Sesja z 17 listopada".
-  const fallbackTitle = capitalized(sessionDay(session.startedAt, Date.now(), language));
+  const title = capitalized(sessionDay(session.startedAt, Date.now(), language));
+  // One session temperature in the app: the Damast one (mean r − 1, spec 34 §2); none below
+  // three battles (spec 36 B5).
+  const heat = damastHeat(damast);
+  const facts = <SessionFacts id="recap-target-battles" session={session} heat={heat} />;
+  // Spec 36 B8: the session's action stands under the plate, not on it.
+  const actions = <div className="session-actions">{action}</div>;
   if (metrics.analyzedBattles === 0)
     return (
       <>
-        <SessionHero
-          mapKey={null}
-          mapName={null}
-          meta={meta}
-          headline={null}
-          fallbackTitle={fallbackTitle}
-          figures={null}
-          notes={[]}
-          action={action}
-        />
+        <SessionHero title={title} facts={facts} figures={null} />
+        {actions}
         <Empty text={tr("noBattlesInSession")} />
       </>
     );
   const reference = sessionDamageReference(comparison);
-  const notes = heroNote(reference, metrics.analyzedBattles, language, tr);
   // The battle the summary's "najwięcej obrażeń" sentence names (spec 30, chosen by damage).
   const mostDamage = story?.bestBattle ?? null;
   // Spec 34 §3: an ended session gets its Damast plate; its spark is then the one hot spot.
   const plated = !active && damast !== null && damastStats(damast).count > 0;
   // Author's decision after E14: the best battle is the highest r everywhere — the strip's mark,
-  // the card's map, the moment and (on an ended session) the spark under the plate.
+  // the moment and (on an ended session) the spark under the plate.
   const bestBattleId = damastBestBattleId(damast);
   const best = battles.find((battle) => battle.arenaId === bestBattleId) ?? null;
   const moments = (story?.moments ?? []).flatMap((moment): SessionMoment[] => {
@@ -230,16 +235,11 @@ function SessionBody({
   return (
     <>
       <SessionHero
-        mapKey={best?.mapKey ?? null}
-        mapName={best?.mapName ?? null}
-        meta={meta}
-        headline={story?.headline ?? null}
-        fallbackTitle={fallbackTitle}
-        notes={notes}
-        notesId="recap-target-damage"
-        action={action}
-        // One session temperature in the app: the Damast one (mean r − 1, spec 34 §2).
-        heat={damastHeat(damast)}
+        title={title}
+        facts={facts}
+        note={damageNote(reference, metrics.analyzedBattles, tr)}
+        noteId="recap-target-damage"
+        heat={heat}
         figures={
           <>
             <CountedFigure
@@ -279,11 +279,13 @@ function SessionBody({
           </>
         }
       />
+      {actions}
+      {/* Spec 36 B6, B7: a state and its one action, not a sentence with a link. */}
       {!xvmOn && (
-        <p className="muted">
-          {tr("noXvm")}{" "}
-          <button type="button" className="link" onClick={onOpenSettings}>
-            {tr("openSettings")}
+        <p className="wn8-off">
+          <span>{tr("wn8Off")}</span>
+          <button type="button" className="button" onClick={onOpenSettings}>
+            {tr("wn8OffAction")}
           </button>
         </p>
       )}
@@ -296,7 +298,6 @@ function SessionBody({
           }
         />
       )}
-      <SessionRecap recap={recap} />
       <BattleStrip
         battles={battles}
         bestBattleId={bestBattleId}
@@ -484,17 +485,16 @@ export function SessionPage({
   const data = useAsync(
     async () => {
       if (!id) return null;
-      const [summary, comparison, story, recap, damast] = await Promise.all([
+      const [summary, comparison, story, damast] = await Promise.all([
         api.sessionSummary(id),
         api.sessionBaselineComparison(id).catch(() => null),
         api.sessionStory(id).catch(() => null),
-        api.recap("session", id).catch(() => null),
         // The session's temperature (spec 34 §2); the plate itself only once it has ended.
         Promise.resolve()
           .then(() => api.damastSession(id))
           .catch(() => null),
       ]);
-      return { summary, comparison, story, recap, damast };
+      return { summary, comparison, story, damast };
     },
     [id, ended],
     { refreshKey: version },
@@ -522,20 +522,8 @@ export function SessionPage({
       {tr("sessionStart")}
     </button>
   );
-  const meta = session && (
-    <>
-      <p id="recap-target-battles">
-        {tr("sessionMetaLine", {
-          title: capitalized(sessionDay(session.startedAt, Date.now(), language)),
-          meta: tr("sessionMeta", {
-            time: formatTime(session.startedAt, language),
-            battles: session.analyzedBattleCount,
-            status: tr(active ? "sessionActive" : "sessionEnded"),
-          }),
-        })}
-      </p>
-    </>
-  );
+  // Before the numbers are in (or without any session): the title, the same facts as on the
+  // card and the action.
   const plainHeader = (
     <header className="page-header">
       <div className="section">
@@ -544,7 +532,7 @@ export function SessionPage({
             ? capitalized(sessionDay(session.startedAt, Date.now(), language))
             : tr("sessionToday")}
         </h1>
-        {meta && <div className="muted">{meta}</div>}
+        {session && <SessionFacts session={session} heat={null} />}
       </div>
       {action}
     </header>
@@ -571,10 +559,8 @@ export function SessionPage({
           summary={data.state.data.summary}
           comparison={data.state.data.comparison}
           story={data.state.data.story}
-          recap={data.state.data.recap}
           damast={data.state.data.damast}
           snapshot={snapshot}
-          meta={meta}
           action={action}
           onOpenBattle={(battleId) => onOpenBattle(battleId, session.id)}
           onOpenHistory={onOpenHistory}

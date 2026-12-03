@@ -57,6 +57,18 @@ export function formatDuration(seconds: number | null | undefined): string {
   return `${minutes}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
 
+/** A measured time for Diagnostics: "120 ms" below a second, "3,3 s" from one. */
+export function formatElapsed(ms: number | null | undefined, language: Language): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return "—";
+  if (ms < 1000) return `${Math.round(ms)}${NBSP}ms`;
+  const seconds = new Intl.NumberFormat(locale(language), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: ALWAYS,
+  }).format(ms / 1000);
+  return `${seconds}${NBSP}s`;
+}
+
 /** Calendar days between two moments in local time (0 = same day). */
 export function daysBetween(earlier: number, later: number): number {
   const start = new Date(earlier);

@@ -175,11 +175,11 @@ describe("battle pace presentation", () => {
     };
     expect(battlePacePresentation(pace, "en")).toMatchObject({
       label: "Possible steamroll",
-      reason: "Finish reason is outside the supported v1 scope.",
+      reason: "Finish reason is outside the supported v1 scope",
     });
     expect(battlePacePresentation(pace, "pl")).toMatchObject({
       label: "Możliwy steamroll",
-      reason: "Powód zakończenia jest poza wspieranym zakresem v1.",
+      reason: "Powód zakończenia jest poza wspieranym zakresem v1",
     });
   });
 });

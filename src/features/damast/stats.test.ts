@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { DamastSession } from "../../types";
 import {
   MIN_BEST_BATTLES,
+  MIN_TEMPERATURE_BATTLES,
   MIN_TIER_BATTLES,
   damageReference,
   damastBestBattleId,
+  damastHeat,
   damastStats,
 } from "./stats";
 import { fromSynthetic, type SyntheticSession } from "./synthetic";
@@ -94,18 +96,36 @@ describe("Damast stats (spec 34 §2)", () => {
   });
 
   it("uses the same boundary as Żar: exactly ±5% is already warmer or cooler", () => {
+    const battle = (ratio: number) => ({ damage: 3_000 * ratio, wn8: 2_000 * ratio, tier: 10 });
     const at = (ratio: number) =>
-      damastStats(
-        session([{ damage: 3_000 * ratio, wn8: 2_000 * ratio, tier: 10 }], {
-          wn8: 2_000,
-        }),
-      ).heat;
+      damastStats(session([battle(ratio), battle(ratio), battle(ratio)], { wn8: 2_000 })).heat;
     expect(at(1.05)).toMatchObject({ temperature: "warmer", intensity: 0 });
     expect(at(0.95)).toMatchObject({ temperature: "cooler", intensity: 0 });
     expect(at(1.0499)).toMatchObject({ temperature: "usual" });
     expect(at(0.9501)).toMatchObject({ temperature: "usual" });
     expect(at(1.3)).toMatchObject({ temperature: "warmer", intensity: 1 });
     expect(at(1.6)).toMatchObject({ temperature: "warmer", intensity: 1 });
+  });
+
+  it("names a temperature only from three battles (spec 36 B5)", () => {
+    expect(MIN_TEMPERATURE_BATTLES).toBe(3);
+    const hot = { damage: 4_500, wn8: 3_000, tier: 10 };
+    const of = (count: number) =>
+      damastStats(
+        session(
+          Array.from({ length: count }, () => hot),
+          { wn8: 2_000 },
+        ),
+      );
+    // One or two battles, however warm: no temperature, the card stays clean steel.
+    expect(of(1).heat).toBeNull();
+    expect(of(2).heat).toBeNull();
+    expect(damastHeat(session([hot, hot], { wn8: 2_000 }))).toBeNull();
+    expect(of(3).heat).toMatchObject({ temperature: "warmer", intensity: 1 });
+    // The number itself and the plate's battles are untouched: the plate's tint does not change.
+    expect(of(2).change).toBeCloseTo(50, 9);
+    expect(of(2).plate.map((battle) => battle.r)).toEqual([1.5, 1.5]);
+    expect(of(2).best).toBe(0);
   });
 
   it("takes the best battle as the highest r, the first of equal ones", () => {

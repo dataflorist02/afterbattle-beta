@@ -2,9 +2,8 @@ import { api } from "../api";
 import { outcomeKey } from "../components/BattleTable";
 import { useTankLabel } from "../components/TankName";
 import { MapBackdrop } from "../components/MapBackdrop";
-import { Recap } from "../components/Recap";
 import { Figure } from "../components/session/SessionStory";
-import { Async, Card, VehicleImage } from "../components/ui";
+import { Async, Card, CardOpen, Facts, VehicleImage } from "../components/ui";
 import { useAsync } from "../hooks/useAsync";
 import { useDataVersion } from "../app/dataVersion";
 import { useLanguage } from "../i18n/language";
@@ -16,7 +15,6 @@ import {
   formatTime,
 } from "../lib/format";
 import { dateInWords } from "../lib/dates";
-import { battleSentences } from "../lib/recap/battle";
 import { heatAgainst, heatProps } from "../lib/ember";
 import { prefersReducedMotion } from "../lib/motion";
 import { EmberHeat, EmberNumber, TemperatureWord } from "../components/Ember";
@@ -54,21 +52,8 @@ function useBattleContext(battle: Battle): { average: number | null; best: boole
   return context.state.status === "ready" ? context.state.data : { average: null, best: false };
 }
 
-/** "Podsumowanie bitwy" (spec 30 §2): Polish only, only for a counted battle with 3 sentences. */
-function BattleRecap({ battleId }: { battleId: string }) {
-  const { language, address, tr } = useLanguage();
-  const label = useTankLabel();
-  const version = useDataVersion();
-  const recap = useAsync(() => api.recap("battle", battleId).catch(() => null), [battleId], {
-    refreshKey: version,
-  });
-  const data = recap.state.status === "ready" ? recap.state.data : null;
-  if (language !== "pl" || data?.kind !== "battle") return null;
-  const context = { address, tank: (key: string, name: string | null) => label(key, name).short };
-  const sentences = battleSentences(data, context);
-  if (sentences.length === 0) return null;
-  return <Recap id="battle-recap" title={tr("recapBattleTitle")} sentences={sentences} />;
-}
+// The battle's summary card (spec 30 §2) is not shown since rc.5 (author, 2026-12-03); the
+// templates stay in src/lib/recap.
 
 function tiers(team: TeamTotals): string {
   if (team.tierMin === null || team.tierMax === null) return "—";
@@ -100,14 +85,16 @@ function Teams({ teams }: { teams: TeamComparison }) {
       <h2 id="teams-h" className="section-title">
         {tr("teams")}
       </h2>
-      <p className="muted">
-        {tr("teamsMeta", {
-          own: tiers(teams.own),
-          enemy: tiers(teams.enemy),
-          ownPlatoons: teams.own.platoons,
-          enemyPlatoons: teams.enemy.platoons,
-        })}
-      </p>
+      {/* Spec 36 B6: the tiers and the platoons are two facts, two elements. */}
+      <Facts>
+        <span>{tr("teamsMeta", { own: tiers(teams.own), enemy: tiers(teams.enemy) })}</span>
+        <span>
+          {tr("teamsPlatoons", {
+            ownPlatoons: teams.own.platoons,
+            enemyPlatoons: teams.enemy.platoons,
+          })}
+        </span>
+      </Facts>
       <p className="muted">
         <span>{tr("yourTeam")}</span> / <span>{tr("enemies")}</span>
       </p>
@@ -146,22 +133,26 @@ function MapRecordCard({
       as="section"
       mapKey={mapKey}
       width={900}
-      className="card map-record"
+      // Spec 36 B7: the whole card opens the battles on this map.
+      className="card map-record opens"
       aria-labelledby="map-record-h"
       label={tr("mapBackground", { map })}
     >
       <div className="map-record-title">
-        <h2 id="map-record-h" className="section-title">
-          {tr("mapRecordTitle", { map })}
+        <h2 className="section-title">
+          <CardOpen
+            titleId="map-record-h"
+            label={tr("mapRecordAll")}
+            onOpen={() => onOpenMap(mapKey, map)}
+          >
+            {tr("mapRecordTitle", { map })}
+          </CardOpen>
         </h2>
         <span className="muted">{tr("mapRecordNote")}</span>
       </div>
       <Figure value={formatNumber(data.battles, language)} label={tr("mapRecordBattles")} />
       <Figure value={formatPercent(data.winRate, language)} label={tr("mapRecordWins")} />
       <Figure value={formatNumber(data.averageDamage, language)} label={tr("mapRecordDamage")} />
-      <button type="button" className="link map-record-link" onClick={() => onOpenMap(mapKey, map)}>
-        {tr("mapRecordAll")}
-      </button>
     </MapBackdrop>
   );
 }
@@ -238,19 +229,19 @@ function BattleBody({
         </div>
         <div className="battle-hero-main">
           <div className="flare-hero-text">
-            <p className="battle-hero-meta">
-              {tr("battleWhen", {
-                date: dateInWords(battle.battleTime, Date.now(), language),
-                time: formatTime(battle.battleTime, language),
-                duration: formatDuration(battle.durationSeconds),
-              })}
-              {heat && (
-                <>
-                  {" · "}
-                  <TemperatureWord heat={heat} />
-                </>
-              )}
-            </p>
+            {/* Spec 36 B6: when, how long and the temperature, each its own element. */}
+            <Facts className="battle-hero-meta">
+              <span>
+                {tr("battleWhen", {
+                  date: dateInWords(battle.battleTime, Date.now(), language),
+                  time: formatTime(battle.battleTime, language),
+                })}
+              </span>
+              <span>
+                {tr("battleLasted", { duration: formatDuration(battle.durationSeconds) })}
+              </span>
+              {heat && <TemperatureWord heat={heat} />}
+            </Facts>
             <h1 id="recap-target-headline" className="flare-headline battle-headline">
               {tr("battleTitle", { result: tr(outcomeKey(battle.outcome)), map })}
             </h1>
@@ -270,15 +261,15 @@ function BattleBody({
             >
               {heat && !prefersReducedMotion() && <EmberHeat />}
             </EmberNumber>
-            <span className="figure-label">
-              {teamShare === null
-                ? tr("damageWord")
-                : tr(detail.mostDamageInTeam ? "damageLineTop" : "damageLineShare", {
-                    share: teamShare,
-                  })}
-              {average !== null &&
-                ` · ${tr("battleUsual", { value: formatNumber(average, language) })}`}
-            </span>
+            {/* Spec 36 B6: the label, then each further fact as its own quieter element. */}
+            <Facts as="span" className="figure-label">
+              <span>{tr("damageWord")}</span>
+              {teamShare !== null && <span>{tr("damageLineShare", { share: teamShare })}</span>}
+              {teamShare !== null && detail.mostDamageInTeam && <span>{tr("damageLineTop")}</span>}
+              {average !== null && (
+                <span>{tr("battleUsual", { value: formatNumber(average, language) })}</span>
+              )}
+            </Facts>
           </div>
         </div>
       </MapBackdrop>
@@ -287,7 +278,6 @@ function BattleBody({
           {tr(partial ? "partialBattle" : "notCounted")}
         </p>
       )}
-      {counted && <BattleRecap battleId={battle.arenaId} />}
       <div className="battle-layout">
         <section className="card section" aria-labelledby="you-h">
           <h2 id="you-h" className="section-title">

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api, AppCommandError } from "../../api";
+import { useDataVersion } from "../../app/dataVersion";
 import { translate, type TranslationKey } from "../../i18n/legacy";
 import { battleCountLabel } from "../../lib/presentation";
 import { countOf, pluralCategory } from "../../lib/plural";
-import { Dialog, SegmentedControl } from "../ui";
+import { beginRefreshQuery } from "../../lib/refreshLog";
+import { Dialog, Facts, SegmentedControl } from "../ui";
 import type {
   AttemptsConversionRate,
   AttemptsConversionRecentWindow,
@@ -273,18 +275,11 @@ function ReportBody({
   const hits = report.hitRate.numeratorSum;
   const penetrations = report.penetrationRate.numeratorSum;
   const hitShare = report.hitRate.value ?? 0;
-  const facts = (
-    [
-      ["attemptsConversionTeamHits", report.facts.directTeamHits.valueSum],
-      ["attemptsConversionExplosionHits", report.facts.explosionHits.valueSum],
-      ["attemptsConversionDamage", report.facts.damageDealt.valueSum],
-    ] as const
-  ).map(([label, value]) =>
-    translate(language, "attemptsSecondaryFact", {
-      label: translate(language, label),
-      value: value === null ? "—" : integer(value, language),
-    }),
-  );
+  const facts = [
+    ["attemptsConversionTeamHits", report.facts.directTeamHits.valueSum],
+    ["attemptsConversionExplosionHits", report.facts.explosionHits.valueSum],
+    ["attemptsConversionDamage", report.facts.damageDealt.valueSum],
+  ] as const;
   return (
     <>
       <ol
@@ -317,7 +312,15 @@ function ReportBody({
           share={hitShare * (report.penetrationRate.value ?? 0)}
         />
       </ol>
-      <p className="subtle conversion-facts">{facts.join(" · ")}</p>
+      {/* Spec 36 B6: three numbers with their labels, each its own element. */}
+      <Facts className="subtle conversion-facts">
+        {facts.map(([label, value]) => (
+          <span key={label} className="fact-count">
+            <span className="num">{value === null ? "—" : integer(value, language)}</span>{" "}
+            {translate(language, label)}
+          </span>
+        ))}
+      </Facts>
       {coverage}
     </>
   );
@@ -336,30 +339,44 @@ export function AttemptsConversionPanel({
   const [error, setError] = useState<TranslationKey | null>(null);
   const [retry, setRetry] = useState(0);
   const request = useRef(0);
+  // Spec 36 A3: a new data version (a battle arrived) asks for the report again. The numbers on
+  // screen stay until the new ones are in; only a new scope or session starts from "loading".
+  const version = useDataVersion();
+  const shown = useRef("");
   useEffect(() => {
     const selection = scope === "session" && sessionId === null ? "10" : scope;
     const generation = ++request.current;
-    setLoading(true);
-    setError(null);
-    setReport(null);
+    const asked = `${selection}|${sessionId ?? ""}|${retry}`;
+    const refresh = shown.current === asked;
+    shown.current = asked;
+    if (!refresh) {
+      setLoading(true);
+      setError(null);
+      setReport(null);
+    }
+    // Diagnostics times a refresh up to its last repeated query (spec 36 A2).
+    const settled = refresh ? beginRefreshQuery() : () => {};
     const response =
       selection === "session"
         ? api.attemptsConversionSession(sessionId!)
         : api.attemptsConversionRecent(Number(selection) as AttemptsConversionRecentWindow);
     void response
       .then((value) => {
-        if (generation === request.current) setReport(value);
+        if (generation !== request.current) return;
+        setError(null);
+        setReport(value);
       })
       .catch((value) => {
         if (generation === request.current) setError(errorKey(value));
       })
       .finally(() => {
+        settled();
         if (generation === request.current) setLoading(false);
       });
     return () => {
       request.current += 1;
     };
-  }, [scope, sessionId, retry]);
+  }, [scope, sessionId, retry, version]);
   const options = (
     [
       { value: "session", label: translate(language, "attemptsConversionSession") },

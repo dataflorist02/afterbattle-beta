@@ -28,15 +28,13 @@ describe("address setting in the interface texts (spec 30 §2)", () => {
   });
 
   it("puts the chosen form into the existing texts, neutral by default", () => {
-    expect(t("pl", "survived")).toBe("Czołg przetrwał");
-    expect(t("pl", "survived", undefined, "masculine")).toBe("Przeżyłeś");
+    // Spec 36 B6: the texts with a verb form left after the unused ones were removed.
+    expect(t("pl", "survivedOf", { max: 1500 })).toBe("czołg przetrwał · z 1500");
+    expect(t("pl", "survivedOf", { max: 1500 }, "masculine")).toBe("przeżyłeś · z 1500");
     expect(t("pl", "momentRising", undefined, "feminine")).toBe("Rozkręcałaś się");
     expect(t("pl", "momentRising")).toBe("Coraz lepiej z każdą bitwą");
-    expect(t("pl", "survivedHp", { hp: 120, max: 1500 }, "feminine")).toBe(
-      "Przeżyłaś, 120 z 1500 HP",
-    );
-    expect(t("pl", "survivedHp", { hp: 120, max: 1500 })).toBe("Czołg przetrwał, 120 z 1500 HP");
-    expect(t("en", "survived", undefined, "feminine")).toBe(uiTexts.en.survived);
+    expect(t("pl", "survivedOf", { max: 1500 }, "feminine")).toBe("przeżyłaś · z 1500");
+    expect(t("en", "survivedOf", { max: 1500 }, "feminine")).toBe("survived · of 1500");
   });
 
   it("keeps the choice in local storage and applies it through useLanguage", () => {
@@ -45,7 +43,7 @@ describe("address setting in the interface texts (spec 30 §2)", () => {
       const { tr, address, addressChosen, setAddress } = useLanguage();
       return (
         <button type="button" onClick={() => setAddress("feminine")}>
-          {address} {String(addressChosen)}: {tr("survived")}
+          {address} {String(addressChosen)}: {tr("survivedOf", { max: 1500 })}
         </button>
       );
     }
@@ -54,9 +52,9 @@ describe("address setting in the interface texts (spec 30 §2)", () => {
         <Probe />
       </LanguageProvider>,
     );
-    expect(screen.getByRole("button").textContent).toBe("neutral false: Czołg przetrwał");
+    expect(screen.getByRole("button").textContent).toBe("neutral false: czołg przetrwał · z 1500");
     act(() => screen.getByRole("button").click());
-    expect(screen.getByRole("button").textContent).toBe("feminine true: Przeżyłaś");
+    expect(screen.getByRole("button").textContent).toBe("feminine true: przeżyłaś · z 1500");
     expect(storedAddress()).toBe("feminine");
     localStorage.setItem("afterbattle-address", "nonsense");
     expect(storedAddress()).toBe("neutral");

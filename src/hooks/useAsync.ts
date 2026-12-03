@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { beginRefreshQuery } from "../lib/refreshLog";
 
 export type AsyncState<T> =
   | { status: "loading" }
@@ -42,23 +43,28 @@ export function useAsync<T>(
   const generation = useRef(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(load, deps);
-  const reload = useCallback(() => {
-    const current = ++generation.current;
-    setState((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
-    setPending(true);
-    run().then(
-      (data) => {
-        if (generation.current !== current) return;
-        setState({ status: "ready", data });
-        setPending(false);
-      },
-      (error: unknown) => {
-        if (generation.current !== current) return;
-        setState({ status: "error", code: errorCode(error) });
-        setPending(false);
-      },
-    );
-  }, [run]);
+  const reload = useCallback(
+    (onSettled?: () => void) => {
+      const current = ++generation.current;
+      setState((previous) => (previous.status === "ready" ? previous : { status: "loading" }));
+      setPending(true);
+      run().then(
+        (data) => {
+          onSettled?.();
+          if (generation.current !== current) return;
+          setState({ status: "ready", data });
+          setPending(false);
+        },
+        (error: unknown) => {
+          onSettled?.();
+          if (generation.current !== current) return;
+          setState({ status: "error", code: errorCode(error) });
+          setPending(false);
+        },
+      );
+    },
+    [run],
+  );
   useEffect(() => {
     if (!keepData) setState({ status: "loading" });
     reload();
@@ -69,8 +75,10 @@ export function useAsync<T>(
   useEffect(() => {
     if (Object.is(shownKey.current, refreshKey)) return;
     shownKey.current = refreshKey;
-    reload();
+    // Spec 36 A2: Diagnostics times the refresh up to its last repeated query.
+    reload(beginRefreshQuery());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
-  return { state, reload, refreshing: pending && state.status === "ready" };
+  const reloadNow = useCallback(() => reload(), [reload]);
+  return { state, reload: reloadNow, refreshing: pending && state.status === "ready" };
 }

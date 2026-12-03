@@ -20,7 +20,7 @@ Afterbattle is a local-first Windows desktop analytics application for World of 
 
 | | |
 |---|---|
-| Status | 1.0.0-rc.4, release candidate (pre-release) |
+| Status | 1.0.0-rc.5, release candidate (pre-release) |
 | Platform | Windows desktop (10/11) |
 | Architecture | Tauri 2 + Rust + React/TypeScript |
 | Storage | Local SQLite (schema v10) |
@@ -144,10 +144,10 @@ AI output is not treated as a source of truth; the repository’s contracts, tes
 
 ## Quality and validation
 
-The 1.0.0-rc.4 candidate has been checked locally on Windows:
+The 1.0.0-rc.5 candidate has been checked locally on Windows:
 
-- Frontend tests: 760/760 passed; ESLint and Prettier clean.
-- Rust tests: 876 passed, 0 failed; 6 ignored tests read local game data or measure speed and are run by the author only.
+- Frontend tests: 870/870 passed; ESLint and Prettier clean.
+- Rust tests: 886 passed, 0 failed; 7 ignored tests read local game data or measure speed and are run by the author only.
 - Summary invariants on synthetic data (100 sessions, 200 battles, 50 weeks, every phrase variant in all three address forms): numbers only from cited facts, no contradiction with the battle result or survival, every word in an SJP.PL word list, no judging words.
 - `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`: pass.
 - Mutation testing, at least 85%: `cargo mutants` for the Rust parsers, rules and analytics, Stryker (`tools/mutants`) for earlier frontend logic; since 1.0.0-beta.4 mutations cover decision logic only (thresholds and selection rules), run once before a release.
@@ -157,7 +157,7 @@ GitHub Actions CI (actions pinned to commit SHAs) runs lint, frontend tests and 
 
 ## Project status and limitations
 
-1.0.0-rc.4 is the last release candidate for 1.0 ("Afterbattle 1.0 RC 4": Overview, comparison with the players of your battles, updates with consent, the temperature of results (Żar), a steel plate forged from every ended session (Damast), and since rc.4 a polished interface, correct Polish plural forms and dates and faster results of battles left early), marked as a pre-release. After seven days without a serious bug the same code becomes 1.0.0; until then only bug fixes go in. The scope is Windows desktop usage with locally recorded random-battle replays.
+1.0.0-rc.5 is the last release candidate for 1.0 ("Afterbattle 1.0 RC 5": Overview, comparison with the players of your battles, updates with consent, the temperature of results (Żar), a steel plate forged from every ended session (Damast), a polished interface, correct Polish plural forms and dates, and since rc.5 the fixes after the rc.4 test: new battles shown within seconds, the session card as a plate of steel in seven states, numbers with short labels instead of sentences), marked as a pre-release. After seven days without a serious bug the same code becomes 1.0.0; until then only bug fixes go in. The scope is Windows desktop usage with locally recorded random-battle replays.
 
 Known limitations include:
 
@@ -195,10 +195,10 @@ The application asks the user to approve a local World of Tanks installation bef
 
 ### Po polsku
 
-1. Pobierz `Afterbattle_1.0.0-rc.4_x64-setup.exe` i `SHA256SUMS.txt` z wydania `v1.0.0-rc.4` na GitHubie (oznaczonego jako pre-release).
+1. Pobierz `Afterbattle_1.0.0-rc.5_x64-setup.exe` i `SHA256SUMS.txt` z wydania `v1.0.0-rc.5` na GitHubie (oznaczonego jako pre-release).
 2. Sprawdź, czy plik jest nienaruszony. W PowerShellu, w folderze z pobranymi plikami:
    ```powershell
-   (Get-FileHash -Algorithm SHA256 .\Afterbattle_1.0.0-rc.4_x64-setup.exe).Hash.ToLower()
+   (Get-FileHash -Algorithm SHA256 .\Afterbattle_1.0.0-rc.5_x64-setup.exe).Hash.ToLower()
    Get-Content .\SHA256SUMS.txt
    ```
    Oba ciągi znaków muszą być identyczne. Jeśli się różnią, nie instaluj i zgłoś to w zgłoszeniach (Issues) repozytorium.
@@ -207,10 +207,10 @@ The application asks the user to approve a local World of Tanks installation bef
 
 ### In English
 
-1. Download `Afterbattle_1.0.0-rc.4_x64-setup.exe` and `SHA256SUMS.txt` from the `v1.0.0-rc.4` release on GitHub (marked as a pre-release).
+1. Download `Afterbattle_1.0.0-rc.5_x64-setup.exe` and `SHA256SUMS.txt` from the `v1.0.0-rc.5` release on GitHub (marked as a pre-release).
 2. Check the file is intact. In PowerShell, in the folder with the downloads:
    ```powershell
-   (Get-FileHash -Algorithm SHA256 .\Afterbattle_1.0.0-rc.4_x64-setup.exe).Hash.ToLower()
+   (Get-FileHash -Algorithm SHA256 .\Afterbattle_1.0.0-rc.5_x64-setup.exe).Hash.ToLower()
    Get-Content .\SHA256SUMS.txt
    ```
    Both strings must be identical. If they differ, do not install and report it in the repository's Issues.

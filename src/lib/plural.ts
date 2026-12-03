@@ -242,3 +242,22 @@ export function countOf(
   const number = (language === "pl" ? numbers.pl : numbers.en).format(count);
   return `${number}${NBSP}${pluralWord(count, noun, language, grammaticalCase)}`;
 }
+
+/**
+ * "1 bitwa losowa", "2 bitwy losowe", "6 bitew losowych" (spec 36 B6); English "1 random
+ * battle", "6 random battles". The adjective agrees with the number like the noun does.
+ */
+export function randomBattles(count: number, language: Language): string {
+  const number = (language === "pl" ? numbers.pl : numbers.en).format(count);
+  if (language !== "pl") return `${number}${NBSP}random${NBSP}${pluralWord(count, "bitwa", "en")}`;
+  const category = rules.pl.select(count);
+  const adjective =
+    category === "one"
+      ? "losowa"
+      : category === "few"
+        ? "losowe"
+        : category === "many"
+          ? "losowych"
+          : "losowej";
+  return `${number}${NBSP}${pluralWord(count, "bitwa", "pl")}${NBSP}${adjective}`;
+}

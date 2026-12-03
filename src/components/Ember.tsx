@@ -1,14 +1,14 @@
 /**
  * Layers of Żar (spec 33): the breath of the one hot spot, the sweep over a new thing, the heat
- * behind a changed number, the flash of a completed goal and the sparks over a warmer session.
- * All are spans hidden from readers; only their opacity and transform move (base.css).
+ * behind a changed number and the flash of a completed goal. All are spans hidden from readers;
+ * only their opacity and transform move (base.css). The sparks over a warmer session card are
+ * gone since spec 36 B8: the card is a plate of steel (SteelCard.tsx).
  */
 import { useEffect } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useLanguage } from "../i18n/language";
 import type { UiKey } from "../i18n/ui";
-import { sparkCount, type Heat, type Temperature } from "../lib/ember";
-import { prefersReducedMotion } from "../lib/motion";
+import type { Heat, Temperature } from "../lib/ember";
 
 export const TEMPERATURE_KEYS: Record<Temperature, UiKey> = {
   warmer: "tempWarmer",
@@ -76,39 +76,14 @@ export function EmberFlash() {
   return <span className="ember-flash" aria-hidden="true" />;
 }
 
-/** Sparks in fixed places (the same card looks the same every time), none with reduced motion. */
-export function Sparks({ heat }: { heat: Heat | null }) {
-  const count = prefersReducedMotion() ? 0 : sparkCount(heat);
-  if (count === 0) return null;
-  return (
-    <span className="ember-sparks" aria-hidden="true">
-      {Array.from({ length: count }, (_, index) => {
-        const size = 2 + (index % 3);
-        return (
-          <span
-            key={index}
-            className="ember-spark"
-            style={
-              {
-                left: `${((index * 61 + 7) % 96) + 2}%`,
-                bottom: `${((index * 37 + 3) % 55) + 2}%`,
-                width: `${size}px`,
-                height: `${size}px`,
-                opacity: 0.35 + ((index * 13) % 60) / 100,
-                "--spark-index": index,
-              } as CSSProperties
-            }
-          />
-        );
-      })}
-    </span>
-  );
-}
-
 /**
  * Marks the page while the app window is in the background (no focus or hidden), which is where
  * it is while the game is played: the breath of the hot spot then stands still. Nothing here
  * looks at the game; the window's own focus is all it knows.
+ *
+ * Spec 36 B8: a second mark, `data-hidden`, is set only while the document is hidden (the
+ * window minimised or covered). The session card's pulse and glints pause on that one: they run
+ * while the window is visible, also without the focus.
  */
 export function useWindowBackground(): void {
   useEffect(() => {
@@ -117,9 +92,17 @@ export function useWindowBackground(): void {
       if (background) root.dataset.window = "background";
       else delete root.dataset.window;
     };
+    const setHidden = () => {
+      if (document.visibilityState === "hidden") root.dataset.hidden = "true";
+      else delete root.dataset.hidden;
+    };
     const onBlur = () => set(true);
     const onFocus = () => set(false);
-    const onVisibility = () => set(document.visibilityState === "hidden");
+    const onVisibility = () => {
+      set(document.visibilityState === "hidden");
+      setHidden();
+    };
+    setHidden();
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
@@ -128,6 +111,7 @@ export function useWindowBackground(): void {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
       set(false);
+      delete root.dataset.hidden;
     };
   }, []);
 }

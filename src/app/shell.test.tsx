@@ -70,7 +70,8 @@ describe("backend events (D6, A6)", () => {
     const status = screen
       .getAllByRole("status")
       .find((element) => element.textContent?.includes("300"));
-    expect(status).toHaveTextContent("Reading battle files: 300 of 2,000");
+    // Spec 36 B6: the label and the count are two elements.
+    expect(status).toHaveTextContent("Reading battle files 300 of 2,000");
     fireEvent.click(screen.getByRole("button", { name: "Stop reading" }));
     expect(mocks.cancelImport).toHaveBeenCalledTimes(1);
   });
@@ -147,7 +148,8 @@ describe("battle pace panel (T4)", () => {
     const { container } = render(
       <BattlePaceSummaryPanel summary={fx.summary(8).battlePace} language="pl" />,
     );
-    expect(screen.getByText("2 z 8 bitew miało jednostronny przebieg")).toBeInTheDocument();
+    // Spec 36 B6: a count and a short label, not a sentence.
+    expect(screen.getByText("2 z 8 · jednostronny przebieg")).toBeInTheDocument();
     expect(
       screen.getByRole("img", {
         name: "Bitwy według przebiegu: ewidentne 1, graniczne 1, standardowe 6, niedostępne 0",
@@ -177,9 +179,7 @@ describe("battle pace panel (T4)", () => {
         language="pl"
       />,
     );
-    expect(
-      screen.getByText("Żadna z 5 sklasyfikowanych bitew nie miała jednostronnego przebiegu"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("0 z 5 sklasyfikowanych · jednostronny przebieg")).toBeInTheDocument();
     cleanup();
     render(<BattlePaceSummaryPanel summary={fx.summary(0).battlePace} language="en" />);
     expect(screen.queryByRole("img")).toBeNull();

@@ -4,11 +4,12 @@
  * the code; the screen tests compare them with the Rust sources where the rule lives there.
  */
 import type { UiKey } from "../i18n/ui";
-import { FULL_HEAT_PERCENT, SPARKS_MAX, SPARKS_MIN, USUAL_PERCENT } from "./ember";
+import { FULL_HEAT_PERCENT, STEEL_HOT_PERCENT, USUAL_PERCENT } from "./ember";
 import { CARD_HEIGHT, CARD_WIDTH } from "../features/damast/card";
 import {
   DAMAGE_WEIGHT,
   DAMAST_REFERENCE_BATTLES,
+  MIN_TEMPERATURE_BATTLES,
   MIN_TIER_BATTLES,
   WN8_WEIGHT,
 } from "../features/damast/stats";
@@ -81,7 +82,8 @@ export function howItWorks(minutes: number): HowEntry[] {
         { key: "howPlayersLegend" },
       ],
     },
-    { id: "summaries", title: "howSummariesTitle", paragraphs: [{ key: "howSummariesText" }] },
+    // The summaries (spec 30) are not on any screen since rc.5 (author, 2026-12-03), so their
+    // entry is not listed; its id and texts stay for the card component kept in the code.
     {
       id: "temperature",
       title: "howTemperatureTitle",
@@ -92,8 +94,8 @@ export function howItWorks(minutes: number): HowEntry[] {
           params: {
             usual: USUAL_PERCENT,
             full: FULL_HEAT_PERCENT,
-            sparksMin: SPARKS_MIN,
-            sparksMax: SPARKS_MAX,
+            hot: STEEL_HOT_PERCENT,
+            battles: MIN_TEMPERATURE_BATTLES,
           },
         },
         { key: "howTemperatureMotion" },

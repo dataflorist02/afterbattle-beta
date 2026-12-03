@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Children, Fragment, useEffect, useRef } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useGameImage } from "../hooks/useGameImage";
 import type { AsyncState } from "../hooks/useAsync";
@@ -34,16 +34,71 @@ export function Card({
 }
 
 /**
- * Spec 35 D16: the sign that a card, tile or row opens something: the arrow, and on the larger
- * cards the word "Otwórz". Decorative: the control's own name says what opens.
+ * Spec 35 D16: the sign that a row opens something: a bare arrow at its end. Decorative: the
+ * row's own name says what opens. Spec 36 B7: no word "Otwórz" anywhere, and tiles carry no
+ * sign at all (the whole tile reacts to the pointer).
  */
-export function OpenHint({ word = false }: { word?: boolean }) {
-  const { tr } = useLanguage();
+export function OpenHint() {
   return (
     <span className="open-hint" aria-hidden="true">
-      {word && <span className="open-hint-word">{tr("openHint")}</span>}
       <Icon name="chevron-right" />
     </span>
+  );
+}
+
+/**
+ * The control of a card that opens a screen (spec 36 B7): a real button around the card's
+ * visible title whose hit area covers the whole card (base.css `.card-open::after`), so the
+ * card has the cursor, the hover, the keyboard focus ring, Enter and Space, and one name for
+ * readers: the visible title, then `label` ("Otwórz historię"), which only readers get. The
+ * card carries `opens`; controls inside it stay their own targets.
+ */
+export function CardOpen({
+  label,
+  onOpen,
+  titleId,
+  children,
+}: {
+  /** What opens, said after the title to readers only. */
+  label: string;
+  onOpen: () => void;
+  /** The id of the visible title alone, for the card's own name (`aria-labelledby`). */
+  titleId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className="card-open" onClick={onOpen}>
+      <span id={titleId}>{children}</span>
+      <span className="visually-hidden">, {label}</span>
+    </button>
+  );
+}
+
+/**
+ * A row of facts (spec 36 B6): separate elements side by side, never a sentence. A space stands
+ * between them in the text, so a reader and a copy get "22:40–23:31 6 bitew", not a glued run.
+ */
+export function Facts({
+  id,
+  className = "",
+  as: Tag = "p",
+  children,
+}: {
+  id?: string;
+  className?: string;
+  as?: "p" | "span";
+  children: ReactNode;
+}) {
+  const items = Children.toArray(children);
+  return (
+    <Tag id={id} className={`facts ${className}`.trim()}>
+      {items.map((item, index) => (
+        <Fragment key={index}>
+          {index > 0 && " "}
+          {item}
+        </Fragment>
+      ))}
+    </Tag>
   );
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NBSP } from "./format";
-import { NOUNS, countOf, pluralWord, type Noun } from "./plural";
+import { NOUNS, countOf, pluralWord, randomBattles, type Noun } from "./plural";
 
 // Spec 35 §4b: one function for Polish plural forms (Intl.PluralRules("pl")), with cases.
 const NUMBERS = [0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 102, 111, 112, 122, 1.5] as const;
@@ -179,5 +179,30 @@ describe("English plural forms (spec 35 §4b)", () => {
     expect(countOf(1, "bitwa", "en")).toBe(`1${NBSP}battle`);
     expect(countOf(1.5, "bitwa", "en")).toBe(`1.5${NBSP}battles`);
     expect(countOf(1_234, "sesja", "en")).toBe(`1,234${NBSP}sessions`);
+  });
+});
+
+describe("random battles with their adjective (spec 36 B6)", () => {
+  const WORDS = {
+    one: "bitwa losowa",
+    few: "bitwy losowe",
+    many: "bitew losowych",
+    other: "bitwy losowej",
+  } as const;
+
+  it.each(NUMBERS)("%s in Polish: the adjective agrees with the number", (count) => {
+    const text = randomBattles(count, "pl");
+    const number = count === 1.5 ? "1,5" : String(count);
+    expect(text).toBe(`${number} ${WORDS[CATEGORY[count]]}`.replace(/ /g, NBSP));
+  });
+
+  it("in English: one random battle, otherwise random battles", () => {
+    expect(randomBattles(1, "en")).toBe(`1${NBSP}random${NBSP}battle`);
+    expect(randomBattles(6, "en")).toBe(`6${NBSP}random${NBSP}battles`);
+    expect(randomBattles(0, "en")).toBe(`0${NBSP}random${NBSP}battles`);
+  });
+
+  it("groups thousands like every other number", () => {
+    expect(randomBattles(1_234, "pl")).toBe(`1${NBSP}234${NBSP}bitwy${NBSP}losowe`);
   });
 });

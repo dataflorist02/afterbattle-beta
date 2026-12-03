@@ -15,6 +15,8 @@ export const WN8_WEIGHT = 0.6;
 export const DAMAGE_WEIGHT = 0.4;
 /** A best battle is named from 2 battles (the backend's `MIN_BEST_BATTLES`, session_story.rs). */
 export const MIN_BEST_BATTLES = 2;
+/** A session has a temperature from 3 battles; below, no word and clean steel (spec 36 B5). */
+export const MIN_TEMPERATURE_BATTLES = 3;
 /** The tier the pattern assumes when no battle of the session has one. */
 const DEFAULT_TIER = 8;
 
@@ -36,6 +38,7 @@ export interface DamastStats {
   plate: PlateBattle[];
   /** Mean r minus 1, in percent; null without any reference (the first session ever). */
   change: number | null;
+  /** The session's temperature; null without a reference or below MIN_TEMPERATURE_BATTLES. */
   heat: Heat | null;
   /**
    * Index of the best battle on the plate (highest r, the earlier of equal ones); −1 without an
@@ -123,7 +126,12 @@ export function damastStats(session: DamastSession): DamastStats {
     plate,
     change,
     // The same rounding as `heatAgainst`, so a mean of exactly 1.05 is exactly +5% (E13 rule).
-    heat: change === null ? null : heatOf(Math.round(change * 1e6) / 1e6),
+    // Spec 36 B5: one or two battles are too few to call a session warmer or cooler. The
+    // plate's own tint comes from each battle's r above, not from this, and does not change.
+    heat:
+      change === null || plate.length < MIN_TEMPERATURE_BATTLES
+        ? null
+        : heatOf(Math.round(change * 1e6) / 1e6),
     best,
     wins: plate.filter((battle) => battle.win).length,
     count: plate.length,

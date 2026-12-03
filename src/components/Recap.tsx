@@ -2,11 +2,12 @@
  * A template summary card (spec 30 §8): the sentences put together from the player's numbers.
  * Spec 35 P1: no fact badges (F1, F2, …) on the screen; each sentence keeps its fact ids in
  * `data-facts`, so the link between a sentence and its numbers stays in the data. Spec 31 §3:
- * the first sentence always shows, the rest opens with "Pokaż więcej (N)"; the choice is one
+ * the first sentence always shows, the rest opens with "Pokaż więcej · N"; the choice is one
  * preference for every screen, closed by default.
  */
 import { useState } from "react";
 import { useLanguage } from "../i18n/language";
+import { HelpLink } from "./HelpLink";
 import { Icon } from "./Icon";
 import type { RecapSentence } from "../lib/recap/compose";
 import { rememberRecapExpanded, storedRecapExpanded } from "../lib/recapPreference";
@@ -33,7 +34,13 @@ export function Recap({
   if (!first) return null;
   const heading = `${id}-h`;
   const restId = `${id}-rest`;
-  const note = <p className="muted recap-note">{tr("recapNote")}</p>;
+  // Spec 36 B6: how the summaries are put together is an explanation, so it lives behind the
+  // "?" ("Jak to działa" → Podsumowania), not in a sentence under the card.
+  const note = (
+    <p className="recap-note">
+      <HelpLink entry="summaries" />
+    </p>
+  );
   return (
     <section className="section" aria-labelledby={heading}>
       <div className="card recap">

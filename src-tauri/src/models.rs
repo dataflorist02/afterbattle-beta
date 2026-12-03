@@ -2034,6 +2034,24 @@ pub struct DiagnosticTrackerStatus {
     pub client_region: Option<String>,
 }
 
+/// How long the stages of one live import took (spec 36 A2). Offsets count from the game's last
+/// write to the replay file; numbers only, no file, map or tank.
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticImportTiming {
+    /// The file event (or, without one, the first scan that saw the file).
+    pub detected_after_ms: i64,
+    /// The start of reading the file.
+    pub read_after_ms: i64,
+    /// Reading and parsing the file.
+    pub parse_ms: i64,
+    /// Storing the battle.
+    pub store_ms: i64,
+    /// The `data-changed` event sent to the window.
+    pub data_changed_after_ms: i64,
+}
+
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -2087,6 +2105,9 @@ pub struct DiagnosticReport {
     pub challenge_last_error_code: Option<String>,
     pub database: DatabaseDiagnostics,
     pub recent_error_codes: Vec<String>,
+    /// The last live imports, the newest first (spec 36 A2).
+    #[serde(default)]
+    pub recent_imports: Vec<DiagnosticImportTiming>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]

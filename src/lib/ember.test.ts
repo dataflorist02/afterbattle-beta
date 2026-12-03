@@ -1,21 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   FULL_HEAT_PERCENT,
-  SPARKS_MAX,
-  SPARKS_MIN,
+  STEEL_HOT_PERCENT,
+  STEEL_STATES,
   USUAL_PERCENT,
   heatAgainst,
   heatOf,
   heatProps,
-  sparkCount,
+  steelState,
 } from "./ember";
 
 describe("temperature against the player's own average (spec 33 §2)", () => {
-  it("keeps the thresholds of the spec: ±5% as usual, full heat at ±30%, sparks 3 to 18", () => {
+  it("keeps the thresholds of the spec: ±5% as usual, full heat at ±30%", () => {
     expect(USUAL_PERCENT).toBe(5);
     expect(FULL_HEAT_PERCENT).toBe(30);
-    expect(SPARKS_MIN).toBe(3);
-    expect(SPARKS_MAX).toBe(18);
   });
 
   it("is as usual strictly inside ±5%", () => {
@@ -58,21 +56,6 @@ describe("temperature against the player's own average (spec 33 §2)", () => {
     expect(heatAgainst(null, 1_000)).toBeNull();
   });
 
-  it("throws sparks on the session card only when warmer: 3 at +5% up to 18 at +30%", () => {
-    expect(sparkCount(heatOf(5))).toBe(3);
-    expect(sparkCount(heatOf(17.5))).toBe(11);
-    expect(sparkCount(heatOf(30))).toBe(18);
-    expect(sparkCount(heatOf(300))).toBe(18);
-    expect(sparkCount(heatOf(4.99))).toBe(0);
-    expect(sparkCount(heatOf(-30))).toBe(0);
-    expect(sparkCount(null)).toBe(0);
-    for (let change = 5; change <= 30; change += 0.5) {
-      const count = sparkCount(heatOf(change));
-      expect(count).toBeGreaterThanOrEqual(SPARKS_MIN);
-      expect(count).toBeLessThanOrEqual(SPARKS_MAX);
-    }
-  });
-
   it("hands the temperature to CSS as an attribute and the intensity as a custom property", () => {
     expect(heatProps(heatOf(17.5))).toEqual({
       "data-temp": "warmer",
@@ -80,5 +63,45 @@ describe("temperature against the player's own average (spec 33 §2)", () => {
     });
     expect(heatProps(heatOf(0))).toEqual({ "data-temp": "usual", style: { "--heat": "0" } });
     expect(heatProps(null)).toEqual({});
+  });
+});
+
+describe("the session card's state of steel (spec 36 B8)", () => {
+  it("keeps the seven states and their thresholds", () => {
+    expect(STEEL_STATES).toEqual(["glowing", "hot", "warm", "clean", "cool", "frosted", "frozen"]);
+    expect(STEEL_HOT_PERCENT).toBe(15);
+    expect(USUAL_PERCENT).toBe(5);
+    expect(FULL_HEAT_PERCENT).toBe(30);
+  });
+
+  it.each([
+    [300, "glowing"],
+    [30, "glowing"],
+    [29.99, "hot"],
+    [15, "hot"],
+    [14.99, "warm"],
+    [5, "warm"],
+    [4.99, "clean"],
+    [0, "clean"],
+    [-4.99, "clean"],
+    [-5, "cool"],
+    [-14.99, "cool"],
+    [-15, "frosted"],
+    [-29.99, "frosted"],
+    [-30, "frozen"],
+    [-95, "frozen"],
+  ] as const)("a session at %s%% is %s", (change, state) => {
+    expect(steelState(heatOf(change))).toBe(state);
+  });
+
+  it("is clean steel without a temperature (no reference, or fewer than three battles)", () => {
+    expect(steelState(null)).toBe("clean");
+  });
+
+  it("keeps the word in three steps: every state says warmer, as usual or cooler", () => {
+    const word = (change: number) => heatOf(change)?.temperature;
+    for (const change of [5, 14.99, 15, 29.99, 30, 80]) expect(word(change)).toBe("warmer");
+    for (const change of [-4.99, 0, 4.99]) expect(word(change)).toBe("usual");
+    for (const change of [-5, -15, -30, -80]) expect(word(change)).toBe("cooler");
   });
 });

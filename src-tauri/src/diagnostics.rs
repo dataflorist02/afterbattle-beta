@@ -9,7 +9,7 @@ use crate::{
 };
 
 pub const RELEASE_CHANNEL: &str = "public_beta";
-pub const DIAGNOSTIC_SCHEMA_VERSION: u32 = 3;
+pub const DIAGNOSTIC_SCHEMA_VERSION: u32 = 4;
 
 fn parser_state(value: &ParserState) -> String {
     match value {
@@ -168,6 +168,8 @@ pub fn build_report(
             .map(str::to_owned),
         database: database.diagnostics_read_only()?,
         recent_error_codes: safe_error_codes(source, expected, vehicle_classes),
+        // Filled by the command from the running tracker.
+        recent_imports: Vec::new(),
     })
 }
 
@@ -311,5 +313,12 @@ mod tests {
         );
         assert_eq!(report.database.sessions, 0);
         assert_eq!(report.database.replay_files, 0);
+        // Spec 36 A2: the list of the last imports is always there (the command fills it).
+        assert!(report.recent_imports.is_empty());
+        assert!(
+            serde_json::to_string(&report)
+                .unwrap()
+                .contains("\"recentImports\":[]")
+        );
     }
 }

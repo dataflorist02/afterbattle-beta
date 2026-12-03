@@ -1,6 +1,7 @@
 export type Language = "pl" | "en";
 export type Tone = "positive" | "warning" | "neutral";
 export type { Confidence } from "./api/generated/Confidence";
+export type { DiagnosticImportTiming } from "./api/generated/DiagnosticImportTiming";
 export type { SourceKind } from "./api/generated/SourceKind";
 export type { DataQuality } from "./api/generated/DataQuality";
 export type { BattleOutcome } from "./api/generated/BattleOutcome";

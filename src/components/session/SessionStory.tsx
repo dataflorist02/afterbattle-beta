@@ -1,126 +1,72 @@
 /**
- * Map-led parts of the Session screen (E5-flare §2, mockup `Mapy-Sesja.dc.html`): the header on
- * the best battle's map with the headline sentence and the numbers, the battle-by-battle strip
- * and the session moments. Every rule comes from `get_session_story` (Rust, deterministic).
+ * Parts of the Session screen: the header (since spec 36 a plate of steel with the session's
+ * facts and numbers), the battle-by-battle strip on the battles' maps (E5-flare §2) and the
+ * session moments. The moments' rules come from `get_session_story` (Rust, deterministic).
  */
 import { useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useLanguage } from "../../i18n/language";
-import type { UiKey } from "../../i18n/ui";
 import { formatNumber, formatPercent } from "../../lib/format";
-import type { Battle, BattleOutcome, SessionHeadline, SessionMoment } from "../../types";
+import type { Battle, BattleOutcome, SessionMoment } from "../../types";
 import { outcomeKey } from "../BattleTable";
 import { MapBackdrop } from "../MapBackdrop";
 import { useTankLabel } from "../TankName";
 import { cascadeIndex, prefersReducedMotion, useFlip, type Direction } from "../../lib/motion";
-import { heatProps, type Heat } from "../../lib/ember";
-import { EmberHeat, EmberNumber, EmberSweep, Sparks, TemperatureWord } from "../Ember";
+import type { Heat } from "../../lib/ember";
+import { EmberHeat, EmberNumber, EmberSweep } from "../Ember";
+import { SteelCard } from "../SteelCard";
+import { Facts } from "../ui";
 import { HelpLink } from "../HelpLink";
-import { OpenHint } from "../ui";
 
-type Translate = (key: UiKey, params?: Record<string, string | number>) => string;
-
-/** The headline sentence; the percent is returned apart so it can carry the accent. */
-export function headlineParts(
-  headline: SessionHeadline | null,
-  fallback: string,
-  tr: Translate,
-): { before: string; accent: string | null; after: string } {
-  if (!headline) return { before: fallback, accent: null, after: "" };
-  switch (headline.kind) {
-    case "strong":
-    case "tough": {
-      const key: UiKey = headline.kind === "strong" ? "headlineStrong" : "headlineTough";
-      const [before, after] = tr(key, { percent: "\u0000" }).split("\u0000");
-      const accent = tr(headline.kind === "strong" ? "headlineHigher" : "headlineLower", {
-        percent: headline.percent ?? 0,
-      });
-      return { before, accent, after: after ?? "" };
-    }
-    case "calm":
-      return { before: tr("headlineCalm"), accent: null, after: "" };
-    default:
-      return {
-        before: tr("headlineNeutral", { battles: headline.battles }),
-        accent: null,
-        after: "",
-      };
-  }
+/** A number and its short label under the card's figures (spec 36 B6): never a sentence. */
+export interface CardNote {
+  value: string;
+  label: string;
 }
 
+/**
+ * The header of the Session screen (spec 36 B6, B8): a plate of steel in the state of the
+ * session's temperature, the session's day as the title, its facts under it and the numbers.
+ * The map of the best battle is no longer behind it, and nothing judges the session.
+ */
 export function SessionHero({
-  mapKey,
-  mapName,
-  meta,
-  headline,
-  fallbackTitle,
+  title,
+  facts,
   figures,
-  notes,
-  action,
-  notesId,
+  note = null,
+  noteId,
   heat = null,
 }: {
-  mapKey: string | null;
-  mapName: string | null;
-  meta: ReactNode;
-  headline: SessionHeadline | null;
-  fallbackTitle: string;
+  /** "Wczorajsza sesja". */
+  title: string;
+  /** The hours, the battles and the temperature (`SessionFacts`). */
+  facts: ReactNode;
   figures: ReactNode;
-  notes: string[];
-  action: ReactNode;
-  /** Lets a summary reference highlight the damage note (spec 30 §8). */
-  notesId?: string;
-  /** Spec 33 §3: the session against the own average warms or cools the card, with sparks. */
+  /** The damage against the own average, or what the comparison still needs. */
+  note?: CardNote | null;
+  /** Lets a summary reference point at the damage note (spec 30 §8). */
+  noteId?: string;
+  /** The session's temperature (mean r − 1); null below three battles or without an average. */
   heat?: Heat | null;
 }) {
-  const { tr } = useLanguage();
-  const parts = headlineParts(headline, fallbackTitle, tr);
-  const temperature = heatProps(heat);
   return (
-    <MapBackdrop
-      as="section"
-      mapKey={mapKey}
-      width={1400}
-      className={
-        heat ? "flare-hero session-flare-hero ember-tinted" : "flare-hero session-flare-hero"
-      }
-      aria-labelledby="session-headline"
-      label={mapKey ? tr("bestMapBackground", { map: mapName ?? mapKey }) : undefined}
-      data-temp={temperature["data-temp"]}
-      style={temperature.style}
-    >
-      <Sparks heat={heat} />
-      <div className="flare-hero-text">
-        <div className="flare-hero-meta">
-          {meta}
-          {heat && (
-            <p>
-              <TemperatureWord heat={heat} />
-            </p>
-          )}
-        </div>
+    <SteelCard heat={heat} className="session-card" aria-labelledby="session-headline">
+      <div className="steel-card-text">
         <h1 id="session-headline" className="flare-headline">
-          {parts.before}
-          {parts.accent && <span className="flare-accent">{parts.accent}</span>}
-          {parts.after}
+          {title}
         </h1>
+        {facts}
       </div>
-      <div className="flare-figures">
-        {figures}
-        <div className="flare-hero-action">{action}</div>
-      </div>
-      {notes.length > 0 && (
-        <div id={notesId} className="flare-hero-notes">
-          {notes.map((note, index) => (
-            <p key={note}>
-              {note}
-              {/* Spec 33 §4: how the average is counted lives in "Jak to działa". */}
-              {index === 0 && <HelpLink entry="average" />}
-            </p>
-          ))}
-        </div>
+      {figures && <div className="flare-figures">{figures}</div>}
+      {note && (
+        <Facts id={noteId} className="card-note">
+          <span className="card-note-value">{note.value}</span>
+          <span>{note.label}</span>
+          {/* Spec 33 §4: how the average is counted lives in "Jak to działa". */}
+          <HelpLink entry="average" />
+        </Facts>
       )}
-    </MapBackdrop>
+    </SteelCard>
   );
 }
 
@@ -259,7 +205,6 @@ export function BattleStrip({
                     {tank.short}
                   </span>
                 </span>
-                <OpenHint />
               </MapBackdrop>
             </li>
           );

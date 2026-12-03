@@ -9,9 +9,6 @@ import type { CSSProperties } from "react";
 export const USUAL_PERCENT = 5;
 /** The intensity grows linearly up to ±30% and stays the same beyond it. */
 export const FULL_HEAT_PERCENT = 30;
-/** Sparks on the session card only: 3 at +5%, 18 at +30% and more. */
-export const SPARKS_MIN = 3;
-export const SPARKS_MAX = 18;
 
 export type Temperature = "cooler" | "usual" | "warmer";
 
@@ -44,10 +41,36 @@ export function heatAgainst(
   return heatOf(Math.round((value / average - 1) * 100 * 1e6) / 1e6);
 }
 
-/** Sparks over the session card: none unless warmer, then 3 to 18 by the intensity. */
-export function sparkCount(heat: Heat | null): number {
-  if (heat?.temperature !== "warmer") return 0;
-  return Math.round(SPARKS_MIN + (SPARKS_MAX - SPARKS_MIN) * heat.intensity);
+/**
+ * The session card as a plate of steel (spec 36 B8): seven states from the session's
+ * temperature (mean r − 1). The word stays in three steps (`Heat.temperature`); the states only
+ * choose the picture.
+ */
+export const STEEL_STATES = [
+  "glowing",
+  "hot",
+  "warm",
+  "clean",
+  "cool",
+  "frosted",
+  "frozen",
+] as const;
+export type SteelState = (typeof STEEL_STATES)[number];
+/** Between "warm / cool" and "hot / frosted": ±15%. The outer steps start at ±30%. */
+export const STEEL_HOT_PERCENT = 15;
+
+/**
+ * The state of the session card: glowing from +30%, hot from +15%, warm from +5%, clean steel
+ * inside ±5% (and without a temperature), cool from −5%, frosted from −15%, frozen from −30%.
+ * A boundary belongs to the state farther from zero, as ±5% does in `heatOf`.
+ */
+export function steelState(heat: Heat | null): SteelState {
+  if (!heat || heat.temperature === "usual") return "clean";
+  const size = Math.abs(heat.change);
+  const step = size >= FULL_HEAT_PERCENT ? 2 : size >= STEEL_HOT_PERCENT ? 1 : 0;
+  return heat.temperature === "warmer"
+    ? (["warm", "hot", "glowing"] as const)[step]
+    : (["cool", "frosted", "frozen"] as const)[step];
 }
 
 /**

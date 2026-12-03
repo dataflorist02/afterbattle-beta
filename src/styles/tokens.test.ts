@@ -175,8 +175,10 @@ describe("Overview's best battle block (E14 polish, point 4)", () => {
     expect(rule(".overview-best-label")).toMatch(/font-size: 13px;[\s\S]*color: var\(--text-2\);/);
     expect(rule(".overview-best-value")).toMatch(/font-size: 36px;/);
     expect(rule(".overview-best-map")).toMatch(/font-size: 13px;/);
-    // The card's body aligns its children at the bottom: the block ends on the labels' line.
-    expect(rule(".overview-session-body")).toMatch(/align-items: flex-end;/);
+    // Spec 36 B8: the block is the last of the card's figures and ends on their labels' line;
+    // on the plate its label takes one of the two colours the contrast test counts with.
+    expect(rule(".flare-figures")).toMatch(/align-items: last baseline;/);
+    expect(rule(".steel-card .overview-best-label")).toMatch(/color: var\(--text-soft\);/);
   });
 });
 
@@ -303,13 +305,17 @@ describe("motion (E5-flare §7a)", () => {
         expect(property).toMatch(/^(transform|opacity)$/);
   });
 
-  it("never loops an animation, except the loading pulse and the breath of the hot spot", () => {
+  it("never loops an animation, except the loading pulse, the hot spot and the steel card", () => {
     // Spec 29 §5: with no progress to show, the ember at the base pulses calmly (opacity only).
     const pulse = "animation: ember-pulse var(--motion-pulse) var(--ease-in-out) infinite;";
     // Spec 33 §5: no loop but the one breath of the hot spot (opacity of its layer).
     const breath = "animation: ember-breathe var(--ember-breathe) var(--ease-in-out) infinite;";
+    // Spec 36 B8 (author, rc.5): the session card adds two loops of its own: the glow of a hot
+    // plate (opacity) and the glints of a frosted one (opacity and scale, in place).
+    const steelPulse = "animation: steel-pulse var(--steel-pulse) var(--ease-in-out) infinite;";
+    const steelGlint = "animation: steel-glint var(--steel-glint) var(--ease-in-out) infinite;";
     expect(tokens).toMatch(/--motion-pulse:\s*1600ms;/);
-    expect(base.split("infinite")).toHaveLength(3);
+    expect(base.split("infinite")).toHaveLength(5);
     expect(base).toMatch(
       /\.loading-pulse \.loading-hot \{\s*animation: ember-pulse var\(--motion-pulse\) var\(--ease-in-out\) infinite;/,
     );
@@ -317,7 +323,7 @@ describe("motion (E5-flare §7a)", () => {
       /\.ember-breath \{[^}]*animation: ember-breathe var\(--ember-breathe\) var\(--ease-in-out\) infinite;/,
     );
     for (const [, value] of base.matchAll(/animation:\s*([^;]+);/g))
-      if (![pulse, breath].includes(`animation: ${value};`))
+      if (![pulse, breath, steelPulse, steelGlint].includes(`animation: ${value};`))
         expect(value).not.toMatch(/infinite|alternate/);
   });
 
@@ -741,7 +747,7 @@ describe("Żar motion (spec 33 §1, §2)", () => {
     expect(frames("ember-sweep")).toMatch(/opacity/);
   });
 
-  it("heats a changed number after its count, flashes a completed goal, raises sparks once", () => {
+  it("heats a changed number after its count and flashes a completed goal", () => {
     expect(rule(".ember-heat")).toMatch(
       /animation:\s*ember-heat var\(--ember-heat\) var\(--ease-out\) var\(--motion-count\) both;/,
     );
@@ -749,9 +755,9 @@ describe("Żar motion (spec 33 §1, §2)", () => {
       // Spec 35 P20: the shared confirmation tokens (the same 1400 ms and ease-out).
       /animation:\s*ember-flash var\(--feedback-flash\) var\(--feedback-ease\) both;/,
     );
-    expect(rule(".ember-spark")).toMatch(/animation:\s*ember-spark var\(--ember-heat\)/);
-    for (const name of ["ember-heat", "ember-flash", "ember-spark"])
-      expect(frames(name), name).toMatch(/opacity/);
+    // Spec 36 B8: the sparks over a warmer session card are gone.
+    expect(base).not.toMatch(/ember-spark/);
+    for (const name of ["ember-heat", "ember-flash"]) expect(frames(name), name).toMatch(/opacity/);
   });
 
   it("keeps the breath still while the window is in the background (the game in front)", () => {
@@ -760,8 +766,8 @@ describe("Żar motion (spec 33 §1, §2)", () => {
     );
   });
 
-  it("has no sparks and no motion with reduced motion; temperature and the still glow stay", () => {
-    expect(reduced).toMatch(/\.ember-sparks\s*\{\s*display:\s*none;\s*\}/);
+  it("has no glints and no motion with reduced motion; temperature and the still glow stay", () => {
+    expect(reduced).toMatch(/\.steel-glints\s*\{\s*display:\s*none;\s*\}/);
     expect(reduced).toMatch(/animation:\s*none\s*!important/);
     expect(reduced).not.toMatch(/data-temp|\.ember-hot|\.ember-figure/);
     // The number's glow stands still, half lit, instead of breathing.

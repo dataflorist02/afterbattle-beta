@@ -1,0 +1,12 @@
+export const SEED: number;
+export const WIDTH: number;
+export const HEIGHT: number;
+export const STATES: readonly string[];
+export const TEXT_ZONE: number;
+export const HEAT: Record<string, { reach: number; peak: number }>;
+export const FROST: Record<string, { start: number; cover: number }>;
+export function renderState(state: string): Uint8Array;
+export function encodePng(pixels: Uint8Array, width?: number, height?: number): Uint8Array;
+export function decodePng(file: Uint8Array): { width: number; height: number; pixels: Uint8Array };
+export function luminance(r: number, g: number, b: number): number;
+export function fileName(state: string): string;

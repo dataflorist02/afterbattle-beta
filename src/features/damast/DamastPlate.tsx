@@ -7,8 +7,9 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "../../lib/motion";
+import { noteDamast } from "./diagnostics";
 import { renderStill } from "./engine";
-import { whenInFront } from "./front";
+import { whenInFront, windowInFront } from "./front";
 import { createGlPlate, openGl, type GlPlate } from "./gl";
 import { FORGE_MS, PLATE_HEIGHT, PLATE_WIDTH } from "./pattern";
 import type { PlateBattle } from "./stats";
@@ -87,6 +88,12 @@ export function DamastPlate({
   const { width, height, fieldHeight } = deviceSize(cssWidth, cssHeight);
   const battles = JSON.stringify(plate);
 
+  // Spec 36 A1: the moment forging started. The drawing effect runs again whenever the plate's
+  // size changes (the first layout, a resized window); a forge underway then goes on from this
+  // moment instead of ending or starting again.
+  const forgeStarted = useRef<number | null>(null);
+  const mounted = useRef(false);
+
   useEffect(() => {
     if (path !== "webgl2") return;
     const canvas = glCanvas.current;
@@ -107,19 +114,28 @@ export function DamastPlate({
     const finish = () => {
       drawn?.draw(1);
       forged.current = true;
+      forgeStarted.current = null;
       setState("ready");
       ready.current?.();
     };
     if (forged.current || prefersReducedMotion()) {
+      // A plate that finished forging on this screen keeps the line of its forge.
+      if (!forged.current || !forge)
+        noteDamast({
+          path: "webgl2",
+          forge: "skipped",
+          reason: forged.current ? "already_forged" : "reduced_motion",
+        });
       finish();
       return () => drawn?.dispose();
     }
     let request = 0;
-    let underway = false;
-    const stopWaiting = whenInFront(() => {
-      underway = true;
+    const run = () => {
+      const resumed = forgeStarted.current !== null;
+      const started = forgeStarted.current ?? performance.now();
+      forgeStarted.current = started;
+      noteDamast({ path: "webgl2", forge: "started", reason: null });
       setState("forging");
-      const started = performance.now();
       const step = (now: number) => {
         const progress = (now - started) / FORGE_MS;
         if (progress >= 1) {
@@ -129,21 +145,40 @@ export function DamastPlate({
         drawn?.draw(Math.max(0, progress));
         request = requestAnimationFrame(step);
       };
-      drawn?.draw(0);
+      drawn?.draw(resumed ? Math.max(0, (performance.now() - started) / FORGE_MS) : 0);
       request = requestAnimationFrame(step);
-    });
+    };
+    let stopWaiting = () => {};
+    // A forge underway goes on at once; a new one waits for the window to be in front.
+    if (forgeStarted.current !== null) run();
+    else {
+      if (!windowInFront())
+        noteDamast({ path: "webgl2", forge: "waiting", reason: "waiting_for_front" });
+      stopWaiting = whenInFront(run);
+    }
     return () => {
       stopWaiting();
       cancelAnimationFrame(request);
       drawn?.dispose();
-      // Spec 35 D18: a forge cut off half-way (another screen, a resize) counts as finished:
-      // the next visit shows the finished plate instead of forging it again from the start.
-      if (underway && !forged.current) {
-        forged.current = true;
-        ready.current?.();
-      }
     };
-  }, [path, width, height, fieldHeight, battles]);
+  }, [path, width, height, fieldHeight, battles, forge]);
+
+  // Spec 35 D18: a forge cut off by leaving the screen counts as finished: the next visit shows
+  // the finished plate instead of forging it again from the start. Only a real unmount counts
+  // (spec 36 A1): a new size, or the repeated effects of React's StrictMode, set `mounted` again
+  // before the check runs.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (mounted.current || forgeStarted.current === null || forged.current) return;
+        forged.current = true;
+        forgeStarted.current = null;
+        ready.current?.();
+      });
+    };
+  }, []);
 
   useEffect(() => {
     if (path !== "still") return;
@@ -160,6 +195,7 @@ export function DamastPlate({
         image.data.set(response.pixels);
         context.putImageData(image, 0, 0);
         forged.current = true;
+        noteDamast({ path: "still", forge: "skipped", reason: "no_webgl2" });
         setState("ready");
         ready.current?.();
       },

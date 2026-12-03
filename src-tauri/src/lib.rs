@@ -1420,6 +1420,7 @@ async fn get_diagnostics(language: String, app: AppHandle) -> CommandResult<Stri
             Utc::now().timestamp_millis(),
         )
         .map_err(CommandError::from)?;
+        report.recent_imports = state.tracker.recent_import_timings();
         for code in state
             .startup_error_code
             .iter()

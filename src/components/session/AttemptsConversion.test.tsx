@@ -5,6 +5,7 @@ import {
   contributingLabel,
   zeroDenominatorMessage,
 } from "./AttemptsConversion";
+import { DataVersionContext } from "../../app/dataVersion";
 import { expectNoGluedNumbers } from "../../test/glued";
 import type { AttemptsConversionReport } from "../../types";
 import { plain } from "../../test/text";
@@ -146,7 +147,7 @@ describe("AttemptsConversionPanel v2", () => {
   });
   it("renders the three-step funnel without a false penetration zero", async () => {
     const { container } = render(<AttemptsConversionPanel language="en" sessionId="session-a" />);
-    expect(await screen.findByText(/Supported context: 1 of 1 battles/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 of 1 battles in the analysis/)).toBeInTheDocument();
     const funnel = screen.getByRole("list", { name: "Shots 10, hits 6, penetrations 0" });
     const steps = Array.from(funnel.querySelectorAll(".funnel-step")).map((step) =>
       Array.from(step.querySelectorAll("p")).map((line) => line.textContent),
@@ -158,10 +159,37 @@ describe("AttemptsConversionPanel v2", () => {
     ]);
     expect(screen.getByText("60% hit")).toBeInTheDocument();
     expect(screen.getByText("no rate")).toBeInTheDocument();
+    // Spec 36 B6: three numbers with their labels, each its own element.
     expect(
-      screen.getByText("Team hits: 0 · Explosion hits: 1 · Damage: 2,000"),
-    ).toBeInTheDocument();
+      [...container.querySelectorAll(".conversion-facts .fact-count")].map(
+        (fact) => fact.textContent,
+      ),
+    ).toEqual(["0 Team hits", "1 Explosion hits", "2,000 Damage"]);
     expectNoGluedNumbers(container);
+  });
+
+  it("reloads with a new data version and keeps the numbers on screen meanwhile (spec 36 A3)", async () => {
+    const panel = (version: number) => (
+      <DataVersionContext.Provider value={version}>
+        <AttemptsConversionPanel language="pl" sessionId="session-a" />
+      </DataVersionContext.Provider>
+    );
+    mocks.attemptsConversionSession.mockResolvedValue(contributingReport(3));
+    const { rerender } = render(panel(1));
+    expect(await screen.findAllByText("z 3 bitew", { exact: false })).not.toHaveLength(0);
+    expect(mocks.attemptsConversionSession).toHaveBeenCalledTimes(1);
+
+    // A battle arrives: the new report is asked for, the old one stays until it is in.
+    let answer: (value: AttemptsConversionReport) => void = () => undefined;
+    mocks.attemptsConversionSession.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    rerender(panel(2));
+    await waitFor(() => expect(mocks.attemptsConversionSession).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getAllByText("z 3 bitew", { exact: false })).not.toHaveLength(0);
+    answer(contributingReport(4));
+    expect(await screen.findAllByText("z 4 bitew", { exact: false })).not.toHaveLength(0);
   });
 
   it("never glues a number to its label, in Polish either", async () => {

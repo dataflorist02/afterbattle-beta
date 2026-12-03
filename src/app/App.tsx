@@ -8,6 +8,7 @@ import { UpdateWelcome, Welcome } from "../components/Welcome";
 import { useAsync } from "../hooks/useAsync";
 import { useLanguage } from "../i18n/language";
 import { LOADING_DELAY_MS, hasSessions, importFraction, loadingNeeded } from "../lib/loading";
+import { noteDataChanged, noteSnapshot } from "../lib/refreshLog";
 import { startPage } from "../lib/start";
 import { BattlePage } from "../pages/BattlePage";
 import { GoalsPage } from "../pages/GoalsPage";
@@ -85,6 +86,8 @@ function AppContent() {
           setEndedSessionId(event.payload.sessionId);
           reload();
         } else {
+          // Spec 36 A2: Diagnostics times the refresh from this event.
+          noteDataChanged();
           reload();
         }
       }),
@@ -120,6 +123,9 @@ function AppContent() {
     value: 0,
   });
   if (snapshot && snapshot !== version.of) setVersion({ of: snapshot, value: version.value + 1 });
+  useEffect(() => {
+    if (snapshot) noteSnapshot();
+  }, [snapshot]);
   const progress =
     importProgress ??
     (snapshot?.sourceStatus.importProgress

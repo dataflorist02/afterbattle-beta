@@ -3,13 +3,14 @@
  * week, this week against the four before, last week's result. Rules come from Rust
  * (`get_weekly_report`); win rate is context only, never a goal (D12).
  */
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 import { useLanguage } from "../i18n/language";
 import type { UiKey } from "../i18n/ui";
 import { formatNumber, formatPercent } from "../lib/format";
+import { countOf } from "../lib/plural";
 import type { Language, WeeklyGoal, WeeklyIndicator, WeeklyReport } from "../types";
 import { useTankLabel } from "./TankName";
-import { VehicleImage } from "./ui";
+import { Facts, VehicleImage } from "./ui";
 import { EmberFlash, EmberNumber, EmberSweep } from "./Ember";
 import { HelpLink } from "./HelpLink";
 
@@ -179,14 +180,11 @@ function range(values: (number | null)[], format: (value: number) => string): st
 export function WeeklyReportView({
   report,
   xvmOn,
-  summary = null,
   hotKey = null,
   completed = NO_GOALS,
 }: {
   report: WeeklyReport;
   xvmOn: boolean;
-  /** The week's summary card (spec 30 §2), right under the header. */
-  summary?: ReactNode;
   /** Spec 33 §3: `goal:<kind>` of the goal closest to completion, if it is a weekly goal. */
   hotKey?: string | null;
   /** Kinds of the goals completed while the screen is open. */
@@ -205,15 +203,13 @@ export function WeeklyReportView({
       <header className="page-header">
         <div className="section">
           <h1 className="page-title">{tr("weeklyTitle")}</h1>
-          <p id="recap-target-week-battles" className="muted">
-            {tr("weeklySubtitle", {
-              range: weekRange(report.weekStart, report.weekEnd, language),
-              battles: report.battles,
-            })}
-          </p>
+          {/* Spec 36 B6: the dates and the battles, each on its own; no "do tej pory". */}
+          <Facts id="recap-target-week-battles">
+            <span>{weekRange(report.weekStart, report.weekEnd, language)}</span>
+            <span>{countOf(report.battles, "bitwa", language)}</span>
+          </Facts>
         </div>
       </header>
-      {summary}
       {report.goals.length === 0 ? (
         <p className="muted">{tr("weeklyNoGoals")}</p>
       ) : (
@@ -300,13 +296,21 @@ export function WeeklyReportView({
         {(report.challenges.completed > 0 ||
           report.challenges.failed > 0 ||
           report.challenges.abandoned > 0) && (
-          <p id="recap-target-challenges" className="muted">
-            {tr("weeklyChallenges", {
-              completed: report.challenges.completed,
-              failed: report.challenges.failed,
-              abandoned: report.challenges.abandoned,
-            })}
-          </p>
+          // Spec 36 B6: a label, then three numbers with their labels.
+          <Facts id="recap-target-challenges">
+            <span>{tr("weeklyChallenges")}</span>
+            {(
+              [
+                ["weeklyChallengesCompleted", report.challenges.completed],
+                ["weeklyChallengesFailed", report.challenges.failed],
+                ["weeklyChallengesAbandoned", report.challenges.abandoned],
+              ] as const
+            ).map(([label, value]) => (
+              <span key={label} className="fact-count">
+                <span className="num">{formatNumber(value, language)}</span> {tr(label)}
+              </span>
+            ))}
+          </Facts>
         )}
       </section>
     </>

@@ -246,6 +246,14 @@
   --ember-heat: 1600ms;
   --ember-sweep: 520ms;
   --ember-breathe: 4200ms;
+  /* Spec 36 B8: the session card as a plate of steel. The cross-fade between two states, the
+     pulse of a hot plate's glow and the cycle in which a frosted plate's crystals glint. */
+  --steel-fade: 2000ms;
+  --steel-pulse: 5200ms;
+  --steel-glint: 9000ms;
+  --steel-glint-gap: 1700ms;
+  --steel-plate: #171e2c;
+  --frost-glint: #e6eefb;
   --ember-flash: 1400ms;
   /* Spec 35 P20: every confirmation (a saved setting, a saved card, a completed goal) flashes
      with this one time and this one curve. */

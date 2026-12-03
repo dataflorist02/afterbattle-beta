@@ -7,20 +7,19 @@
  */
 import { api } from "../api";
 import { useDataVersion } from "../app/dataVersion";
-import { MapBackdrop } from "../components/MapBackdrop";
+import { SessionFacts } from "../components/session/SessionFacts";
+import { SteelCard } from "../components/SteelCard";
 import { useTankLabel } from "../components/TankName";
-import { Card, OpenHint, VehicleImage } from "../components/ui";
+import { Card, CardOpen, Facts, OpenHint, VehicleImage } from "../components/ui";
 import { goalTitle } from "../components/WeeklyReport";
 import { useAsync } from "../hooks/useAsync";
 import { useLanguage } from "../i18n/language";
 import type { UiKey } from "../i18n/ui";
-import { formatNumber, formatPercent, formatTier, formatTime } from "../lib/format";
-import { sessionSentences } from "../lib/recap/session";
-import { capitalized, dayPart, relativeDay } from "../lib/dates";
+import { formatNumber, formatPercent, formatTier } from "../lib/format";
+import { capitalized, sessionDay } from "../lib/dates";
 import { countOf } from "../lib/plural";
-import { heatProps } from "../lib/ember";
 import { damastBestBattleId, damastHeat } from "../features/damast/stats";
-import { EmberNumber, TemperatureWord } from "../components/Ember";
+import { EmberNumber } from "../components/Ember";
 import { HelpLink } from "../components/HelpLink";
 import type { HowId } from "../lib/howItWorks";
 import type {
@@ -64,30 +63,38 @@ function battlesText(count: number, language: Language): string {
   return countOf(count, "bitwa", language);
 }
 
+/**
+ * A card of Overview (spec 36 B7): the whole card opens its screen. The button around the title
+ * covers the card; `opens` says to readers what it opens. No text link.
+ */
 function Block({
   id,
   title,
-  aside,
+  opens,
+  onOpen,
   help,
   children,
 }: {
   id: string;
   title: string;
-  aside?: React.ReactNode;
+  /** What the card opens, said to readers after the title ("Otwórz historię"). */
+  opens: string;
+  onOpen: () => void;
   /** Spec 33 §4: a "?" to the entry of "Jak to działa" instead of a sentence. */
   help?: HowId;
   children: React.ReactNode;
 }) {
   return (
-    <Card labelledBy={`${id}-h`} className="section overview-block">
+    <Card labelledBy={`${id}-h`} className="section overview-block opens">
       <div className="overview-head">
         <div className="title-with-help">
-          <h2 id={`${id}-h`} className="section-title">
-            {title}
+          <h2 className="section-title">
+            <CardOpen titleId={`${id}-h`} label={opens} onOpen={onOpen}>
+              {title}
+            </CardOpen>
           </h2>
           {help && <HelpLink entry={help} />}
         </div>
-        {aside}
       </div>
       {children}
     </Card>
@@ -152,7 +159,7 @@ export function OverviewPage({
   onOpenHistory: () => void;
   onOpenTanks: () => void;
 }) {
-  const { language, address, tr } = useLanguage();
+  const { language, tr } = useLanguage();
   const label = useTankLabel();
   const version = useDataVersion();
   const options = { keepData: true, refreshKey: version };
@@ -160,11 +167,6 @@ export function OverviewPage({
   const sessionId = session?.id ?? null;
   const summary = useAsync(
     () => (sessionId ? api.sessionSummary(sessionId) : Promise.resolve(null)),
-    [sessionId],
-    options,
-  );
-  const recap = useAsync(
-    () => (sessionId ? api.recap("session", sessionId).catch(() => null) : Promise.resolve(null)),
     [sessionId],
     options,
   );
@@ -207,33 +209,8 @@ export function OverviewPage({
   const bestId = damast.state.status === "ready" ? damastBestBattleId(damast.state.data) : null;
   const bestBattle = lastSession?.battles.find((view) => view.battle.arenaId === bestId)?.battle;
   const heat = damast.state.status === "ready" ? damastHeat(damast.state.data) : null;
-  const temperature = heatProps(heat);
-  const recapData = recap.state.status === "ready" ? recap.state.data : null;
-  const firstSentence =
-    language === "pl" && recapData?.kind === "session"
-      ? (sessionSentences(recapData, {
-          address,
-          tank: (key: string, name: string | null) => label(key, name).short,
-        })[0]?.text ?? null)
-      : null;
   const xvmOn = snapshot.advancedStatus.xvmEnabled;
   const sessionWn8 = xvmOn ? (lastSession?.wn8.value ?? null) : null;
-  // Spec 35 P9: the heading says the fact ("Wczoraj wieczorem, 6 bitew"); the card's name goes
-  // to the small line under it, with the hours.
-  const sessionHeading =
-    session &&
-    tr("ovSessionHeading", {
-      day: capitalized(relativeDay(session.startedAt, Date.now(), language)),
-      part: dayPart(session.startedAt, language),
-      battles: countOf(session.analyzedBattleCount, "bitwa", language),
-    });
-  const sessionTime =
-    session &&
-    tr("ovSessionTime", {
-      label: tr("ovLastSession"),
-      from: formatTime(session.startedAt, language),
-      to: formatTime(session.lastBattleAt ?? session.endedAt ?? session.startedAt, language),
-    });
 
   const trendReport = trends.state.status === "ready" ? trends.state.data : null;
   const trend = (name: string) =>
@@ -258,6 +235,8 @@ export function OverviewPage({
     );
   };
   const wn8 = trend("wn8");
+  // Spec 36 B6: the share of wins over the last 100 battles, under the session's wins.
+  const winRate = trend("win_rate")?.currentValue ?? null;
 
   const tableData = tables.state.status === "ready" ? tables.state.data : null;
   const byId = new Map((list ?? []).map((tank) => [tank.vehicleId, tank]));
@@ -295,97 +274,78 @@ export function OverviewPage({
         <h1 className="page-title">{tr("ovTitle")}</h1>
       </header>
       <div className="overview-grid">
-        {sessionId && (
-          <MapBackdrop
-            as="section"
-            mapKey={bestBattle?.mapKey ?? null}
-            width={1200}
-            className={
-              heat ? "flare-hero overview-session ember-tinted" : "flare-hero overview-session"
-            }
+        {session && (
+          // Spec 36 B8: the Session card's plate of steel in its calmer version; B7: the whole
+          // card opens the session (the heading's button covers it).
+          <SteelCard
+            heat={heat}
+            calm
+            className="overview-session opens"
             aria-label={tr("ovLastSession")}
-            data-temp={temperature["data-temp"]}
-            style={temperature.style}
-            label={
-              bestBattle?.mapKey
-                ? tr("bestMapBackground", { map: bestBattle.mapName ?? bestBattle.mapKey })
-                : undefined
-            }
           >
-            <div className="overview-head">
-              <div>
-                <h2 className="section-title">{sessionHeading ?? tr("ovLastSession")}</h2>
-                {sessionTime && (
-                  <p className="overview-session-time">
-                    {sessionTime}
-                    {heat && (
-                      <>
-                        {" · "}
-                        <TemperatureWord heat={heat} />
-                      </>
+            <div className="steel-card-text">
+              <h2 className="section-title">
+                <CardOpen label={tr("ovOpenSession")} onOpen={() => onOpenSession(session.id)}>
+                  {capitalized(sessionDay(session.startedAt, Date.now(), language))}
+                </CardOpen>
+              </h2>
+              <SessionFacts session={session} heat={heat} />
+            </div>
+            {lastSession && (
+              <div className="flare-figures overview-session-figures">
+                <div className="figure figure-main">
+                  <span className="num figure-value">
+                    {number(lastSession.metrics.averageDamage)}
+                  </span>
+                  <span className="figure-label">{tr("figureDamage")}</span>
+                </div>
+                <div className="figure">
+                  <span className="num figure-value">
+                    {tr("figureOf", {
+                      value: number(lastSession.metrics.wins),
+                      count: lastSession.metrics.outcomeSampleSize,
+                    })}
+                  </span>
+                  <span className="figure-label">{tr("figureWins")}</span>
+                  {/* Spec 36 B6: the wins in context, as a number and a label. */}
+                  {winRate !== null && (
+                    <span className="figure-note">
+                      {tr("ovWinsRecent", { percent: formatPercent(winRate, language) })}
+                    </span>
+                  )}
+                </div>
+                {sessionWn8 !== null && (
+                  <div className="figure">
+                    <span className="num figure-value">{number(sessionWn8)}</span>
+                    <span className="figure-label">{tr("sessionWn8")}</span>
+                  </div>
+                )}
+                {/* Spec 33 §3: the session's best battle, the screen's hot spot; E14 polish:
+                    the label above its damage, the map below. */}
+                {bestBattle && bestBattle.damage !== null && (
+                  <div className="overview-best ember-hot">
+                    <span className="overview-best-label">{tr("ovBestBattle")}</span>
+                    <EmberNumber
+                      hot
+                      className="num overview-best-value"
+                      text={number(bestBattle.damage)}
+                    />
+                    {bestBattle.mapName && (
+                      <span className="overview-best-map">{bestBattle.mapName}</span>
                     )}
-                  </p>
+                  </div>
                 )}
               </div>
-              <button type="button" className="link" onClick={() => onOpenSession(sessionId)}>
-                {tr("ovOpenSession")}
-              </button>
-            </div>
-            <div className="overview-session-body">
-              {lastSession && (
-                <div className="flare-figures overview-session-figures">
-                  <div className="figure figure-main">
-                    <span className="num figure-value">
-                      {number(lastSession.metrics.averageDamage)}
-                    </span>
-                    <span className="figure-label">{tr("figureDamage")}</span>
-                  </div>
-                  <div className="figure">
-                    <span className="num figure-value">
-                      {tr("figureOf", {
-                        value: number(lastSession.metrics.wins),
-                        count: lastSession.metrics.outcomeSampleSize,
-                      })}
-                    </span>
-                    <span className="figure-label">{tr("figureWins")}</span>
-                  </div>
-                  {sessionWn8 !== null && (
-                    <div className="figure">
-                      <span className="num figure-value">{number(sessionWn8)}</span>
-                      <span className="figure-label">{tr("sessionWn8")}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-              {firstSentence && <p className="overview-session-sentence">{firstSentence}</p>}
-              {/* Spec 33 §3: the session's best battle at the end of the card, the hot spot;
-                  E14 polish: the label above its damage, the map below. */}
-              {bestBattle && bestBattle.damage !== null && (
-                <div className="overview-best ember-hot">
-                  <span className="overview-best-label">{tr("ovBestBattle")}</span>
-                  <EmberNumber
-                    hot
-                    className="num overview-best-value"
-                    text={number(bestBattle.damage)}
-                  />
-                  {bestBattle.mapName && (
-                    <span className="overview-best-map">{bestBattle.mapName}</span>
-                  )}
-                </div>
-              )}
-            </div>
-          </MapBackdrop>
+            )}
+          </SteelCard>
         )}
 
         <div className="overview-row overview-row-wide">
           <Block
             id="ov-trends"
             title={tr("ovTrends")}
-            aside={
-              <button type="button" className="link" onClick={onOpenHistory}>
-                {tr("ovOpenHistory")}
-              </button>
-            }
+            opens={tr("ovOpenHistory")}
+            onOpen={onOpenHistory}
           >
             <p className="muted overview-note">{tr("ovTrendsNote")}</p>
             <div className="overview-trends">
@@ -402,15 +362,7 @@ export function OverviewPage({
             </div>
           </Block>
 
-          <Block
-            id="ov-goals"
-            title={tr("ovGoals")}
-            aside={
-              <button type="button" className="link" onClick={onOpenGoals}>
-                {tr("ovOpenGoals")}
-              </button>
-            }
-          >
+          <Block id="ov-goals" title={tr("ovGoals")} opens={tr("ovOpenGoals")} onOpen={onOpenGoals}>
             {judged.length === 0 ? (
               <p className="muted">{tr("ovGoalsNone")}</p>
             ) : (
@@ -449,11 +401,8 @@ export function OverviewPage({
             id="ov-tanks"
             title={tr("ovTanks")}
             help="players"
-            aside={
-              <button type="button" className="link" onClick={onOpenTanks}>
-                {tr("ovAllTanks")}
-              </button>
-            }
+            opens={tr("ovAllTanks")}
+            onOpen={onOpenTanks}
           >
             {bestRows.length === 0 ? (
               <p className="muted">{tr("ovBestNone")}</p>
@@ -494,17 +443,18 @@ export function OverviewPage({
                 })}
               </ul>
             )}
+            {/* Spec 36 B6: a label and three items, a name and a number each; no brackets, no
+                commas. */}
             {mostPlayed.length > 0 && (
-              <p className="muted overview-note">
-                {tr("ovMostPlayedLine", {
-                  tanks: mostPlayed
-                    .map(
-                      (tank) =>
-                        `${label(tank.vehicleKey, tank.tankName).short} (${number(tank.totalBattles)})`,
-                    )
-                    .join(", "),
-                })}
-              </p>
+              <Facts className="overview-most-played">
+                <span>{tr("ovMostPlayedLine")}</span>
+                {mostPlayed.map((tank) => (
+                  <span key={tank.vehicleId} className="fact-count">
+                    {label(tank.vehicleKey, tank.tankName).short}{" "}
+                    <span className="num">{number(tank.totalBattles)}</span>
+                  </span>
+                ))}
+              </Facts>
             )}
           </Block>
 
@@ -512,11 +462,8 @@ export function OverviewPage({
             id="ov-reference"
             title={tr("refTitle")}
             help="players"
-            aside={
-              <button type="button" className="link" onClick={onOpenTanks}>
-                {tr("ovOpenTanks")}
-              </button>
-            }
+            opens={tr("ovOpenTanks")}
+            onOpen={onOpenTanks}
           >
             {valueCells.length === 0 && progressCells.length === 0 ? (
               <p className="muted">{tr("ovBackgroundNone")}</p>

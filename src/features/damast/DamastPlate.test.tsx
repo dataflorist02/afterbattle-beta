@@ -1,7 +1,9 @@
 import { act, render } from "@testing-library/react";
 import { readFileSync } from "node:fs";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DamastPlate } from "./DamastPlate";
+import { damastDiagnostics } from "./diagnostics";
 import { FORGE_MS, renderPattern } from "./pattern";
 import { damastStats } from "./stats";
 import { fromSynthetic, type SyntheticSession } from "./synthetic";
@@ -277,7 +279,7 @@ describe("Damast worker (spec 34 §4)", () => {
 });
 
 describe("a forge left half-way (spec 35 D18)", () => {
-  it("counts as finished when the screen changes, so the next visit does not forge it again", () => {
+  it("counts as finished when the screen changes, so the next visit does not forge it again", async () => {
     const { gl } = fakeGl("ANGLE (NVIDIA GeForce, Direct3D11)");
     contexts(gl);
     const onReady = vi.fn();
@@ -289,10 +291,11 @@ describe("a forge left half-way (spec 35 D18)", () => {
     act(() => frames.shift()!(start + 0.5 * FORGE_MS));
     expect(onReady).not.toHaveBeenCalled();
     unmount();
+    await flush();
     expect(onReady).toHaveBeenCalledTimes(1);
   });
 
-  it("does not finish a forge that never started (the window was in the background)", () => {
+  it("does not finish a forge that never started (the window was in the background)", async () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(false);
     const { gl } = fakeGl("ANGLE (NVIDIA GeForce, Direct3D11)");
     contexts(gl);
@@ -301,6 +304,142 @@ describe("a forge left half-way (spec 35 D18)", () => {
       <DamastPlate plate={plate} forge label="Damast" onReady={onReady} />,
     );
     unmount();
+    await flush();
     expect(onReady).not.toHaveBeenCalled();
+  });
+});
+
+describe("forging survives the first layout (spec 36 A1)", () => {
+  /** A real window lays the plate out: its width is not the 940 px it starts with. */
+  function layout(width: number) {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+  }
+  /** Frames that a clean-up cancels never run, as in a browser. */
+  function cancellableFrames() {
+    const live = new Map<number, FrameRequestCallback>();
+    let next = 1;
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      live.set(next, callback);
+      return next++;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => live.delete(id));
+    return {
+      count: () => live.size,
+      run(at: number) {
+        const [id, callback] = [...live.entries()][0];
+        live.delete(id);
+        act(() => callback(at));
+      },
+    };
+  }
+
+  it("keeps forging when the measured width differs from the starting one", () => {
+    layout(1180);
+    const raf = cancellableFrames();
+    const { gl, progress } = fakeGl("ANGLE (NVIDIA GeForce, Direct3D11)");
+    contexts(gl);
+    const onReady = vi.fn();
+    const start = performance.now();
+    const { container } = render(
+      <DamastPlate plate={plate} forge label="Damast" onReady={onReady} height={360} />,
+    );
+    const element = container.querySelector(".damast-plate")!;
+    expect(container.querySelector("canvas")!.width).toBe(1180);
+    expect(element).toHaveAttribute("data-state", "forging");
+    expect(onReady).not.toHaveBeenCalled();
+    expect(progress).not.toContain(1);
+    expect(raf.count()).toBe(1);
+    raf.run(start + 0.5 * FORGE_MS);
+    expect(progress.at(-1)).toBeGreaterThan(0.4);
+    expect(progress.at(-1)).toBeLessThan(0.6);
+    raf.run(start + FORGE_MS + 50);
+    expect(progress.at(-1)).toBe(1);
+    expect(element).toHaveAttribute("data-state", "ready");
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on from the same moment when the window is resized half-way", () => {
+    const widths = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(940);
+    let resized: (() => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const raf = cancellableFrames();
+    const { gl, progress } = fakeGl("ANGLE (NVIDIA GeForce, Direct3D11)");
+    contexts(gl);
+    const onReady = vi.fn();
+    const start = performance.now();
+    render(<DamastPlate plate={plate} forge label="Damast" onReady={onReady} />);
+    raf.run(start + 0.5 * FORGE_MS);
+    widths.mockReturnValue(700);
+    act(() => resized?.());
+    expect(onReady).not.toHaveBeenCalled();
+    raf.run(start + 0.75 * FORGE_MS);
+    // Not from the start again, and not finished: three quarters of the way.
+    expect(progress.at(-1)).toBeGreaterThan(0.7);
+    expect(progress.at(-1)).toBeLessThan(0.8);
+  });
+
+  it("forges under StrictMode's repeated effects as well (the development build)", () => {
+    const raf = cancellableFrames();
+    const { gl, progress } = fakeGl("ANGLE (NVIDIA GeForce, Direct3D11)");
+    contexts(gl);
+    const onReady = vi.fn();
+    const { container } = render(
+      <StrictMode>
+        <DamastPlate plate={plate} forge label="Damast" onReady={onReady} />
+      </StrictMode>,
+    );
+    expect(container.querySelector(".damast-plate")).toHaveAttribute("data-state", "forging");
+    expect(onReady).not.toHaveBeenCalled();
+    expect(progress).not.toContain(1);
+    expect(raf.count()).toBe(1);
+  });
+});
+
+describe("what Diagnostics says about the plate (spec 36 A1)", () => {
+  it("names the path, whether forging started and why it was skipped", async () => {
+    const { gl } = fakeGl("ANGLE (NVIDIA GeForce, Direct3D11)");
+    contexts(gl);
+    const forged = render(<DamastPlate plate={plate} forge label="Damast" />);
+    expect(damastDiagnostics()).toEqual({ path: "webgl2", forge: "started", reason: null });
+    forged.unmount();
+
+    render(<DamastPlate plate={plate} forge={false} label="Damast" />).unmount();
+    expect(damastDiagnostics()).toEqual({
+      path: "webgl2",
+      forge: "skipped",
+      reason: "already_forged",
+    });
+
+    reduceMotion();
+    render(<DamastPlate plate={plate} forge label="Damast" />).unmount();
+    expect(damastDiagnostics()).toEqual({
+      path: "webgl2",
+      forge: "skipped",
+      reason: "reduced_motion",
+    });
+    vi.unstubAllGlobals();
+
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    render(<DamastPlate plate={plate} forge label="Damast" />).unmount();
+    expect(damastDiagnostics()).toEqual({
+      path: "webgl2",
+      forge: "waiting",
+      reason: "waiting_for_front",
+    });
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+
+    contexts(null);
+    render(<DamastPlate plate={plate} forge label="Damast" />);
+    await flush();
+    expect(damastDiagnostics()).toEqual({ path: "still", forge: "skipped", reason: "no_webgl2" });
   });
 });

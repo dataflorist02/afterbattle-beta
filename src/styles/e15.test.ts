@@ -238,7 +238,8 @@ describe("D1 and D5: kerning, no tracking, no capitals (spec 35 §2, author's de
 
 describe("D2 and P17: optical centre (spec 35 §2)", () => {
   it("trims the text in pills and circles to its capitals, so it sits in the optical middle", () => {
-    for (const selector of [".button", ".segment", ".welcome-dot", ".open-hint-word"])
+    // Spec 36 B7: the word "Otwórz" of the open hint is gone, and its rule with it.
+    for (const selector of [".button", ".segment", ".welcome-dot"])
       expect(valuesFor(selector, "text-box"), selector).toContain("trim-both cap alphabetic");
   });
 
@@ -382,7 +383,9 @@ describe("P8: spacing scale (spec 35 §3)", () => {
     expect(valuesFor(".overview-grid", "gap")).toEqual(["var(--gap-l)"]);
     expect(valuesFor(".overview-session", "gap")).toEqual(["var(--gap-m)"]);
     expect(valuesFor(".overview-head", "gap")).toEqual(["var(--gap-m)"]);
-    expect(valuesFor(".overview-session-body", "gap")).toEqual(["var(--gap-m) var(--gap-l)"]);
+    // Spec 36 B8: the card's parts are the plate's body (title and facts, numbers, note).
+    expect(valuesFor(".steel-card-body", "gap")).toEqual(["var(--gap-m)"]);
+    expect(valuesFor(".overview-session-figures", "gap")).toEqual(["var(--gap-m) var(--space-7)"]);
   });
 });
 

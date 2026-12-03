@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../api";
+import { DiagnosticsLines, withInterface } from "../components/DiagnosticsLines";
 import { GameFolderActions } from "../components/GameFolderActions";
-import { Card, Dialog, ErrorState, SegmentedControl } from "../components/ui";
+import { Card, Dialog, ErrorState, Facts, SegmentedControl } from "../components/ui";
 import { RELEASES_URL, useUpdates } from "../components/Updates";
 import { clearGameImages } from "../hooks/useGameImage";
 import { useAsync } from "../hooks/useAsync";
@@ -72,6 +73,21 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 /** One option: label, one sentence about it, its state, and its control. */
+/** Spec 36 B6: a label, then numbers with their short labels, each its own element. */
+function Counts({ label, counts }: { label: string; counts: [label: string, value: number][] }) {
+  const { language } = useLanguage();
+  return (
+    <Facts className="setting-state">
+      <span>{label}</span>
+      {counts.map(([name, value]) => (
+        <span key={name} className="fact-count">
+          <span className="num">{formatNumber(value, language)}</span> {name}
+        </span>
+      ))}
+    </Facts>
+  );
+}
+
 function Option({
   label,
   description,
@@ -123,8 +139,9 @@ export function SettingsPage({
   const [savedShown, setSavedShown] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [typed, setTyped] = useState("");
-  const catalog = useAsync(() => api.vehicleClassCatalogStatus(), []);
   const version = useDataVersion();
+  // Spec 36 A3: every query follows the data version, this one too (kept on screen meanwhile).
+  const catalog = useAsync(() => api.vehicleClassCatalogStatus(), [], { refreshKey: version });
   const diagnostics = useAsync(() => api.diagnostics(language), [language], {
     refreshKey: version,
   });
@@ -322,22 +339,24 @@ export function SettingsPage({
               state={
                 <>
                   {rebuild && (
-                    <p className="setting-state">
-                      {tr("settingsRebuild", {
-                        recalculated: formatNumber(rebuild.recalculated, language),
-                        notRandom: formatNumber(rebuild.notRandom, language),
-                        missing: formatNumber(rebuild.withoutReplay, language),
-                        conflicts: formatNumber(rebuild.conflicts, language),
-                      })}
-                    </p>
+                    <Counts
+                      label={tr("settingsRebuild")}
+                      counts={[
+                        [tr("rebuildRecalculated"), rebuild.recalculated],
+                        [tr("rebuildNotRandom"), rebuild.notRandom],
+                        [tr("rebuildMissing"), rebuild.withoutReplay],
+                        [tr("rebuildConflicts"), rebuild.conflicts],
+                      ]}
+                    />
                   )}
                   {rebuild && (rebuild.skippedPartial > 0 || rebuild.skippedEmptySessions > 0) && (
-                    <p className="setting-state">
-                      {tr("settingsRebuildSkipped", {
-                        partial: formatNumber(rebuild.skippedPartial, language),
-                        sessions: formatNumber(rebuild.skippedEmptySessions, language),
-                      })}
-                    </p>
+                    <Counts
+                      label={tr("settingsRebuildSkipped")}
+                      counts={[
+                        [tr("rebuildPartial"), rebuild.skippedPartial],
+                        [tr("rebuildSessions"), rebuild.skippedEmptySessions],
+                      ]}
+                    />
                   )}
                 </>
               }
@@ -369,17 +388,19 @@ export function SettingsPage({
               label={tr("settingsWn8")}
               description={tr("settingsWn8Desc")}
               state={
-                <p className="setting-state">
-                  {expected.sourceVersion
-                    ? tr("settingsWn8Version", {
-                        version: expected.sourceVersion,
-                        count: formatNumber(expected.vehicleCount, language),
-                      })
-                    : tr("settingsWn8None")}
-                  {expected.skippedRowCount
-                    ? ` ${tr("settingsWn8Skipped", { count: expected.skippedRowCount })}`
-                    : ""}
-                </p>
+                <Facts className="setting-state">
+                  <span>
+                    {expected.sourceVersion
+                      ? tr("settingsWn8Version", {
+                          version: expected.sourceVersion,
+                          count: formatNumber(expected.vehicleCount, language),
+                        })
+                      : tr("settingsWn8None")}
+                  </span>
+                  {expected.skippedRowCount ? (
+                    <span>{tr("settingsWn8Skipped", { count: expected.skippedRowCount })}</span>
+                  ) : null}
+                </Facts>
               }
             >
               <input
@@ -459,7 +480,15 @@ export function SettingsPage({
                 {tr("settingsReleasesCopy")}
               </button>
             </Option>
-            <Option label={tr("settingsDiagnostics")} description={tr("settingsDiagnosticsDesc")}>
+            <Option
+              label={tr("settingsDiagnostics")}
+              description={tr("settingsDiagnosticsDesc")}
+              state={
+                <DiagnosticsLines
+                  report={diagnostics.state.status === "ready" ? diagnostics.state.data : "{}"}
+                />
+              }
+            >
               <button
                 type="button"
                 className="button"
@@ -469,7 +498,10 @@ export function SettingsPage({
                     run(
                       () =>
                         navigator.clipboard.writeText(
-                          diagnostics.state.status === "ready" ? diagnostics.state.data : "",
+                          // Spec 36 A1, A2: with what the window itself measured.
+                          diagnostics.state.status === "ready"
+                            ? withInterface(diagnostics.state.data)
+                            : "",
                         ),
                       tr("diagnosticsCopied"),
                     );
