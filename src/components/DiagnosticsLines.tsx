@@ -10,6 +10,11 @@ import {
   type DamastDiagnostics,
   type DamastSkipReason,
 } from "../features/damast/diagnostics";
+import {
+  liveDiagnostics,
+  type LiveDiagnostics,
+  type LiveReason,
+} from "../features/live/diagnostics";
 import { useLanguage } from "../i18n/language";
 import { Facts } from "./ui";
 import type { UiKey } from "../i18n/ui";
@@ -33,13 +38,25 @@ const REASON_KEYS: Record<DamastSkipReason, UiKey> = {
   waiting_for_front: "diagReasonWaitingForFront",
 };
 
+const LIVE_REASON_KEYS: Record<LiveReason, UiKey> = {
+  reduced_motion: "diagReasonReducedMotion",
+  no_webgl2: "diagReasonNoWebgl2",
+  context_lost: "diagReasonContextLost",
+};
+
 interface InterfaceDiagnostics {
+  /** The live background under every screen (spec 38, 2B). */
+  background: LiveDiagnostics | null;
   damast: DamastDiagnostics | null;
   refreshes: RefreshTiming[];
 }
 
 function interfaceDiagnostics(): InterfaceDiagnostics {
-  return { damast: damastDiagnostics(), refreshes: recentRefreshes() };
+  return {
+    background: liveDiagnostics(),
+    damast: damastDiagnostics(),
+    refreshes: recentRefreshes(),
+  };
 }
 
 /** The backend's report with the window's part added; a report that is not JSON stays as is. */
@@ -72,7 +89,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 
 export function DiagnosticsLines({ report }: { report: string }) {
   const { language, tr } = useLanguage();
-  const { damast, refreshes } = interfaceDiagnostics();
+  const { background, damast, refreshes } = interfaceDiagnostics();
   const imports = importsOf(report);
   const none = <span className="diagnostic-value">{tr("diagNone")}</span>;
   const timed = (ms: number | null, label: UiKey) => (
@@ -82,6 +99,18 @@ export function DiagnosticsLines({ report }: { report: string }) {
   );
   return (
     <div className="diagnostic-lines">
+      <Line label={tr("diagBackground")}>
+        {background ? (
+          <>
+            <span className="diagnostic-value">{tr(PATH_KEYS[background.path])}</span>
+            {background.reason && (
+              <span className="diagnostic-value">{tr(LIVE_REASON_KEYS[background.reason])}</span>
+            )}
+          </>
+        ) : (
+          none
+        )}
+      </Line>
       <Line label={tr("diagDamast")}>
         {damast ? (
           <>

@@ -261,7 +261,7 @@ mod tests {
         let serialized = serde_json::to_string(&first).unwrap();
         assert_eq!(first, second);
         assert_eq!(first.schema_version, DIAGNOSTIC_SCHEMA_VERSION);
-        assert_eq!(first.database.schema_version, 10);
+        assert_eq!(first.database.schema_version, 11);
         assert_eq!(first.database.integrity_check, vec!["ok"]);
         assert_eq!(first.database.foreign_key_violation_count, 0);
         assert_eq!(first.database.battles, 0);

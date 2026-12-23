@@ -66,21 +66,3 @@ export function useTankLabel() {
   return (vehicleKey: string | null | undefined, tankName: string | null | undefined) =>
     tankLabel(names, vehicleKey, tankName, language);
 }
-
-/** One line, ellipsis when too long, the full name always in the title. */
-export function TankName({
-  vehicleKey,
-  tankName,
-  full = false,
-}: {
-  vehicleKey: string | null | undefined;
-  tankName: string | null | undefined;
-  full?: boolean;
-}) {
-  const label = useTankLabel()(vehicleKey, tankName);
-  return (
-    <span className="truncate" title={label.full}>
-      {full ? label.full : label.short}
-    </span>
-  );
-}

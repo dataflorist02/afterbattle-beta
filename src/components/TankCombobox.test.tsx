@@ -2,7 +2,8 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "../i18n/language";
-import { TankCombobox, fitList, type TankChoice } from "./TankCombobox";
+import { fitList } from "./Combobox";
+import { TankCombobox, type TankChoice } from "./TankCombobox";
 
 // Spec 35 D17: the tank filter as an ARIA combobox (History and Tanks).
 const HOUR = 3_600_000;

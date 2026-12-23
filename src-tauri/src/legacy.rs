@@ -28,7 +28,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     error::AppError,
     schema::{
-        backup_into, backup_path, create_v10, remove_database_files, remove_file_if_exists, sibling,
+        backup_into, backup_path, create_newest, remove_database_files, remove_file_if_exists,
+        sibling,
     },
     storage::Database,
 };
@@ -252,7 +253,7 @@ fn build_v10(
         [work.to_string_lossy().into_owned()],
     )?;
     let transaction = connection.transaction()?;
-    create_v10(&transaction)?;
+    create_newest(&transaction)?;
     copy_table(&transaction, "settings", "")?;
     // Sessions cannot be recreated from replays (D14), so they move (author's correction of
     // 2026-11-12), except those that can never get a battle back: without any full battle

@@ -3,6 +3,7 @@ pub mod attempts_conversion;
 pub mod attempts_conversion_api;
 mod baseline;
 mod battle_pace;
+mod battle_timeline;
 mod bigworld_packed;
 mod challenges;
 mod clock;
@@ -13,6 +14,8 @@ mod diagnostics;
 pub mod error;
 mod events;
 pub mod expected_values;
+#[cfg(test)]
+mod first_display;
 mod foundations;
 mod game_folder;
 mod game_images;
@@ -23,6 +26,7 @@ mod legacy_credentials;
 mod local_tracker;
 mod map_picture;
 pub mod models;
+mod moe;
 mod performance_trends;
 pub mod ratings;
 pub(crate) mod recap;
@@ -33,11 +37,13 @@ mod session_story;
 pub mod storage;
 mod team_relative;
 mod team_relative_results;
+mod totals;
 mod updates;
 mod vehicle_catalog_probe;
 mod vehicle_class_catalog;
 mod vehicle_names;
 mod weekly;
+mod year_blade;
 
 const _: fn(
     &storage::Database,
@@ -122,6 +128,7 @@ struct AppState {
     data_dir: PathBuf,
     game_images: game_images::GameImages,
     vehicle_names: vehicle_names::VehicleNames,
+    state_odds: battle_timeline::OddsCache,
 }
 
 #[derive(Debug)]
@@ -978,6 +985,37 @@ async fn get_battle_history_page(
     })
     .await
 }
+/// Overview (spec 38, stage 3): the last 100 counted battles against the 100 before.
+#[tauri::command]
+async fn get_recent_totals(app: AppHandle) -> CommandResult<totals::RecentTotals> {
+    on_state(app, move |state| {
+        let (expected, _) = state.expected_values.snapshot_and_status();
+        totals::recent_totals(&state.database, expected.as_ref()).map_err(Into::into)
+    })
+    .await
+}
+/// History (spec 38, stage 3): the numbers of its head, its days and the maps to choose from.
+#[tauri::command]
+async fn get_history_totals(
+    vehicle_id: Option<i64>,
+    map_key: Option<String>,
+    since: Option<i64>,
+    app: AppHandle,
+) -> CommandResult<totals::HistoryTotals> {
+    on_state(app, move |state| {
+        let (expected, _) = state.expected_values.snapshot_and_status();
+        totals::history_totals(
+            &state.database,
+            vehicle_id,
+            map_key.as_deref(),
+            since,
+            expected.as_ref(),
+            &chrono::Local,
+        )
+        .map_err(Into::into)
+    })
+    .await
+}
 #[tauri::command]
 async fn get_vehicle_history_overview(app: AppHandle) -> CommandResult<VehicleHistoryOverview> {
     on_state(app, move |state| {
@@ -1054,26 +1092,33 @@ async fn get_vehicle_baseline(
     })
     .await
 }
-/// Spec 33 §3: the temperature dots of the tank list in one call (was: one baseline per tank).
+/// The running session, and where the player's own averages end: before it.
+fn running_session(state: &AppState) -> Result<(i64, Option<String>), CommandError> {
+    let active = state
+        .database
+        .active_session()
+        .map_err(CommandError::from)?;
+    Ok(active.map_or_else(
+        || (Utc::now().timestamp_millis(), None),
+        |session| (session.started_at, Some(session.id)),
+    ))
+}
+/// Spec 33 §3: the temperatures of the tanks in one call.
 #[tauri::command]
 async fn get_vehicle_temperatures(app: AppHandle) -> CommandResult<Vec<VehicleTemperature>> {
     on_state(app, move |state| {
-        let (expected, _) = state.expected_values.snapshot_and_status();
-        let active = state
-            .database
-            .active_session()
-            .map_err(CommandError::from)?;
-        let cutoff = active.as_ref().map_or_else(
-            || Utc::now().timestamp_millis(),
-            |session| session.started_at,
-        );
-        vehicle_temperatures(
-            &state.database,
-            cutoff,
-            active.as_ref().map(|session| session.id.as_str()),
-            expected.as_ref(),
-        )
-        .map_err(Into::into)
+        let (cutoff, running) = running_session(state)?;
+        vehicle_temperatures(&state.database, cutoff, running.as_deref()).map_err(Into::into)
+    })
+    .await
+}
+/// Tanks (spec 38, stage 5): the last battles of one tank and the average they are read against.
+#[tauri::command]
+async fn get_vehicle_form(vehicle_id: i64, app: AppHandle) -> CommandResult<totals::VehicleForm> {
+    on_state(app, move |state| {
+        let (cutoff, running) = running_session(state)?;
+        totals::vehicle_form(&state.database, vehicle_id, cutoff, running.as_deref())
+            .map_err(Into::into)
     })
     .await
 }
@@ -1146,13 +1191,29 @@ async fn export_damast_card(
     let (bytes, date) = raw_request(&request, "x-damast-date")
         .ok_or_else(|| CommandError::from(AppError::InvalidApiResponse))?;
     let card = damast_files::clean_card_png(&bytes).map_err(CommandError::from)?;
-    let dialog_app = app.clone();
+    save_picture(app, damast_files::card_file_name(&date), card).await
+}
+
+/// "Zapisz klingę" (spec 38, stage 7): as the card, with the year in `x-blade-year`.
+#[tauri::command]
+async fn export_year_blade(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> CommandResult<bool> {
+    let (bytes, year) = raw_request(&request, "x-blade-year")
+        .ok_or_else(|| CommandError::from(AppError::InvalidApiResponse))?;
+    let blade = damast_files::clean_blade_png(&bytes).map_err(CommandError::from)?;
+    save_picture(app, damast_files::blade_file_name(&year), blade).await
+}
+
+/// Writes a cleaned picture only to the path the player chooses; false when they cancel.
+async fn save_picture(app: AppHandle, name: String, picture: Vec<u8>) -> CommandResult<bool> {
     off_thread(move || {
         use tauri_plugin_dialog::DialogExt;
-        let chosen = dialog_app
+        let chosen = app
             .dialog()
             .file()
-            .set_file_name(damast_files::card_file_name(&date))
+            .set_file_name(name)
             .add_filter("PNG", &["png"])
             .blocking_save_file();
         let Some(chosen) = chosen else {
@@ -1161,9 +1222,37 @@ async fn export_damast_card(
         let path = chosen
             .into_path()
             .map_err(|_| CommandError::from(AppError::InvalidApiResponse))?;
-        fs::write(damast_files::card_path(path), card)
+        fs::write(damast_files::card_path(path), picture)
             .map_err(|error| CommandError::from(AppError::from(error)))?;
         Ok(true)
+    })
+    .await
+}
+
+/// The years with a blade (spec 38, stage 7), the newest first. Read only.
+#[tauri::command]
+async fn get_blade_years(app: AppHandle) -> CommandResult<Vec<i32>> {
+    on_state(app, |state| {
+        year_blade::blade_years(&state.database, &chrono::Local).map_err(Into::into)
+    })
+    .await
+}
+
+/// The blade of one year (spec 38, stage 7). Read only.
+#[tauri::command]
+async fn get_year_blade(year: i32, app: AppHandle) -> CommandResult<year_blade::YearBlade> {
+    on_state(app, move |state| {
+        let (expected, _) = state.expected_values.snapshot_and_status();
+        let tiers = state.database.vehicle_tiers().map_err(CommandError::from)?;
+        year_blade::year_blade(
+            &state.database,
+            year,
+            Utc::now().timestamp_millis(),
+            &tiers,
+            expected.as_ref(),
+            &chrono::Local,
+        )
+        .map_err(Into::into)
     })
     .await
 }
@@ -1532,7 +1621,80 @@ async fn get_battle_view(
     battle_id: String,
 ) -> CommandResult<models::BattleDetailView> {
     on_state(app, move |state| {
-        battle_detail(&state.database, &battle_id).map_err(Into::into)
+        let (expected, _) = state.expected_values.snapshot_and_status();
+        battle_detail(&state.database, &battle_id, expected.as_ref()).map_err(Into::into)
+    })
+    .await
+}
+
+/// Marks of Excellence (spec 38, stage 6): every tank with one, the closest to its next first.
+#[tauri::command]
+async fn get_moe(app: AppHandle) -> CommandResult<moe::MoeOverview> {
+    on_state(app, |state| {
+        moe::moe_overview(&state.database).map_err(Into::into)
+    })
+    .await
+}
+
+/// The last battles of one tank with the state of its mark.
+#[tauri::command]
+async fn get_moe_vehicle(app: AppHandle, vehicle_id: i64) -> CommandResult<Vec<moe::MoeBattle>> {
+    on_state(app, move |state| {
+        moe::moe_vehicle(&state.database, vehicle_id).map_err(Into::into)
+    })
+    .await
+}
+
+/// The largest change of a mark in one session.
+#[tauri::command]
+async fn get_moe_session(
+    app: AppHandle,
+    session_id: String,
+) -> CommandResult<Option<moe::MoeSessionChange>> {
+    on_state(app, move |state| {
+        moe::moe_session(&state.database, &session_id).map_err(Into::into)
+    })
+    .await
+}
+
+/// The mark after one battle.
+#[tauri::command]
+async fn get_moe_battle(
+    app: AppHandle,
+    battle_id: String,
+) -> CommandResult<Option<moe::MoeBattle>> {
+    on_state(app, move |state| {
+        moe::moe_battle(&state.database, &battle_id).map_err(Into::into)
+    })
+    .await
+}
+
+/// The timeline of a battle (spec 38, 4A); none when its data do not allow one.
+#[tauri::command]
+async fn get_battle_timeline(
+    app: AppHandle,
+    battle_id: String,
+) -> CommandResult<Option<battle_timeline::BattleTimeline>> {
+    on_state(app, move |state| {
+        battle_timeline::battle_timeline(&state.database, &battle_id).map_err(Into::into)
+    })
+    .await
+}
+
+/// How the player's own battles that came to the states of this one ended (spec 38, 4B).
+#[tauri::command]
+async fn get_state_odds(
+    app: AppHandle,
+    battle_id: String,
+) -> CommandResult<battle_timeline::BattleStateOdds> {
+    on_state(app, move |state| {
+        battle_timeline::state_odds(
+            &state.database,
+            &state.state_odds,
+            state.tracker.data_generation(),
+            &battle_id,
+        )
+        .map_err(Into::into)
     })
     .await
 }
@@ -1540,17 +1702,22 @@ async fn get_battle_view(
 fn battle_detail(
     database: &Database,
     battle_id: &str,
+    expected: Option<&LoadedExpectedSnapshot>,
 ) -> Result<models::BattleDetailView, AppError> {
     let battle = database
         .battle_by_id(battle_id)?
         .ok_or(AppError::BattleNotFound)?;
     let (health_remaining, max_health, most_damage_in_team) =
         database.battle_own_extras(battle_id)?;
+    let (previous_battle_id, next_battle_id) = database.session_neighbours(battle_id)?;
     Ok(models::BattleDetailView {
         health_remaining,
         max_health,
         most_damage_in_team,
         teams: database.team_comparison(battle_id)?,
+        wn8: battle_wn8_presentation(&battle, expected),
+        previous_battle_id,
+        next_battle_id,
         view: view(database, battle)?,
     })
 }
@@ -2003,6 +2170,7 @@ pub fn run() {
                 data_dir: dir.clone(),
                 game_images: game_images::GameImages::default(),
                 vehicle_names: vehicle_names::VehicleNames::default(),
+                state_odds: battle_timeline::OddsCache::default(),
             });
             let xvm_db = db.clone();
             tauri::async_runtime::spawn(async move {
@@ -2098,17 +2266,23 @@ pub fn run() {
             get_attempts_conversion_session_report,
             get_attempts_conversion_recent_report,
             get_battle_history_page,
+            get_recent_totals,
+            get_history_totals,
             get_vehicle_history_overview,
             get_vehicle_history_report,
             get_player_baseline,
             get_vehicle_baseline,
             get_vehicle_temperatures,
+            get_vehicle_form,
             get_session_baseline_comparison,
             get_damast_session,
             get_damast_sessions,
             get_damast_tile,
             put_damast_tile,
             export_damast_card,
+            get_blade_years,
+            get_year_blade,
+            export_year_blade,
             get_performance_trends,
             get_challenge_suggestions,
             start_vehicle_challenge,
@@ -2132,7 +2306,13 @@ pub fn run() {
             check_for_update,
             install_update,
             get_map_record,
-            get_battle_view
+            get_battle_view,
+            get_battle_timeline,
+            get_state_odds,
+            get_moe,
+            get_moe_vehicle,
+            get_moe_session,
+            get_moe_battle
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Afterbattle");
@@ -2762,7 +2942,7 @@ mod tests {
     fn battle_detail_of_a_missing_battle_is_battle_not_found() {
         let folder = tempfile::tempdir().unwrap();
         let database = Database::initialize(folder.path().join("detail.sqlite3")).unwrap();
-        let error = battle_detail(&database, "missing").unwrap_err();
+        let error = battle_detail(&database, "missing", None).unwrap_err();
         assert_eq!(CommandError::from(error).code, "battle_not_found");
     }
 

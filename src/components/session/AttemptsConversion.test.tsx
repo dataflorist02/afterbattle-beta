@@ -1,10 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  AttemptsConversionPanel,
-  contributingLabel,
-  zeroDenominatorMessage,
-} from "./AttemptsConversion";
+import { AttemptsConversionPanel, zeroDenominatorMessage } from "./AttemptsConversion";
 import { DataVersionContext } from "../../app/dataVersion";
 import { expectNoGluedNumbers } from "../../test/glued";
 import type { AttemptsConversionReport } from "../../types";
@@ -164,7 +160,7 @@ describe("AttemptsConversionPanel v2", () => {
       [...container.querySelectorAll(".conversion-facts .fact-count")].map(
         (fact) => fact.textContent,
       ),
-    ).toEqual(["0 Team hits", "1 Explosion hits", "2,000 Damage"]);
+    ).toEqual(["0 team hits", "1 explosion hit", "2,000 damage"]);
     expectNoGluedNumbers(container);
   });
 
@@ -221,53 +217,11 @@ describe("AttemptsConversionPanel v2", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
-  it.each([
-    [1, "Policzono z 1 bitwy"],
-    [2, "Policzono z 2 bitew"],
-    [5, "Policzono z 5 bitew"],
-    [12, "Policzono z 12 bitew"],
-    [22, "Policzono z 22 bitew"],
-  ])("uses Polish contributing grammar for %i", (count, expected) => {
-    expect(plain(contributingLabel(count, "pl"))).toBe(expected);
-  });
-  it.each([
-    [1, "Calculated from 1 battle"],
-    [2, "Calculated from 2 battles"],
-  ])("uses English contributing grammar for %i", (count, expected) => {
-    expect(plain(contributingLabel(count, "en"))).toBe(expected);
-  });
-  it.each([
-    [1, "Policzono z 1 bitwy"],
-    [2, "Policzono z 2 bitew"],
-    [5, "Policzono z 5 bitew"],
-    [12, "Policzono z 12 bitew"],
-    [22, "Policzono z 22 bitew"],
-  ])("renders the Polish contributing form for %i in both rate panels", async (count, expected) => {
-    mocks.attemptsConversionSession.mockResolvedValue(contributingReport(count));
-    render(<AttemptsConversionPanel language="pl" sessionId="session-a" />);
-    expect(await screen.findAllByText(expected)).toHaveLength(2);
-    if (count === 2) expect(screen.queryByText("Policzono z 2 bitwy")).toBeNull();
-    if (count === 22) expect(screen.queryByText("Policzono z 22 bitwy")).toBeNull();
-  });
-  it.each([
-    [1, "Calculated from 1 battle"],
-    [2, "Calculated from 2 battles"],
-  ])(
-    "renders the English contributing form for %i in both rate panels",
-    async (count, expected) => {
-      mocks.attemptsConversionSession.mockResolvedValue(contributingReport(count));
-      render(<AttemptsConversionPanel language="en" sessionId="session-a" />);
-      expect(await screen.findAllByText(expected)).toHaveLength(2);
-      if (count === 1) expect(screen.queryByText("Calculated from 1 battles")).toBeNull();
-    },
-  );
-  it("does not render zero contributing forms", async () => {
+  it("says once how many battles it counts, not again under every rate (spec 38, 2C)", async () => {
+    mocks.attemptsConversionSession.mockResolvedValue(contributingReport(5));
     render(<AttemptsConversionPanel language="pl" sessionId="session-a" />);
     await screen.findByText("Strzały");
-    expect(screen.queryByText("Policzono z 0 bitew")).toBeNull();
-    expect(contributingLabel(2, "pl")).not.toBe("Policzono z 2 bitwy");
-    expect(contributingLabel(22, "pl")).not.toBe("Policzono z 22 bitwy");
-    expect(contributingLabel(1, "en")).not.toBe("Calculated from 1 battles");
+    expect(screen.queryByText(/Policzono z/)).toBeNull();
   });
   it.each(["shots", "enemyHits"] as const)(
     "keeps zero-denominator prose independent for %s",

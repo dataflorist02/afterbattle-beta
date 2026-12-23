@@ -29,15 +29,6 @@ export function newBattleIds(
   return next.battleIds.filter((id) => !known.has(id));
 }
 
-export function shouldCountUp(
-  previous: SessionSeen | null,
-  next: SessionSeen,
-  active: boolean,
-  reducedMotion: boolean,
-): boolean {
-  return !reducedMotion && newBattleIds(previous, next, active).length > 0;
-}
-
 /** Value at `elapsed` of a count from `from` to `to` over `duration` ms, eased out. */
 export function countValue(from: number, to: number, elapsed: number, duration: number): number {
   if (duration <= 0 || elapsed >= duration) return to;
@@ -229,84 +220,4 @@ export function useFlip(
     positions.current = now;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trigger]);
-}
-
-/**
- * Entrance wave (E5-flare-fix2, E8-ui-fix, spec 29 §1): the rows visible at the first display
- * enter with a soft cascade, once per visit, after the data is there; rows below, rows loaded
- * later and rows after a filter change appear without motion. The wave covers the rows whose top
- * is inside the window, at most 20, measured after the fonts and the first layout.
- */
-/** Spec 35 D14: tiles and plates cascade in every 30 ms (--motion-stagger), over 8 at most. */
-export const CASCADE_STEP_MS = 30;
-export const CASCADE_MAX = 8;
-
-/** The step of an item in the cascade: items after the eighth come in with it. */
-export function cascadeIndex(index: number): number {
-  return Math.min(Math.max(0, index), CASCADE_MAX - 1);
-}
-
-export const WAVE_MAX_ROWS = 20;
-/** Rows in the wave when nothing is laid out yet (about the rows of 2560×1440). */
-export const WAVE_DEFAULT_ROWS = 14;
-export const ROW_ENTRANCE_STEP_MS = 36;
-/** The longest wait for the fonts before measuring: a slow font never holds the rows back. */
-export const FONT_WAIT_MS = 300;
-
-export function rowEntranceDelay(index: number, count: number): number | null {
-  if (index < 0 || index >= count) return null;
-  return index * ROW_ENTRANCE_STEP_MS;
-}
-
-export function entranceIds(ids: readonly string[], count: number): Set<string> {
-  return new Set(ids.slice(0, Math.max(0, count)));
-}
-
-/**
- * Rows in the wave from the rows' own boxes: the laid-out rows whose top is above the bottom of
- * the window, at most `limit`. Positions, not a step between two rows, so a day header between
- * rows never shortens the wave (spec 29 §1). Nothing laid out yet (no rows, a zero window, every
- * row 0 px high): the default of 14 rows.
- */
-export function visibleWave(
-  rows: readonly { top: number; height: number }[],
-  viewportHeight: number,
-  limit = WAVE_MAX_ROWS,
-): number {
-  const laidOut = rows.filter((row) => row.height > 0);
-  if (!(viewportHeight > 0) || laidOut.length === 0) return Math.min(limit, WAVE_DEFAULT_ROWS);
-  return Math.min(limit, laidOut.filter((row) => row.top < viewportHeight).length);
-}
-
-/** The wave for rows already in the page, measured against the window. */
-export function measuredWave(rows: readonly Element[]): number {
-  return visibleWave(
-    rows.map((row) => row.getBoundingClientRect()),
-    window.innerHeight,
-  );
-}
-
-/**
- * Runs `measure` once the fonts are ready (at most `fontWaitMs`) and the next frame is laid out,
- * so a measurement never sees fallback fonts or a layout before the first paint. Returns a cancel
- * function.
- */
-export function afterFontsAndLayout(measure: () => void, fontWaitMs = FONT_WAIT_MS): () => void {
-  let cancelled = false;
-  let frame = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const fonts = (document as { fonts?: { ready?: Promise<unknown> } }).fonts?.ready;
-  const limit = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, fontWaitMs);
-  });
-  void Promise.race([fonts ?? Promise.resolve(), limit]).then(() => {
-    clearTimeout(timer);
-    if (cancelled) return;
-    frame = requestAnimationFrame(measure);
-  });
-  return () => {
-    cancelled = true;
-    clearTimeout(timer);
-    cancelAnimationFrame(frame);
-  };
 }

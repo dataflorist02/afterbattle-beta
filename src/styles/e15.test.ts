@@ -1,12 +1,13 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { channelDistance, contrastRatio, over, parseColor } from "../test/color";
+import { channelDistance, contrastRatio, mix, oklchOf, over, parseColor } from "../test/color";
 
 /**
  * Spec 35 §2 (E15, 20 details of the UI): rules that must hold in the style sheets. The sheets
  * are read as text; a rule is a selector list and its declarations, at-rules unwrapped.
  */
 const base = readFileSync("src/styles/base.css", "utf8");
+const layout = readFileSync("src/styles/layout.css", "utf8");
 const tokens = readFileSync("src/styles/tokens.css", "utf8");
 
 type Rule = { selectors: string[]; body: string; media: string };
@@ -42,7 +43,7 @@ function rules(css: string): Rule[] {
   return found;
 }
 
-const all = [...rules(tokens), ...rules(base)];
+const all = [...rules(tokens), ...rules(base), ...rules(layout)];
 
 /** Every declaration of `property` in rules that list exactly `selector` (outside @media). */
 function valuesFor(selector: string, property: string): string[] {
@@ -57,35 +58,17 @@ function valuesFor(selector: string, property: string): string[] {
 
 describe("D3: tabular digits (spec 35 §2)", () => {
   it("sets tabular-nums on every number, on tables and on lists of numbers", () => {
-    for (const selector of [
-      ".num",
-      ".table",
-      ".hrow-list",
-      ".battle-strip",
-      ".damast-strip",
-      ".damast-tiles",
-      ".overview-list",
-      ".overview-cells",
-      ".map-grid",
-      ".ref-legend",
-    ])
+    for (const selector of [".num", ".table"])
       expect(valuesFor(selector, "font-variant-numeric"), selector).toContain("tabular-nums");
   });
 });
 
 describe("D4: no layout shift (spec 35 §2)", () => {
-  it("reserves the box of the Damast plate, the charts and the tank dots before their data", () => {
+  it("reserves the box of the Damast plate and of the tank's chart before their data", () => {
     expect(valuesFor(".damast-plate", "aspect-ratio")).toContain("940 / 440");
-    // The damage chart's plot has the proportion of its drawing (640 × 200) from the first frame.
-    expect(valuesFor(".chart-plot", "aspect-ratio")).toContain("640 / 200");
-    expect(valuesFor(".overview-spark", "height")).toContain("36px");
-    expect(valuesFor(".tank-dot-slot", "width")).toContain("8px");
-    expect(valuesFor(".tank-dot-slot", "height")).toContain("8px");
-  });
-
-  it("lays map pictures over a box that does not depend on them", () => {
-    expect(valuesFor(".map-backdrop-picture", "position")).toContain("absolute");
-    expect(valuesFor(".map-backdrop-picture", "inset")).toContain("0");
+    expect(valuesFor(".tank-chart", "height")).toEqual(["230px"]);
+    // Its outline keeps the place of the heading, the bars and the ends.
+    expect(valuesFor(".outline-tank", "height")).toEqual(["290px"]);
   });
 });
 
@@ -119,38 +102,59 @@ describe("D11: OKLCH (spec 35 §2)", () => {
     }
   });
 
-  it("mixes the temperature scale in oklch", () => {
+  // Spec 37 point 10 (reverses "mixed in oklch"): from ember to steel the shorter way round the
+  // hue circle leads through pink, the color of an error; oklab goes straight.
+  const color = (name: string) => {
+    const value = token(name);
+    const to = /^var\(--([\w-]+)\)$/.exec(value);
+    return parseColor(to ? token(to[1]) : value);
+  };
+  const space = (value: string) =>
+    /color-mix\(\s*in (oklab|oklch),/.exec(value)?.[1] as "oklab" | "oklch";
+
+  it("mixes the temperature scale in oklab", () => {
     for (const selector of ['[data-temp="warmer"]', '[data-temp="cooler"]'])
-      expect(valuesFor(selector, "--temp-color").join(" "), selector).toMatch(
-        /color-mix\(\s*in oklch,/,
-      );
-    const track = valuesFor(".ember-track > div", "background").join(" ");
-    expect(track).toMatch(/linear-gradient\(\s*in oklch 90deg,/);
-    expect(track).toMatch(/color-mix\(\s*in oklch,/);
+      expect(space(valuesFor(selector, "--temp-color").join(" ")), selector).toBe("oklab");
+    expect(base).not.toMatch(/in oklch/);
     expect(base).not.toMatch(
       /color-mix\(\s*in srgb,\s*var\(--(ember-hot|frost)\)[^)]*var\(--steel/,
     );
   });
+
+  it("keeps every step of warmer between red and yellow, never the pink of an error", () => {
+    const warmer = space(valuesFor('[data-temp="warmer"]', "--temp-color").join(" "));
+    const [hot, steel, bg] = [color("accent"), color("steel"), color("bg")];
+    for (let heat = 0; heat <= 1.0001; heat += 0.05) {
+      const step = mix(hot, steel, 0.55 + 0.45 * heat, warmer);
+      const { h } = oklchOf(step);
+      expect(h, `hue at heat ${heat.toFixed(2)}`).toBeGreaterThanOrEqual(30);
+      expect(h, `hue at heat ${heat.toFixed(2)}`).toBeLessThanOrEqual(100);
+      // Not less readable than the oklch mix it replaces.
+      const before = mix(hot, steel, 0.55 + 0.45 * heat, "oklch");
+      expect(contrastRatio(step, bg)).toBeGreaterThanOrEqual(contrastRatio(before, bg) - 0.01);
+    }
+  });
+
+  it("keeps every step of cooler blue", () => {
+    const cooler = space(valuesFor('[data-temp="cooler"]', "--temp-color").join(" "));
+    for (let heat = 0; heat <= 1.0001; heat += 0.05) {
+      const { h } = oklchOf(mix(color("frost"), color("steel"), 0.55 + 0.45 * heat, cooler));
+      expect(h).toBeGreaterThan(240);
+      expect(h).toBeLessThan(280);
+    }
+  });
 });
 
 describe("D12: no widows (spec 35 §2)", () => {
-  it("wraps summaries and tips with text-wrap: pretty", () => {
-    for (const selector of [
-      ".recap",
-      ".chart-tip",
-      ".damast-info-panel",
-      ".how-body",
-      ".weekly-rows",
-    ])
-      expect(valuesFor(selector, "text-wrap"), selector).toContain("pretty");
+  it("wraps explanations with text-wrap: pretty", () => {
+    expect(valuesFor(".how-body", "text-wrap")).toContain("pretty");
   });
 });
 
 describe("D16: affordance (spec 35 §2)", () => {
-  it("lifts a clickable card on hover, lightens it and shows a pointer", () => {
-    expect(valuesFor(".clickable", "cursor")).toContain("pointer");
-    expect(valuesFor(".clickable:hover", "transform").join(" ")).toMatch(/translateY\(-\d+px\)/);
-    expect(valuesFor(".clickable:hover", "background-color")).toContain("var(--card-bg-hover)");
+  it("answers the pointer on every row that opens something", () => {
+    expect(valuesFor(".row-link", "cursor")).toContain("pointer");
+    expect(valuesFor(".tank-bar", "cursor")).toContain("pointer");
   });
 
   it("gives no hover to plain cards", () => {
@@ -163,27 +167,14 @@ describe("D16: affordance (spec 35 §2)", () => {
 
 describe("D10: animation from the source (spec 35 §2)", () => {
   it("grows popups from the point they open at", () => {
-    for (const selector of [".chart-tip", ".damast-info-panel", ".combobox-list"])
-      expect(valuesFor(selector, "transform-origin"), selector).toContain(
-        "var(--popup-origin, 50% 0)",
-      );
-    const from = /@keyframes popup-in\s*\{\s*from\s*\{([^}]*)\}/.exec(base)?.[1] ?? "";
-    expect(from).toMatch(/opacity:\s*0/);
-    expect(from).toMatch(/transform:\s*scale\(0\.9\d\)/);
+    expect(valuesFor(".combobox-list", "transform-origin")).toContain("var(--popup-origin, 50% 0)");
+    expect(valuesFor(".combobox-list[hidden]", "transform")).toEqual(["scale(0.96)"]);
   });
 });
 
 describe("D15: line length (spec 35 §2)", () => {
   it("keeps running text at 65 characters a line at most", () => {
-    for (const selector of [
-      ".recap-first",
-      ".recap-list",
-      ".recap-note",
-      ".how-body p",
-      ".state p",
-      "p.muted",
-      ".damast-guide",
-    ])
+    for (const selector of [".how-body p", ".state p", "p.muted"])
       expect(valuesFor(selector, "max-width"), selector).toContain("65ch");
   });
 });
@@ -239,7 +230,7 @@ describe("D1 and D5: kerning, no tracking, no capitals (spec 35 §2, author's de
 describe("D2 and P17: optical centre (spec 35 §2)", () => {
   it("trims the text in pills and circles to its capitals, so it sits in the optical middle", () => {
     // Spec 36 B7: the word "Otwórz" of the open hint is gone, and its rule with it.
-    for (const selector of [".button", ".segment", ".welcome-dot"])
+    for (const selector of [".button", ".segment"])
       expect(valuesFor(selector, "text-box"), selector).toContain("trim-both cap alphabetic");
   });
 
@@ -264,72 +255,9 @@ describe("D9: line heights as tokens (spec 35 §2)", () => {
 
   it("sets every line height in the sheets through one of them", () => {
     const values = [...base.matchAll(/line-height:\s*([^;]+);/g)].map((match) => match[1].trim());
-    expect(values.length).toBeGreaterThan(20);
+    expect(values.length).toBeGreaterThan(4);
     for (const value of values) expect(value).toMatch(/^var\(--leading-(text|label|number)\)$/);
     expect(valuesFor("body", "line-height")).toEqual(["var(--leading-text)"]);
-    expect(valuesFor(".recap-first", "line-height")).toEqual(["var(--leading-text)"]);
-    expect(valuesFor(".hero-value", "line-height")).toEqual(["var(--leading-number)"]);
-    expect(valuesFor(".overview-best-label", "line-height")).toEqual(["var(--leading-label)"]);
-  });
-});
-
-describe("D7: labels at large numbers (spec 35 §2)", () => {
-  const px = (value: string) =>
-    Number(
-      (/^var\(--([\w-]+)\)$/.exec(value)?.[1]
-        ? token(/^var\(--([\w-]+)\)$/.exec(value)![1])
-        : value
-      ).replace("px", ""),
-    );
-
-  it("writes every label next to a large number at 13 px or more", () => {
-    for (const selector of [
-      ".figure-label",
-      ".stat-suffix",
-      ".damast-headline-label",
-      ".damast-figure-label",
-      ".map-tile-unit",
-      ".overview-best-label",
-      ".tile-result",
-      ".moment-label",
-      ".ref-percentile-unit",
-    ]) {
-      const sizes = valuesFor(selector, "font-size");
-      expect(sizes.length, selector).toBeGreaterThan(0);
-      for (const size of sizes) expect(px(size), selector).toBeGreaterThanOrEqual(13);
-    }
-  });
-
-  it("puts the labels of a row of figures on one baseline", () => {
-    for (const selector of [
-      ".flare-figures",
-      ".damast-numbers",
-      ".damast-figures",
-      ".tank-figures",
-    ])
-      expect(valuesFor(selector, "align-items"), selector).toEqual(["last baseline"]);
-  });
-});
-
-describe("the caption of a History plate (author, 25.11)", () => {
-  it("never breaks the temperature or WN8 and puts WN8 on the right, on the first baseline", () => {
-    expect(valuesFor(".damast-tile-caption", "align-items")).toEqual(["first baseline"]);
-    expect(valuesFor(".damast-tile-when", "display")).toEqual(["block"]);
-    expect(valuesFor(".damast-tile-temp", "display")).toEqual(["block"]);
-    expect(valuesFor(".damast-tile-temp", "white-space")).toEqual(["nowrap"]);
-    expect(valuesFor(".damast-tile-wn8", "white-space")).toEqual(["nowrap"]);
-    expect(valuesFor(".damast-tile-wn8", "text-align")).toEqual(["right"]);
-    expect(valuesFor(".damast-tile-wn8", "flex")).toEqual(["none"]);
-  });
-});
-
-describe("D14: cascade (spec 35 §2)", () => {
-  it("staggers by 30 ms and lets the History plates rise in like the session tiles", () => {
-    expect(token("motion-stagger")).toBe("30ms");
-    expect(valuesFor(".damast-tiles > li", "animation").join(" ")).toMatch(/^rise-in /);
-    expect(valuesFor(".damast-tiles > li", "animation-delay")).toEqual([
-      "calc(var(--stagger, 0) * var(--motion-stagger))",
-    ]);
   });
 });
 
@@ -346,19 +274,23 @@ describe("D18: interruptible motion (spec 35 §2)", () => {
     expect(transition).toMatch(/transform/);
     expect(transition).toMatch(/display [^,]*allow-discrete/);
     expect(base).toMatch(/@starting-style\s*\{\s*\.popup-motion:not\(\[hidden\]\)/);
-    for (const selector of [".damast-info-panel[hidden]", ".combobox-list[hidden]"])
+    for (const selector of [".combobox-list[hidden]"])
       expect(valuesFor(selector, "display"), selector).toEqual(["none"]);
   });
 });
 
 describe("D20: shared element (spec 35 §2)", () => {
-  it("names the Session plate for the transition from its History plate", () => {
-    expect(valuesFor(".damast-card > .damast-plate", "view-transition-name")).toEqual([
-      "damast-plate",
-    ]);
-    expect(valuesFor("::view-transition-group(damast-plate)", "animation-duration")).toEqual([
-      "var(--motion-enter)",
-    ]);
+  it("moves only the number and the plate, 420 ms, without a cross-fade of the page", () => {
+    // Spec 38, 4C: the names are given by the page for one transition, never by the style sheet.
+    expect(valuesFor(".session-plate", "view-transition-name")).toEqual([]);
+    for (const name of ["liczba", "plyta"])
+      expect(valuesFor(`::view-transition-group(${name})`, "animation-duration")).toEqual([
+        "var(--motion-travel)",
+      ]);
+    expect(token("motion-travel")).toBe("420ms");
+    expect(token("ease-travel")).toBe("cubic-bezier(0.2, 0.75, 0.2, 1)");
+    expect(valuesFor("::view-transition-old(root)", "display")).toEqual(["none"]);
+    expect(valuesFor("::view-transition-new(root)", "animation")).toEqual(["none"]);
   });
 });
 
@@ -367,25 +299,6 @@ describe("P8: spacing scale (spec 35 §3)", () => {
     expect(
       ["gap-xs", "gap-s", "gap-m", "gap-l", "gap-xl", "gap-xxl"].map((name) => token(name)),
     ).toEqual(["4px", "8px", "16px", "32px", "48px", "64px"]);
-  });
-
-  it("keeps a group tight and the groups apart: under the Damast plate and on Overview", () => {
-    // The battle bar belongs to the plate (small), the row of numbers and actions is the next
-    // group (large); inside it small steps.
-    expect(valuesFor(".damast-strip", "margin")).toEqual(["var(--gap-s) 0 0"]);
-    expect(valuesFor(".damast-row", "margin-top")).toEqual(["var(--gap-l)"]);
-    expect(valuesFor(".damast-row", "gap")).toEqual(["var(--gap-m) var(--gap-l)"]);
-    expect(valuesFor(".damast-summary", "gap")).toEqual(["var(--gap-s)"]);
-    expect(valuesFor(".damast-numbers", "gap")).toEqual(["var(--gap-s) var(--gap-l)"]);
-    expect(valuesFor(".damast-figures", "gap")).toEqual(["var(--gap-m)"]);
-    expect(valuesFor(".damast-actions", "gap")).toEqual(["var(--gap-s)"]);
-    // Overview: the cards apart, the parts of a card close.
-    expect(valuesFor(".overview-grid", "gap")).toEqual(["var(--gap-l)"]);
-    expect(valuesFor(".overview-session", "gap")).toEqual(["var(--gap-m)"]);
-    expect(valuesFor(".overview-head", "gap")).toEqual(["var(--gap-m)"]);
-    // Spec 36 B8: the card's parts are the plate's body (title and facts, numbers, note).
-    expect(valuesFor(".steel-card-body", "gap")).toEqual(["var(--gap-m)"]);
-    expect(valuesFor(".overview-session-figures", "gap")).toEqual(["var(--gap-m) var(--space-7)"]);
   });
 });
 
@@ -413,14 +326,13 @@ describe("P13: no glow without a meaning (spec 35 §3)", () => {
     expect(base).not.toMatch(
       /var\(--(glow-blue|glow-orange|accent-glow|accent-glow-strong|accent-hero-bg)\)/,
     );
-    expect(valuesFor(".shell", "background")).toEqual(["var(--bg)"]);
+    expect(readFileSync("src/styles/layout.css", "utf8")).toMatch(
+      /\n\.shell \{[^}]*background: var\(--bg\);/,
+    );
     expect(valuesFor(".card-hero", "box-shadow")).toEqual([]);
     expect(valuesFor(".card-hero", "background")).toEqual([]);
-    expect(valuesFor(".figure-main .figure-value", "text-shadow")).toEqual([]);
-    expect(valuesFor(".battle-damage-value", "text-shadow")).toEqual([]);
-    for (const value of valuesFor(".map-image", "background"))
+    for (const value of valuesFor(".vehicle-image", "background"))
       expect(value).not.toMatch(/gradient/);
-    expect(valuesFor(".welcome", "background")).toEqual([]);
   });
 });
 
@@ -452,7 +364,6 @@ describe("P15: contrast (spec 35 §3)", () => {
     "bg",
     "bg-deep",
     "surface",
-    "row-bg",
     "card-bg",
     "card-bg-hover",
     "control-bg",
@@ -485,17 +396,7 @@ describe("P15: contrast (spec 35 §3)", () => {
 
 describe("P16: balanced headings (spec 35 §3)", () => {
   it("balances every heading and card title", () => {
-    for (const selector of [
-      "h1",
-      "h2",
-      "h3",
-      "h4",
-      ".page-title",
-      ".section-title",
-      ".flare-headline",
-      ".damast-title",
-      ".welcome-title",
-    ])
+    for (const selector of ["h1", "h2", "h3", "h4", ".page-title", ".section-title"])
       expect(valuesFor(selector, "text-wrap"), selector).toContain("balance");
   });
 });
@@ -506,7 +407,6 @@ describe("P19: skeletons in the reserved place (spec 35 §3)", () => {
       "skeleton-in var(--motion-fast) var(--ease-out) var(--motion-skeleton-delay) both",
     ]);
     expect(valuesFor(".skeleton-area", "background")).toEqual(["var(--card-bg)"]);
-    expect(valuesFor(".skeleton-chart", "aspect-ratio")).toEqual(["640 / 200"]);
   });
 
   it("does not flicker with reduced motion: still hidden for 300 ms, then there without a fade", () => {

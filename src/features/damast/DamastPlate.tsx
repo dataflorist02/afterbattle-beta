@@ -66,14 +66,23 @@ export function DamastPlate({
   label,
   onReady,
   height: cssHeight,
+  delay = 0,
+  picture = null,
+  sessionId,
 }: {
   plate: readonly PlateBattle[];
   /** Forge it now (the first time the ended session is shown); otherwise show it finished. */
   forge: boolean;
   label: string;
   onReady?: () => void;
-  /** A fixed CSS height (Session: 360 px); the field is cut to it at the width's scale. */
+  /** A fixed CSS height (Session: 290 px); the field is cut to it at the width's scale. */
   height?: number;
+  /** Forging starts this long after the plate can be seen (Session: the background dims). */
+  delay?: number;
+  /** The plate's small picture: it stands, stretched, until the plate is drawn (spec 38, 4C). */
+  picture?: string | null;
+  /** The plate of this session in a list: it goes along when the session opens. */
+  sessionId?: string;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const glCanvas = useRef<HTMLCanvasElement>(null);
@@ -149,19 +158,24 @@ export function DamastPlate({
       request = requestAnimationFrame(step);
     };
     let stopWaiting = () => {};
+    let pause: ReturnType<typeof setTimeout> | undefined;
     // A forge underway goes on at once; a new one waits for the window to be in front.
     if (forgeStarted.current !== null) run();
     else {
       if (!windowInFront())
         noteDamast({ path: "webgl2", forge: "waiting", reason: "waiting_for_front" });
-      stopWaiting = whenInFront(run);
+      stopWaiting = whenInFront(() => {
+        if (delay > 0) pause = setTimeout(run, delay);
+        else run();
+      });
     }
     return () => {
       stopWaiting();
+      clearTimeout(pause);
       cancelAnimationFrame(request);
       drawn?.dispose();
     };
-  }, [path, width, height, fieldHeight, battles, forge]);
+  }, [path, width, height, fieldHeight, battles, forge, delay]);
 
   // Spec 35 D18: a forge cut off by leaving the screen counts as finished: the next visit shows
   // the finished plate instead of forging it again from the start. Only a real unmount counts
@@ -213,7 +227,11 @@ export function DamastPlate({
       aria-label={label}
       data-path={path}
       data-state={state}
-      style={cssHeight === undefined ? undefined : { height: `${cssHeight}px` }}
+      data-plate={sessionId}
+      style={{
+        height: cssHeight === undefined ? undefined : `${cssHeight}px`,
+        backgroundImage: picture === null ? undefined : `url("${picture}")`,
+      }}
     >
       {path === "webgl2" ? (
         <canvas ref={glCanvas} key="webgl2" aria-hidden="true" />

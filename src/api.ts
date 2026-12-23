@@ -3,11 +3,16 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
   BattleDetailView,
+  BattleStateOdds,
+  BattleTimeline,
   DamastSession,
   DamastSessionCursor,
   DamastSessionPage,
   Language,
   MapRecord,
+  MoeBattle,
+  MoeOverview,
+  MoeSessionChange,
   SessionStory,
   Recap,
   RecapKind,
@@ -29,6 +34,8 @@ import type {
   AttemptsConversionScope,
   BattleHistoryFilter,
   BattleHistoryPage,
+  HistoryTotals,
+  RecentTotals,
   ChallengeHistoryPage,
   ChallengePresentation,
   ChallengeSuggestionResponse,
@@ -46,7 +53,9 @@ import type {
   VehicleClassCatalogStatus,
   VehicleHistoryOverview,
   VehicleHistoryReport,
+  VehicleForm,
   VehicleTemperature,
+  YearBlade,
 } from "./types";
 
 export class AppCommandError extends Error {
@@ -361,6 +370,20 @@ const attemptsConversionRecent = (window: AttemptsConversionRecentWindow) =>
 export const api = {
   snapshot: () => command<AppSnapshot>("get_snapshot"),
   battleView: (battleId: string) => command<BattleDetailView>("get_battle_view", { battleId }),
+  /** The life of the battle's 30 tanks; null when its data do not allow it (spec 38, 4A). */
+  battleTimeline: (battleId: string) =>
+    command<BattleTimeline | null>("get_battle_timeline", { battleId }),
+  /** Marks of Excellence (spec 38, stage 6): every tank with one, the closest to its next first. */
+  moe: () => command<MoeOverview>("get_moe"),
+  /** The last 60 battles of one tank with the state of its mark, the oldest first. */
+  moeVehicle: (vehicleId: number) => command<MoeBattle[]>("get_moe_vehicle", { vehicleId }),
+  /** The largest change of a mark in a session. */
+  moeSession: (sessionId: string) =>
+    command<MoeSessionChange | null>("get_moe_session", { sessionId }),
+  /** The mark after one battle. */
+  moeBattle: (battleId: string) => command<MoeBattle | null>("get_moe_battle", { battleId }),
+  /** How the player's own battles from the states of this one ended (spec 38, 4B). */
+  stateOdds: (battleId: string) => command<BattleStateOdds>("get_state_odds", { battleId }),
   weeklyReport: () => command<WeeklyReport>("get_weekly_report"),
   /** A-1 (spec 32 §2): aggregates per tier and class from the player's battles. */
   referenceTables: () => command<ReferenceTables>("get_reference_tables"),
@@ -417,6 +440,11 @@ export const api = {
   attemptsConversionRecent,
   battleHistory: (filter: BattleHistoryFilter) =>
     command<BattleHistoryPage>("get_battle_history_page", { filter }),
+  /** Overview (spec 38): the last 100 counted battles against the 100 before. */
+  recentTotals: () => command<RecentTotals>("get_recent_totals"),
+  /** History's head: the battles a filter matches since a time, its days, every map played. */
+  historyTotals: (vehicleId: number | null, mapKey: string | null, since: number | null) =>
+    command<HistoryTotals>("get_history_totals", { vehicleId, mapKey, since }),
   vehicleHistoryOverview: () => command<VehicleHistoryOverview>("get_vehicle_history_overview"),
   vehicleHistoryReport: (vehicleId: number) =>
     command<VehicleHistoryReport>("get_vehicle_history_report", { vehicleId }),
@@ -425,6 +453,7 @@ export const api = {
     command<VehicleBaselinePresentation>("get_vehicle_baseline", { vehicleId }),
   /** Spec 33 §3: the temperature dots of the tank list, every tank with 10 battles, one call. */
   vehicleTemperatures: () => command<VehicleTemperature[]>("get_vehicle_temperatures"),
+  vehicleForm: (vehicleId: number) => command<VehicleForm>("get_vehicle_form", { vehicleId }),
   damastSession: (sessionId: string) => command<DamastSession>("get_damast_session", { sessionId }),
   damastSessions: (cursor: DamastSessionCursor | null, limit: number) =>
     command<DamastSessionPage>("get_damast_sessions", { cursor, limit }),
@@ -438,6 +467,12 @@ export const api = {
   /** Spec 34 §3: the save dialog opens in the backend; false when the player cancelled. */
   exportDamastCard: (date: string, png: Uint8Array) =>
     command<boolean>("export_damast_card", png, { headers: { "x-damast-date": date } }),
+  /** Spec 38, stage 7: the years with a blade, the newest first. */
+  bladeYears: () => command<number[]>("get_blade_years"),
+  yearBlade: (year: number) => command<YearBlade>("get_year_blade", { year }),
+  /** As the card: false when the player cancelled the save dialog. */
+  exportYearBlade: (year: number, png: Uint8Array) =>
+    command<boolean>("export_year_blade", png, { headers: { "x-blade-year": String(year) } }),
   sessionBaselineComparison: (sessionId: string) =>
     command<SessionBaselineComparison>("get_session_baseline_comparison", { sessionId }),
   performanceTrends: (range: PerformanceTrendRange, vehicleId: number | null = null) =>

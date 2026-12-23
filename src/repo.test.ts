@@ -44,10 +44,12 @@ describe("E5 checkpoint checks (spec 20 E5 step 4, spec 25 §8)", () => {
         path.startsWith("docs/design/damast/") ||
         // docs/mockups/rc5/: the author's rc.5 mockups (spec 36), synthetic data, no game art.
         path.startsWith("docs/mockups/rc5/") ||
+        // docs/mockups/1-1/: the 1.1 mockup's screens and background frames (spec 38), synthetic.
+        path.startsWith("docs/mockups/1-1/") ||
         /^src\/features\/damast\/reference\/(hot|flat|cool)\.png$/.test(path) ||
-        // src/assets/steel/: the session card's seven pictures of steel, drawn by
-        // tools/steel/textures.mjs (spec 36 B8); steel.test.ts checks them pixel by pixel.
-        /^src\/assets\/steel\/steel-[a-z]+\.png$/.test(path) ||
+        // src/assets/live/: seven frames of the author's own shader, for a GPU without WebGL2
+        // (spec 38, 2B); frames.test.ts compares them with the mockup's.
+        /^src\/assets\/live\/[a-z]+\.jpg$/.test(path) ||
         path === "public/favicon.svg";
       expect(allowed, path).toBe(true);
       expect(statSync(path).size, path).toBeLessThan(2_000_000);

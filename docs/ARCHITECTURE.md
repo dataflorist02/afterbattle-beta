@@ -6,7 +6,7 @@ The React WebView renders bundled assets and invokes a narrow Tauri command surf
 
 ```text
 approved WoT root
-  ├─ replays/*.wotreplay ─┬─> LocalTracker ─> normalized Battle ─> SQLite v9
+  ├─ replays/*.wotreplay ─┬─> LocalTracker ─> normalized Battle ─> SQLite v11
                           │         │                   │
 Windows native watcher ───┘         └─ SourceStatus     └─ deterministic analysis
 
@@ -235,6 +235,61 @@ infinite-value violations. There is no persisted attempts/conversion report,
 parser/schema/storage migration, reprocessing, network request, coaching,
 baseline comparison, WN8, Battle Pace, challenge, or trend change.
 
+## Screens (1.1)
+
+`src/components/layout.tsx` is the skeleton of every screen: a title with facts, one huge number, a
+row of numbers, columns of facts and one filled action. Colours come only from `tokens.css`, and
+one rule turns a percent against the own average into a temperature (`src/lib/ember.ts`). Charts of
+bars share `useBars`: one stop of the Tab key, arrows inside.
+
+`App` opens Battle over its list. The list stays mounted in React's `Activity`, so going back finds
+its scroll, filters and loaded rows. `src/lib/viewTransition.ts` is the only place that calls
+`startViewTransition`; the clicked number carries one name on both screens.
+
+`tools/screens` renders these screens outside Tauri with a mocked IPC and synthetic data:
+`layout.mjs` checks the layout, `review.mjs` contrast and the keyboard, `timing.mjs` the first look
+at a screen, `capture.mjs` makes pictures.
+
+## Live background
+
+`src/features/live` draws one `<canvas>` with one WebGL2 context for the whole window. The shader
+gets the temperature of the screen, and where its text ends. The engine draws at half of the
+window's width and height (`LIVE_BUFFER`), 30 frames a second, 15 without focus
+(`LIVE_FRAME_MS_BACKGROUND`), and stops while the window is hidden, in Settings and with reduced
+motion. Without WebGL2, on a software renderer or after a lost context the window shows still
+pictures. The path in use is in the diagnostics report.
+
+## Timeline of a battle
+
+`battle_timeline.rs` reads `battle_roster` of a stored battle, after it has ended. A battle has a
+timeline only when all 30 lives are plausible and agree with the winner. The answer has a line's
+team, end and thickness rank, the player's own line, and the class and tier of the tanks the player
+destroyed and of the one that destroyed the player; a test keeps the list of its fields. `get_state_odds`
+counts how many of the player's own battles were won from every state (alive against alive); it is
+computed once per data generation and widens to neighbouring states below 10 battles.
+
+## Marks of Excellence
+
+`moe.rs` reads three columns of a battle: `damage_rating` (a whole percent, 0–100),
+`moving_avg_damage` and `marks_on_gun` (0–3). The last one came with schema 11; schema 10 gains it in
+place, after a copy to `afterbattle.v10.bak` and without reading the replays again. Parser version 11
+fills it; "Read all replays" reads files of an older parser once more and adds only these three
+numbers to a full battle. A tank has as many marks as its highest stored number, or as many as its
+percent has passed when no battle has the number. The next mark follows from the number of marks, not
+from the percent. The constant `STATE_AFTER_BATTLE` says whether the game writes the state after or
+before the battle. A whole percent is too coarse for the change after one battle, so the app shows the
+change of the average. The average needed for the next mark is an estimate from the slope of the
+player's own battles, and is left out when it is too far away.
+
+## Damast and the blade of a year
+
+`src/features/damast` turns battles into a deterministic pattern: the same plate always gives the
+same pixels. A worker draws it once the window is in front. Plates of sessions are cached on the
+disk under `DAMAST_VERSION`. The blade of a year uses the same engine with weeks in place of
+battles (`year_blade.rs`, `blade.ts`), has its own `BLADE_VERSION` and is kept in memory only.
+Saving a card or a blade goes through one backend function: it checks the size of the PNG, removes
+every text chunk and writes only to the path of the save dialog.
+
 ## Data model and sessions
 
 Every metric is nullable. `sourceKind` is `replay` (`local_hybrid` and `tomato` exist only in data written by older versions); `dataQuality` is `full`, `partial`, or `ambiguous`. Missing values remain `NULL`/N/A. Raw payloads and paths have no battle-table column. The private replay-file state table stores only a one-way path key, size, mtime, block count, and content fingerprint.
@@ -245,7 +300,7 @@ Feedback begins with at least five complete baseline battles and requires five s
 
 ## Persistence and deletion
 
-SQLite uses STRICT tables, foreign keys, parameterized statements, WAL, `trusted_schema=OFF`, schema version 9, staged legacy migrations that drop `raw_json`, and additive migrations for replay identity, provenance, outcomes, Battle Pace, challenges, attempts/conversion raw counters, and anonymous team-relative facts. Real `integrity_check` and `foreign_key_check` results gate initialization and are available through an internal report. Credentials and identifying configuration live in Windows Credential Manager rather than SQLite.
+SQLite uses STRICT tables, foreign keys, parameterized statements, WAL, `trusted_schema=OFF`, schema version 11, staged legacy migrations that drop `raw_json`, and additive migrations for replay identity, provenance, outcomes, Battle Pace, challenges, attempts/conversion raw counters, and anonymous team-relative facts. Real `integrity_check` and `foreign_key_check` results gate initialization and are available through an internal report. Credentials and identifying configuration live in Windows Credential Manager rather than SQLite.
 
 Legacy cleanup is explicit and never runs at startup. It transactionally merges only certain duplicate groups, preserves complementary nullable metrics, reparents replay processing state, removes empty non-active sessions, and leaves ambiguous candidates unchanged. Repeated cleanup is idempotent.
 

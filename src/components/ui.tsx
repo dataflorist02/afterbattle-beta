@@ -1,10 +1,6 @@
 import { Children, Fragment, useEffect, useRef } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useGameImage } from "../hooks/useGameImage";
-import type { AsyncState } from "../hooks/useAsync";
-import { errorMessage } from "../i18n/errors";
-import { useLanguage } from "../i18n/language";
-import { Icon } from "./Icon";
 
 export function Card({
   children,
@@ -30,47 +26,6 @@ export function Card({
     >
       {children}
     </section>
-  );
-}
-
-/**
- * Spec 35 D16: the sign that a row opens something: a bare arrow at its end. Decorative: the
- * row's own name says what opens. Spec 36 B7: no word "Otwórz" anywhere, and tiles carry no
- * sign at all (the whole tile reacts to the pointer).
- */
-export function OpenHint() {
-  return (
-    <span className="open-hint" aria-hidden="true">
-      <Icon name="chevron-right" />
-    </span>
-  );
-}
-
-/**
- * The control of a card that opens a screen (spec 36 B7): a real button around the card's
- * visible title whose hit area covers the whole card (base.css `.card-open::after`), so the
- * card has the cursor, the hover, the keyboard focus ring, Enter and Space, and one name for
- * readers: the visible title, then `label` ("Otwórz historię"), which only readers get. The
- * card carries `opens`; controls inside it stay their own targets.
- */
-export function CardOpen({
-  label,
-  onOpen,
-  titleId,
-  children,
-}: {
-  /** What opens, said after the title to readers only. */
-  label: string;
-  onOpen: () => void;
-  /** The id of the visible title alone, for the card's own name (`aria-labelledby`). */
-  titleId?: string;
-  children: ReactNode;
-}) {
-  return (
-    <button type="button" className="card-open" onClick={onOpen}>
-      <span id={titleId}>{children}</span>
-      <span className="visually-hidden">, {label}</span>
-    </button>
   );
 }
 
@@ -102,78 +57,6 @@ export function Facts({
   );
 }
 
-export function StatRow({
-  label,
-  value,
-  suffix,
-}: {
-  label: string;
-  value: string;
-  suffix?: string;
-}) {
-  return (
-    <div className="card stat-row">
-      <span className="stat-label">{label}</span>
-      <span>
-        <span className="num stat-value">{value}</span>
-        {suffix && <span className="stat-suffix">{suffix}</span>}
-      </span>
-    </div>
-  );
-}
-
-export function Loading() {
-  const { tr } = useLanguage();
-  return (
-    <div aria-busy="true" role="status" className="grid">
-      <span className="visually-hidden">{tr("loading")}</span>
-      <div className="skeleton" />
-      <div className="skeleton" />
-    </div>
-  );
-}
-
-export function Empty({ text, action }: { text: string; action?: ReactNode }) {
-  return (
-    <div className="card state">
-      <p className="muted">{text}</p>
-      {action}
-    </div>
-  );
-}
-
-export function ErrorState({ code, onRetry }: { code: string | undefined; onRetry?: () => void }) {
-  const { language, tr } = useLanguage();
-  return (
-    <div className="card state" role="alert">
-      <p className="state-error">{errorMessage(code, language)}</p>
-      {onRetry && (
-        <button type="button" className="button" onClick={onRetry}>
-          {tr("retry")}
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** Renders loading / error / ready for one request. */
-export function Async<T>({
-  state,
-  onRetry,
-  children,
-  loading,
-}: {
-  state: AsyncState<T>;
-  onRetry: () => void;
-  children: (data: T) => ReactNode;
-  /** What stands in the content's place while it loads (spec 35 P19); two blocks by default. */
-  loading?: ReactNode;
-}) {
-  if (state.status === "loading") return <>{loading ?? <Loading />}</>;
-  if (state.status === "error") return <ErrorState code={state.code} onRetry={onRetry} />;
-  return <>{children(state.data)}</>;
-}
-
 function TankGlyph() {
   return (
     <svg
@@ -190,24 +73,6 @@ function TankGlyph() {
       <rect x="2" y="9" width="24" height="5" rx="2.5" />
       <rect x="7" y="4.5" width="11" height="4.5" rx="1.5" />
       <line x1="18" y1="6.5" x2="28" y2="6.5" />
-    </svg>
-  );
-}
-
-function MapGlyph() {
-  return (
-    <svg
-      aria-hidden="true"
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <polygon points="3 6 9 4 15 6 21 4 21 18 15 20 9 18 3 20" />
     </svg>
   );
 }
@@ -234,32 +99,6 @@ export function VehicleImage({
       style={{ width, height }}
     >
       {url ? <img src={url} alt="" /> : <TankGlyph />}
-    </span>
-  );
-}
-
-/** A map image from the game folder, or a neutral placeholder (D19). */
-export function MapImage({
-  mapKey,
-  label,
-  width = 44,
-  height = 30,
-}: {
-  mapKey: string | null | undefined;
-  label: string;
-  width?: number;
-  height?: number;
-}) {
-  const url = useGameImage("map", mapKey)?.url ?? null;
-  return (
-    <span
-      className="map-image subtle"
-      role="img"
-      aria-label={label}
-      data-loaded={url ? "true" : "false"}
-      style={{ width, height }}
-    >
-      {url ? <img src={url} alt="" /> : <MapGlyph />}
     </span>
   );
 }

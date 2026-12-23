@@ -345,6 +345,10 @@ describe("Damast files (spec 34 §3–§4)", () => {
     expect(mocks.invoke).toHaveBeenLastCalledWith("export_damast_card", png, {
       headers: { "x-damast-date": "2026-11-21" },
     });
+    await expect(api.exportYearBlade(2026, png)).resolves.toBe(true);
+    expect(mocks.invoke).toHaveBeenLastCalledWith("export_year_blade", png, {
+      headers: { "x-blade-year": "2026" },
+    });
     await api.damastTile("damast-1", "0123456789abcdef");
     expect(mocks.invoke).toHaveBeenLastCalledWith("get_damast_tile", {
       version: "damast-1",

@@ -10,6 +10,7 @@ import { DAMAST_VERSION, TILE_HEIGHT, TILE_WIDTH, plateKey } from "./pattern";
 import type { PlateBattle } from "./stats";
 
 const tileUrls = new Map<string, Promise<string | null>>();
+const addresses = new Map<string, string>();
 /** One tile drawn at a time, so History never keeps the worker busy with a queue of plates. */
 let drawing: Promise<unknown> = Promise.resolve();
 
@@ -24,6 +25,15 @@ export const tileKey = (plate: readonly PlateBattle[]) => plateKey(plate, TILE_W
 export async function hasTile(plate: readonly PlateBattle[]): Promise<boolean> {
   const cached = await api.damastTile(DAMAST_VERSION, tileKey(plate)).catch(() => null);
   return cached !== null && cached.byteLength > 0;
+}
+
+/** The tile's address when it is in memory already: a plate that can be shown at once. */
+export const knownTile = (plate: readonly PlateBattle[]): string | null =>
+  addresses.get(tileKey(plate)) ?? null;
+
+/** The tile of a plate forged before, or null; never draws one. */
+export async function keptTile(plate: readonly PlateBattle[] | null): Promise<string | null> {
+  return plate && (await hasTile(plate)) ? plateTile(plate) : null;
 }
 
 /**
@@ -49,7 +59,7 @@ export function plateTile(plate: readonly PlateBattle[]): Promise<string | null>
   })();
   tileUrls.set(key, result);
   result.then(
-    (url) => url === null && tileUrls.delete(key),
+    (url) => (url === null ? tileUrls.delete(key) : addresses.set(key, url)),
     () => tileUrls.delete(key),
   );
   return result;
@@ -60,4 +70,5 @@ export function resetTiles() {
   for (const url of tileUrls.values())
     void url.then((value) => value && URL.revokeObjectURL?.(value));
   tileUrls.clear();
+  addresses.clear();
 }

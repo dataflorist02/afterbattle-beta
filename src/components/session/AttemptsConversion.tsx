@@ -4,7 +4,7 @@ import { api, AppCommandError } from "../../api";
 import { useDataVersion } from "../../app/dataVersion";
 import { translate, type TranslationKey } from "../../i18n/legacy";
 import { battleCountLabel } from "../../lib/presentation";
-import { countOf, pluralCategory } from "../../lib/plural";
+import { countLabel, pluralCategory } from "../../lib/plural";
 import { beginRefreshQuery } from "../../lib/refreshLog";
 import { Dialog, Facts, SegmentedControl } from "../ui";
 import type {
@@ -40,15 +40,6 @@ const percent = (value: number, language: Language) =>
   new Intl.NumberFormat(locale(language), { style: "percent", maximumFractionDigits: 0 }).format(
     value,
   );
-function calculatedFromBattleCount(count: number, language: Language) {
-  // "z 1 bitwy", "z 5 bitew" (spec 35 §4b).
-  return countOf(count, "bitwa", language, "gen");
-}
-export function contributingLabel(count: number, language: Language) {
-  return translate(language, "attemptsConversionCalculatedFromV2", {
-    count: calculatedFromBattleCount(count, language),
-  });
-}
 export function zeroDenominatorMessage(
   kind: "shots" | "enemyHits",
   count: number,
@@ -215,9 +206,6 @@ function FunnelRate({
           ? translate(language, "attemptsFunnelNoRate")
           : translate(language, textKey, { percent: percent(rate.value, language) })}
       </p>
-      {rate.contributingBattles > 0 && (
-        <p className="subtle">{contributingLabel(rate.contributingBattles, language)}</p>
-      )}
     </li>
   );
 }
@@ -276,9 +264,9 @@ function ReportBody({
   const penetrations = report.penetrationRate.numeratorSum;
   const hitShare = report.hitRate.value ?? 0;
   const facts = [
-    ["attemptsConversionTeamHits", report.facts.directTeamHits.valueSum],
-    ["attemptsConversionExplosionHits", report.facts.explosionHits.valueSum],
-    ["attemptsConversionDamage", report.facts.damageDealt.valueSum],
+    ["teamHits", report.facts.directTeamHits.valueSum],
+    ["explosionHits", report.facts.explosionHits.valueSum],
+    ["damage", report.facts.damageDealt.valueSum],
   ] as const;
   return (
     <>
@@ -317,7 +305,7 @@ function ReportBody({
         {facts.map(([label, value]) => (
           <span key={label} className="fact-count">
             <span className="num">{value === null ? "—" : integer(value, language)}</span>{" "}
-            {translate(language, label)}
+            {countLabel(value, label, language)}
           </span>
         ))}
       </Facts>
@@ -388,7 +376,7 @@ export function AttemptsConversionPanel({
     ] as const
   ).filter((option) => option.value !== "session" || sessionId !== null);
   return (
-    <section className="card section conversion" aria-labelledby="conversion-h">
+    <section className="panel conversion" aria-labelledby="conversion-h">
       <div className="card-head">
         <div>
           <h2 id="conversion-h" className="section-title">

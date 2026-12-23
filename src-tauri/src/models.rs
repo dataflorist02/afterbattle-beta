@@ -879,6 +879,10 @@ pub struct BattleDetailView {
     pub max_health: Option<i64>,
     /// `true` when no team mate dealt more damage (team-relative facts).
     pub most_damage_in_team: Option<bool>,
+    pub wn8: BattleWn8Presentation,
+    /// The battles before and after it in its session.
+    pub previous_battle_id: Option<String>,
+    pub next_battle_id: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -903,6 +907,8 @@ pub struct BattleHistoryItem {
     pub frags: Option<i64>,
     pub xp: Option<i64>,
     pub survived: Option<bool>,
+    /// How long the player's tank stood, in seconds; `None` when the replay does not say.
+    pub life_time_seconds: Option<i64>,
     pub data_quality: DataQuality,
     pub wn8: BattleWn8Presentation,
 }
@@ -1130,18 +1136,18 @@ pub struct VehicleBaselinePresentation {
     pub windows: Vec<BaselineWindowResult>,
 }
 
-/// One dot of the tank list (spec 33 §3): the tank's average damage in its last 10 and last 100
-/// counted battles, the numbers of the tank header; the screen turns them into a temperature.
+/// The two numbers of a tank's temperature (spec 33 §3, spec 38 stage 5): the ones of its head on
+/// Tanks; the screen turns them into a temperature.
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct VehicleTemperature {
     pub vehicle_id: i64,
-    /// Average damage of the last 10 counted battles before the cutoff.
-    pub recent_damage: BaselineMetric,
-    /// Average damage of the last 100 counted battles before the cutoff.
-    pub average_damage: BaselineMetric,
-    /// Counted battles of the last-100 window.
+    /// Average damage of the last 20 counted battles.
+    pub recent_damage: Option<f64>,
+    /// Average damage of the last 100 counted battles before the running session.
+    pub average_damage: Option<f64>,
+    /// The battles behind `average_damage`.
     pub average_battles: usize,
 }
 
@@ -1616,6 +1622,11 @@ pub struct ChallengeBattlePresentation {
     pub contribution_value: Option<i64>,
     pub survived: Option<bool>,
     pub success: bool,
+    /// Of the stored battle, for the plates of Goals; `None` once it is no longer stored.
+    #[serde(default)]
+    pub damage: Option<i64>,
+    #[serde(default)]
+    pub map_name: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -2015,6 +2026,9 @@ pub struct DatabaseDiagnostics {
     pub ambiguous_battles: usize,
     pub replay_files: usize,
     pub active_session_exists: bool,
+    /// The database on the disk, with its write-ahead log (shown in Settings).
+    #[serde(default)]
+    pub size_bytes: u64,
     pub parser_error_counts: BTreeMap<String, usize>,
     /// Numbers of the one-time v9 → v10 rebuild, when this database was rebuilt (D5).
     #[serde(default)]

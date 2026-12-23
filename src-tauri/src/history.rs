@@ -61,6 +61,7 @@ fn history_item(
         frags: battle.frags,
         xp: battle.xp,
         survived: battle.survived,
+        life_time_seconds: row.life_time_seconds,
         data_quality: battle.data_quality,
         wn8,
     }
@@ -753,5 +754,34 @@ mod tests {
         let _ = vehicle_history_report(&database, 1, Some(&snapshot()), None).unwrap();
         let after = database.diagnostics_read_only().unwrap();
         assert_eq!(before, after);
+    }
+
+    /// Spec 38, stage 3: a row of History says how long the tank stood.
+    #[test]
+    fn a_history_row_carries_the_life_time_of_the_tank() {
+        let temp = tempdir().unwrap();
+        let path = temp.path().join("history.sqlite3");
+        let database = Database::initialize(path.clone()).unwrap();
+        for (id, time) in [("known", 2), ("silent", 1)] {
+            database
+                .insert_battle(&mut battle(id, time, Some(7), DataQuality::Full), false)
+                .unwrap();
+        }
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute(
+                "UPDATE battles SET life_time_seconds=394 WHERE arena_id='known'",
+                [],
+            )
+            .unwrap();
+        let page = battle_history_page(&database, &filter(10), None).unwrap();
+        let life = |items: &[BattleHistoryItem]| {
+            items
+                .iter()
+                .map(|item| (item.battle_id.clone(), item.life_time_seconds))
+                .collect::<Vec<_>>()
+        };
+        let expected = [("known".to_owned(), Some(394)), ("silent".to_owned(), None)];
+        assert_eq!(life(&page.items), expected);
     }
 }

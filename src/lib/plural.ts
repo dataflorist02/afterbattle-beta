@@ -22,6 +22,7 @@ export const NOUNS = [
   "obrażenia",
   "pojazd",
   "wynik",
+  "odznaka",
 ] as const;
 export type Noun = (typeof NOUNS)[number];
 /** nom: mianownik, loc: miejscownik, acc: biernik, gen: dopełniacz (after "z"). */
@@ -172,6 +173,16 @@ const PL: Record<Noun, PolishForms> = {
     locMany: "wynikach",
     accOne: "wynik",
   },
+  odznaka: {
+    one: "odznaka",
+    few: "odznaki",
+    many: "odznak",
+    genOne: "odznaki",
+    genMany: "odznak",
+    locOne: "odznace",
+    locMany: "odznakach",
+    accOne: "odznakę",
+  },
 };
 
 const EN: Record<Noun, [string, string]> = {
@@ -188,6 +199,7 @@ const EN: Record<Noun, [string, string]> = {
   obrażenia: ["damage", "damage"],
   pojazd: ["vehicle", "vehicles"],
   wynik: ["result", "results"],
+  odznaka: ["mark", "marks"],
 };
 
 const rules = {
@@ -260,4 +272,69 @@ export function randomBattles(count: number, language: Language): string {
           ? "losowych"
           : "losowej";
   return `${number}${NBSP}${pluralWord(count, "bitwa", "pl")}${NBSP}${adjective}`;
+}
+
+/**
+ * Short labels standing after a number of their own ("0 konfliktów", spec 37 point 6): one / few
+ * / many in Polish, one / other in English. The number is its own element, so only the words are
+ * here.
+ */
+const LABELS = {
+  stored: {
+    pl: ["bitwa w bazie", "bitwy w bazie", "bitew w bazie"],
+    en: ["battle stored", "battles stored"],
+  },
+  teamHits: {
+    pl: ["trafienie w sojusznika", "trafienia w sojuszników", "trafień w sojuszników"],
+    en: ["team hit", "team hits"],
+  },
+  explosionHits: {
+    pl: ["trafienie eksplozją", "trafienia eksplozją", "trafień eksplozją"],
+    en: ["explosion hit", "explosion hits"],
+  },
+  damage: { pl: ["obrażenie", "obrażenia", "obrażeń"], en: ["damage", "damage"] },
+  recalculated: {
+    pl: ["przeliczona", "przeliczone", "przeliczonych"],
+    en: ["recalculated", "recalculated"],
+  },
+  notRandom: {
+    pl: ["pominięta nielosowa", "pominięte nielosowe", "pominiętych nielosowych"],
+    en: ["skipped non-random", "skipped non-random"],
+  },
+  withoutFile: {
+    pl: ["bez pliku", "bez pliku", "bez pliku"],
+    en: ["without a file", "without a file"],
+  },
+  conflicts: { pl: ["konflikt", "konflikty", "konfliktów"], en: ["conflict", "conflicts"] },
+  partialRecords: {
+    pl: ["niepełny zapis", "niepełne zapisy", "niepełnych zapisów"],
+    en: ["partial record", "partial records"],
+  },
+  emptySessions: {
+    pl: ["pusta sesja", "puste sesje", "pustych sesji"],
+    en: ["empty session", "empty sessions"],
+  },
+  // Battle (spec 38, stage 4): what the player destroyed so far, who is left, the points lost.
+  kills: {
+    pl: ["zniszczenie", "zniszczenia", "zniszczeń"],
+    en: ["destroyed", "destroyed"],
+  },
+  survivors: { pl: ["ocalał", "ocalały", "ocalało"], en: ["survived", "survived"] },
+  points: { pl: ["pkt", "pkt", "pkt"], en: ["pt", "pts"] },
+  completed: { pl: ["ukończone", "ukończone", "ukończonych"], en: ["completed", "completed"] },
+  failed: { pl: ["nieudane", "nieudane", "nieudanych"], en: ["failed", "failed"] },
+  abandoned: { pl: ["porzucone", "porzucone", "porzuconych"], en: ["abandoned", "abandoned"] },
+} satisfies Record<
+  string,
+  { pl: [one: string, few: string, many: string]; en: [one: string, other: string] }
+>;
+export type CountLabel = keyof typeof LABELS;
+export const COUNT_LABELS = Object.keys(LABELS) as CountLabel[];
+
+/** The label for `count`, without the number; the plural when there is no number ("—"). */
+export function countLabel(count: number | null, label: CountLabel, language: Language): string {
+  const { pl, en } = LABELS[label];
+  if (language !== "pl") return en[count !== null && rules.en.select(count) === "one" ? 0 : 1];
+  const category = count === null ? "many" : rules.pl.select(count);
+  return pl[category === "one" ? 0 : category === "few" ? 1 : 2];
 }

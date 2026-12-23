@@ -4,7 +4,7 @@
 //! memory:
 //! - extra columns of the own player (`battles`, spec 20 E2);
 //! - an anonymous 30-row battle roster (`battle_roster`, spec 20 E2, without
-//!   `marks_on_gun`);
+//!   `marks_on_gun`, which is stored for the own player only);
 //! - per-side aggregates (`battle_team_stats`, spec 20 E2).
 //!
 //! No identifier leaves this module: nicknames, account ids, clans, raw `prebattleID` values and
@@ -53,6 +53,8 @@ pub(crate) struct OwnPlayerFacts {
     pub arena_type_id: Option<i64>,
     /// 1 = solo, 2-3 = platoon; only the count is stored.
     pub own_platoon_size: Option<i64>,
+    /// Marks of Excellence on the own tank, 0 to 3.
+    pub marks_on_gun: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -271,6 +273,7 @@ pub(crate) fn extract_own_player_facts(results: &Value) -> OwnPlayerFacts {
             .and_then(Value::as_object)
             .and_then(|common| counter(common, "arenaTypeID", i64::from(i32::MAX))),
         own_platoon_size,
+        marks_on_gun: counter(own, "marksOnGun", 3),
     }
 }
 
@@ -666,6 +669,28 @@ pub(crate) mod tests {
         extract_battle_roster(&metadata, &results, &catalog).unwrap()
     }
 
+    /// The marks of the own tank, 0 to 3; anything else is missing, never a wrong number.
+    #[test]
+    fn own_marks_are_read_from_the_own_results_only() {
+        let (_, mut results) = synthetic_battle();
+        for (written, read) in [
+            (json!(0), Some(0)),
+            (json!(1), Some(1)),
+            (json!(3), Some(3)),
+            (json!(4), None),
+            (json!(-1), None),
+            (json!("2"), None),
+            (Value::Null, None),
+        ] {
+            results[0]["personal"]["1001"]["marksOnGun"] = written.clone();
+            assert_eq!(
+                extract_own_player_facts(&results).marks_on_gun,
+                read,
+                "{written}"
+            );
+        }
+    }
+
     #[test]
     fn own_player_facts_read_every_column_and_keep_missing_values_missing() {
         let (_, results) = synthetic_battle();
@@ -688,6 +713,7 @@ pub(crate) mod tests {
         assert_eq!(facts.mileage, Some(1_000));
         assert_eq!(facts.arena_type_id, Some(393_281));
         assert_eq!(facts.own_platoon_size, Some(2));
+        assert_eq!(facts.marks_on_gun, Some(3));
 
         assert_eq!(
             extract_own_player_facts(&json!([])),

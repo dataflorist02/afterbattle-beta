@@ -65,7 +65,12 @@ export function useAsync<T>(
     },
     [run],
   );
+  // A screen that was hidden behind a battle (React's Activity) runs its effects again when it is
+  // shown: the same request is not made twice; a new data version still reloads below.
+  const made = useRef<typeof reload | null>(null);
   useEffect(() => {
+    if (made.current === reload) return;
+    made.current = reload;
     if (!keepData) setState({ status: "loading" });
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps

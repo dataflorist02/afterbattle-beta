@@ -1,7 +1,7 @@
 //! Database schema v10 and incremental migrations (spec 20, E2, D5).
 //!
-//! v10 is built fresh: a v9 (or older) database is never altered in place. It is copied to
-//! `<stem>.v{n}.bak` before anything else happens, and a new v10 database is created and filled
+//! v10 is the base: a v9 (or older) database is never altered in place. It is copied to
+//! `<stem>.v{n}.bak` before anything else happens, and a new database is created and filled
 //! from the replays (`legacy.rs`). From v10 on, every schema change is an incremental step in
 //! [`MIGRATIONS`], driven by `user_version`, with a `<stem>.v{n}.bak` copy before each step and one
 //! transaction per step.
@@ -12,15 +12,25 @@ use rusqlite::{Connection, Transaction};
 
 use crate::error::AppError;
 
-/// Schema version written by this build.
-pub(crate) const SCHEMA_VERSION: i64 = 10;
+/// The oldest version the incremental steps start from; anything older is rebuilt (`legacy.rs`).
+pub(crate) const BASE_VERSION: i64 = 10;
+/// Schema version written by this build: [`BASE_VERSION`] and every step of [`MIGRATIONS`].
+pub(crate) const SCHEMA_VERSION: i64 = 11;
 
 /// One incremental migration step from `from` to `from + 1`, run inside one transaction.
 pub(crate) type MigrationStep = fn(&Transaction<'_>) -> Result<(), AppError>;
 
-/// Incremental steps after v10 as `(from, step)`. Empty in v2.0; the framework is tested with
-/// synthetic steps.
-pub(crate) const MIGRATIONS: &[(i64, MigrationStep)] = &[];
+/// Incremental steps after v10 as `(from, step)`.
+pub(crate) const MIGRATIONS: &[(i64, MigrationStep)] = &[(10, add_marks_on_gun)];
+
+/// 10 → 11 (spec 38, stage 6): the number of marks on the own tank, 0 to 3; empty in the battles
+/// stored before, until their replays are read again.
+fn add_marks_on_gun(transaction: &Transaction<'_>) -> Result<(), AppError> {
+    transaction.execute_batch(
+        "ALTER TABLE battles ADD COLUMN marks_on_gun INTEGER CHECK(marks_on_gun BETWEEN 0 AND 3);",
+    )?;
+    Ok(())
+}
 
 /// Complete v10 schema. Every column added for the post-v2.0 foundations is nullable without a
 /// default (team-relative contract §18). `battle_roster` and `battle_team_stats` hold anonymous
@@ -159,8 +169,8 @@ pub(crate) fn newest_version(steps: &[(i64, MigrationStep)]) -> i64 {
         .iter()
         .map(|(from, _)| from + 1)
         .max()
-        .unwrap_or(SCHEMA_VERSION)
-        .max(SCHEMA_VERSION)
+        .unwrap_or(BASE_VERSION)
+        .max(BASE_VERSION)
 }
 
 /// `<stem>.v{version}.bak` next to the database.
@@ -219,6 +229,16 @@ pub(crate) fn create_v10(transaction: &Transaction<'_>) -> Result<(), AppError> 
     transaction.execute_batch(V10_SCHEMA)?;
     crate::storage::Database::create_challenge_tables_v10(transaction)?;
     crate::storage::Database::create_team_relative_tables(transaction)?;
+    transaction.pragma_update(None, "user_version", BASE_VERSION)?;
+    Ok(())
+}
+
+/// A new database of the newest version: v10 and every step after it, in one transaction.
+pub(crate) fn create_newest(transaction: &Transaction<'_>) -> Result<(), AppError> {
+    create_v10(transaction)?;
+    for (_, step) in MIGRATIONS {
+        step(transaction)?;
+    }
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
 }
@@ -230,10 +250,9 @@ pub(crate) fn create_v10(transaction: &Transaction<'_>) -> Result<(), AppError> 
 pub(crate) fn run_migrations(
     path: &Path,
     connection: &mut Connection,
-    base_version: i64,
     steps: &[(i64, MigrationStep)],
 ) -> Result<i64, AppError> {
-    let newest = newest_version(steps).max(base_version);
+    let newest = newest_version(steps);
     let mut version = user_version(connection)?;
     if version > newest {
         return Err(AppError::DatabaseTooNew);
@@ -277,13 +296,14 @@ mod tests {
 
     #[test]
     fn newest_version_follows_the_last_step() {
-        assert_eq!(newest_version(&[]), SCHEMA_VERSION);
+        assert_eq!(newest_version(&[]), 10);
         assert_eq!(newest_version(&[(10, add_note_table)]), 11);
         assert_eq!(
             newest_version(&[(10, add_note_table), (11, add_note_table)]),
             12
         );
-        assert_eq!(newest_version(&[(3, add_note_table)]), SCHEMA_VERSION);
+        assert_eq!(newest_version(&[(3, add_note_table)]), 10);
+        assert_eq!(newest_version(MIGRATIONS), SCHEMA_VERSION);
     }
 
     #[test]
@@ -308,10 +328,7 @@ mod tests {
             .execute("INSERT INTO settings(key,value) VALUES('k','v')", [])
             .unwrap();
         let steps: &[(i64, MigrationStep)] = &[(10, add_note_table)];
-        assert_eq!(
-            run_migrations(&path, &mut connection, SCHEMA_VERSION, steps).unwrap(),
-            11
-        );
+        assert_eq!(run_migrations(&path, &mut connection, steps).unwrap(), 11);
         assert_eq!(user_version(&connection).unwrap(), 11);
         let backup = Connection::open(backup_path(&path, 10)).unwrap();
         assert_eq!(user_version(&backup).unwrap(), 10);
@@ -322,10 +339,7 @@ mod tests {
             .unwrap();
         assert_eq!(value, "v");
         // Idempotent: a second run does nothing.
-        assert_eq!(
-            run_migrations(&path, &mut connection, SCHEMA_VERSION, steps).unwrap(),
-            11
-        );
+        assert_eq!(run_migrations(&path, &mut connection, steps).unwrap(), 11);
     }
 
     #[test]
@@ -334,7 +348,7 @@ mod tests {
         let path = directory.path().join("afterbattle.sqlite3");
         let mut connection = fresh(&path);
         let steps: &[(i64, MigrationStep)] = &[(10, failing_step)];
-        assert!(run_migrations(&path, &mut connection, SCHEMA_VERSION, steps).is_err());
+        assert!(run_migrations(&path, &mut connection, steps).is_err());
         assert_eq!(user_version(&connection).unwrap(), 10);
         let half_done: bool = connection
             .query_row(
@@ -352,11 +366,36 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("afterbattle.sqlite3");
         let mut connection = fresh(&path);
-        connection.pragma_update(None, "user_version", 11).unwrap();
+        connection.pragma_update(None, "user_version", 12).unwrap();
         assert!(matches!(
-            run_migrations(&path, &mut connection, SCHEMA_VERSION, MIGRATIONS),
+            run_migrations(&path, &mut connection, MIGRATIONS),
             Err(AppError::DatabaseTooNew)
         ));
+    }
+
+    /// A new database is what the steps make of v10, so both have the same columns.
+    #[test]
+    fn a_new_database_equals_a_migrated_one() {
+        let directory = tempfile::tempdir().unwrap();
+        let layout = |connection: &Connection| -> Vec<(String, Option<String>)> {
+            connection
+                .prepare("SELECT name,sql FROM sqlite_master ORDER BY name")
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        let path = directory.path().join("old.sqlite3");
+        let mut migrated = fresh(&path);
+        assert_eq!(user_version(&migrated).unwrap(), 10);
+        run_migrations(&path, &mut migrated, MIGRATIONS).unwrap();
+        let mut new = Connection::open(directory.path().join("new.sqlite3")).unwrap();
+        let transaction = new.transaction().unwrap();
+        create_newest(&transaction).unwrap();
+        transaction.commit().unwrap();
+        assert_eq!(user_version(&new).unwrap(), SCHEMA_VERSION);
+        assert_eq!(layout(&new), layout(&migrated));
     }
 
     #[test]
@@ -366,7 +405,7 @@ mod tests {
         let mut connection = fresh(&path);
         let steps: &[(i64, MigrationStep)] = &[(11, add_note_table)];
         assert!(matches!(
-            run_migrations(&path, &mut connection, SCHEMA_VERSION, steps),
+            run_migrations(&path, &mut connection, steps),
             Err(AppError::UnsupportedDatabaseSchema)
         ));
     }

@@ -1,76 +1,67 @@
-// The two pictures at the top of the README (spec 35 P6), outside Tauri like capture.mjs: Vite
-// serves screens.html with the mocked IPC and synthetic data, the installed Edge or Chrome
-// renders it headless. 1) Session of an ended session with its Damast plate; 2) the Damast card PNG exactly as "Zapisz kartę" makes it (the bytes the
-// window hands to the backend's save dialog, caught in the mocked IPC). No game graphics.
-import { spawn } from "node:child_process";
+// The pictures of the README, outside Tauri: the synthetic screens in Polish, and the Damast card
+// exactly as "Zapisz kartę" makes it (the bytes the window hands to the backend's save dialog,
+// caught in the mocked IPC). No game graphics. `node readme.mjs` writes docs/status/screens/readme-*.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { chromium } from "playwright-core";
+import { runAll, screens, start } from "./screens.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const out = resolve(root, "docs/status/screens");
-const port = 5198;
 mkdirSync(out, { recursive: true });
+const pictures = [
+  ["session", "Sesja"],
+  ["overview", "Przegląd"],
+  ["battle", "Bitwa"],
+  ["marks", "Czołgi: odznaka (ready)"],
+  ["year", "Historia: rok (ready)"],
+];
+const screen = (name) => screens.find(([other]) => other === name);
 
-const server = spawn(
-  process.execPath,
-  [resolve(root, "node_modules/vite/bin/vite.js"), "--port", String(port), "--strictPort"],
-  { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
-);
-await new Promise((ready) => server.stdout.on("data", (chunk) => String(chunk).includes("Local") && ready()));
-
-const browser = await chromium
-  .launch({ channel: "msedge", headless: true })
-  .catch(() => chromium.launch({ channel: "chrome", headless: true }));
-try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1560 } });
-  page.on("console", (message) => message.type() === "error" && console.log("page:", message.text()));
-  page.on("pageerror", (error) => console.log("page error:", error.message));
-  await page.addInitScript(() => {
-    localStorage.setItem("afterbattle-language", "pl");
-    // A headless page is never "in front"; the plates wait for that (nothing is drawn while the
-    // game is in front), so the capture says it is.
-    document.hasFocus = () => true;
-    // Catch the card's bytes on their way to the save dialog: the mocked IPC installs itself
-    // with an assignment, which this setter wraps.
-    let internals;
-    Object.defineProperty(window, "__TAURI_INTERNALS__", {
-      configurable: true,
-      get: () => internals,
-      set: (value) => {
-        const invoke = value.invoke;
-        internals = {
-          ...value,
-          invoke: async (command, args, options) => {
-            // The PNG goes as the raw body of the call (api.exportDamastCard).
-            if (command === "export_damast_card") {
-              window.__card = Array.from(args);
-              return true;
-            }
-            return invoke(command, args, options);
-          },
-        };
-      },
-    });
+/** Keeps the bytes of the card: the mocked IPC takes the call as if the player had cancelled. */
+async function saveCard(page) {
+  await page.evaluate(() => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    window.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
+      if (command !== "export_damast_card") return invoke(command, args, options);
+      window.savedCard = Array.from(args);
+      return true;
+    };
   });
-  // The finished plate at once (reduced motion skips the 4 s forge).
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  // The last session has ended: Session shows its Damast plate.
-  await page.goto(`http://localhost:${port}/screens.html?state=ended`);
-  // Without a running session the window opens on Overview.
-  await page.getByRole("button", { name: "Sesja", exact: true }).click();
-  await page.locator(".damast-card .damast-plate[data-state='ready']").waitFor({ timeout: 20_000 });
-  await page.waitForTimeout(600);
-  await page.screenshot({ path: resolve(out, "readme-session-damast.png") });
-  await page.getByRole("button", { name: "Zapisz kartę" }).click();
-  await page.waitForFunction(() => Array.isArray(window.__card) && window.__card.length > 0, null, {
-    timeout: 20_000,
-  });
-  const card = await page.evaluate(() => window.__card);
+  await page.getByRole("button", { name: "Zapisz kartę", exact: true }).click();
+  await page.waitForFunction(() => window.savedCard?.length > 0, null, { timeout: 20_000 });
+  const card = await page.evaluate(() => window.savedCard);
   writeFileSync(resolve(out, "readme-damast-card.png"), Buffer.from(card));
-  console.log(`card: ${card.length} bytes`);
-  await page.close();
+}
+
+const { visit, close } = await start(root, 5198);
+// The finished picture at once: no forging, no counting numbers.
+const still = { reducedMotion: "reduce" };
+try {
+  await runAll([
+    ...pictures.map(
+      ([file, name]) =>
+        () =>
+          visit(
+            [1440, 1080],
+            screen(name),
+            async (page) => {
+              await page.waitForTimeout(3_000);
+              await page.screenshot({ path: resolve(out, `readme-${file}.png`) });
+            },
+            still,
+          ),
+    ),
+    () =>
+      visit(
+        [1440, 1080],
+        screen("Sesja zakończona"),
+        async (page) => {
+          await page.waitForTimeout(3_000);
+          await saveCard(page);
+        },
+        still,
+      ),
+  ]);
 } finally {
-  await browser.close();
-  server.kill();
+  await close();
 }

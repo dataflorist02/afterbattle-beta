@@ -17,6 +17,9 @@ pub(crate) const MAX_TILE_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const MAX_CARD_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) const CARD_WIDTH: u32 = 1200;
 pub(crate) const CARD_HEIGHT: u32 = 630;
+/// The picture of a year (spec 38, stage 7).
+pub(crate) const BLADE_WIDTH: u32 = 1600;
+pub(crate) const BLADE_HEIGHT: u32 = 900;
 
 /// `damast-1`, `damast-1.2`: lower-case letters, digits, dots and dashes, at most 16.
 fn valid_version(version: &str) -> bool {
@@ -123,6 +126,10 @@ const IMAGE_CHUNKS: [&[u8; 4]; 5] = [b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"
 /// no metadata), so nothing but the picture leaves the app. The result is decoded once to make
 /// sure it is a whole, undamaged image of that size.
 pub(crate) fn clean_card_png(bytes: &[u8]) -> Result<Vec<u8>, AppError> {
+    clean_png(bytes, (CARD_WIDTH, CARD_HEIGHT))
+}
+
+fn clean_png(bytes: &[u8], size: (u32, u32)) -> Result<Vec<u8>, AppError> {
     if bytes.len() > MAX_CARD_BYTES || !bytes.starts_with(PNG_SIGNATURE) {
         return Err(AppError::InvalidApiResponse);
     }
@@ -154,8 +161,7 @@ pub(crate) fn clean_card_png(bytes: &[u8]) -> Result<Vec<u8>, AppError> {
     let mut reader = decoder
         .read_info()
         .map_err(|_| AppError::InvalidApiResponse)?;
-    let (width, height) = (reader.info().width, reader.info().height);
-    if (width, height) != (CARD_WIDTH, CARD_HEIGHT) {
+    if (reader.info().width, reader.info().height) != size {
         return Err(AppError::InvalidApiResponse);
     }
     let mut pixels = vec![0; reader.output_buffer_size()];
@@ -163,6 +169,20 @@ pub(crate) fn clean_card_png(bytes: &[u8]) -> Result<Vec<u8>, AppError> {
         .next_frame(&mut pixels)
         .map_err(|_| AppError::InvalidApiResponse)?;
     Ok(clean)
+}
+
+/// The picture of a year, checked and cleaned as a card.
+pub(crate) fn clean_blade_png(bytes: &[u8]) -> Result<Vec<u8>, AppError> {
+    clean_png(bytes, (BLADE_WIDTH, BLADE_HEIGHT))
+}
+
+/// The file name offered for the picture of a year: the year only.
+pub(crate) fn blade_file_name(year: &str) -> String {
+    if year.len() == 4 && year.bytes().all(|byte| byte.is_ascii_digit()) {
+        format!("afterbattle-{year}.png")
+    } else {
+        "afterbattle-year.png".to_owned()
+    }
 }
 
 /// The file name offered in the save dialog: the session's date (`YYYY-MM-DD`) only.
@@ -418,6 +438,21 @@ mod tests {
             "a damaged image is refused"
         );
         assert!(clean_card_png(&vec![0; MAX_CARD_BYTES + 1]).is_err());
+    }
+
+    #[test]
+    fn the_picture_of_a_year_has_its_own_size_and_a_name_with_the_year_only() {
+        let source = card_with_text(1600, 900);
+        assert!(contains(&source, b"SyntheticNick_42"));
+        let clean = clean_blade_png(&source).unwrap();
+        assert!(!contains(&clean, b"SyntheticNick_42"));
+        // A card is no blade, and a blade is no card.
+        assert!(clean_blade_png(&card_with_text(CARD_WIDTH, CARD_HEIGHT)).is_err());
+        assert!(clean_card_png(&source).is_err());
+        assert_eq!(blade_file_name("2026"), "afterbattle-2026.png");
+        for other in ["", "202", "20261", "2o26", "../x"] {
+            assert_eq!(blade_file_name(other), "afterbattle-year.png");
+        }
     }
 
     /// A whole card padded with a private chunk (dropped by the cleaning) to `total` bytes.

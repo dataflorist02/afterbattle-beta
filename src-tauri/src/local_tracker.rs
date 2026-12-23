@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, RwLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant, SystemTime},
@@ -39,7 +39,7 @@ const REPLAY_MAGIC: u32 = 0x1134_3212;
 /// 9 (E2): the complete v10 foundations are stored with every battle: own-player columns
 /// (spec 20 E2), vehicle tier and catalog fingerprint, the anonymous roster and team
 /// aggregates (D17) and `packet_stream_bytes`. Team-relative facts are unchanged.
-const REPLAY_PARSER_VERSION: i64 = 9;
+const REPLAY_PARSER_VERSION: i64 = 11;
 const FEATURE_SCHEMA_VERSION: i64 = 3;
 const MAX_REPLAY_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_HEADER_BYTES: usize = 2 * 1024 * 1024;
@@ -343,6 +343,8 @@ pub struct LocalTracker {
     /// Backend → frontend events (E3), shared by every clone so the worker thread sees a sink
     /// set after it started.
     events: Arc<RwLock<Arc<dyn EventSink>>>,
+    /// Grows with every change of the stored battles (`data_generation`).
+    data_generation: Arc<AtomicU64>,
     /// Recovery mode: the real database could not be opened, so nothing may be imported.
     disabled: bool,
 }
@@ -410,6 +412,7 @@ impl LocalTracker {
             clock: system_clock(),
             cancel_requested: Arc::new(AtomicBool::new(false)),
             events: Arc::new(RwLock::new(no_events())),
+            data_generation: Arc::new(AtomicU64::new(0)),
             disabled,
         }
     }
@@ -422,8 +425,17 @@ impl LocalTracker {
 
     /// Sends one event to the frontend.
     pub(crate) fn emit(&self, event: AppEvent) {
+        // An import rewrites battles it does not count as new, so its progress is a change too.
+        if !matches!(event, AppEvent::SessionEnded { .. }) {
+            self.data_generation.fetch_add(1, Ordering::SeqCst);
+        }
         let sink = Arc::clone(&self.events.read().unwrap_or_else(|e| e.into_inner()));
         sink.emit(event);
+    }
+
+    /// What is counted from all battles and kept in memory is counted again when this changes.
+    pub(crate) fn data_generation(&self) -> u64 {
+        self.data_generation.load(Ordering::SeqCst)
     }
 
     /// Asks the running full import to stop after its current batch. The cursor stays, so the
@@ -582,7 +594,7 @@ impl LocalTracker {
         if self.configured_root().is_none() {
             return Err(AppError::NotConfigured);
         }
-        self.spawn_full_import();
+        self.spawn_import(true);
         Ok(LocalImportResult {
             scanned: 0,
             imported: 0,
@@ -592,6 +604,10 @@ impl LocalTracker {
     }
 
     fn spawn_full_import(&self) {
+        self.spawn_import(false);
+    }
+
+    fn spawn_import(&self, all: bool) {
         if self.disabled {
             return;
         }
@@ -599,7 +615,7 @@ impl LocalTracker {
         let _ = thread::Builder::new()
             .name("afterbattle-full-import".into())
             .spawn(move || {
-                if let Err(error) = tracker.run_full_import() {
+                if let Err(error) = tracker.run_import(all) {
                     tracker.note_error(&error);
                 }
             });
@@ -868,8 +884,14 @@ impl LocalTracker {
 
     /// Replay files missing from the database or changed since they were stored (`size`,
     /// `mtime`), oldest first, without limits of age or count (D14).
-    fn pending_replays(&self, replay_dir: &Path) -> Result<Vec<PendingReplay>, AppError> {
-        let known = self.database.known_replay_files()?;
+    /// The files not stored yet; with `all` also those an older parser read.
+    fn pending_replays(
+        &self,
+        replay_dir: &Path,
+        all: bool,
+    ) -> Result<Vec<PendingReplay>, AppError> {
+        let oldest_parser = if all { REPLAY_PARSER_VERSION } else { 0 };
+        let known = self.database.known_replay_files(oldest_parser)?;
         let mut pending = Vec::new();
         for entry in fs::read_dir(replay_dir)?.filter_map(Result::ok) {
             if !entry
@@ -921,6 +943,12 @@ impl LocalTracker {
     /// older than the inactivity limit do not create sessions. At the end of a complete pass the
     /// v10 rebuild report is written.
     pub(crate) fn run_full_import(&self) -> Result<LocalImportResult, AppError> {
+        self.run_import(false)
+    }
+
+    /// `all` ("Read all replays"): also the files an older parser read, wherever an interrupted
+    /// import stopped.
+    fn run_import(&self, all: bool) -> Result<LocalImportResult, AppError> {
         if self.disabled {
             return Err(AppError::RecoveryModeTrackerDisabled);
         }
@@ -935,12 +963,13 @@ impl LocalTracker {
         let _running = ImportRunGuard(Arc::clone(&self.import_running));
         self.cancel_requested.store(false, Ordering::SeqCst);
         let replay_dir = self.replay_dir()?;
-        let mut pending = self.pending_replays(&replay_dir)?;
+        let mut pending = self.pending_replays(&replay_dir, all)?;
         if let Some((mtime, key)) = self
             .database
             .get_setting(IMPORT_CURSOR_KEY)?
             .as_deref()
             .and_then(parse_cursor)
+            .filter(|_| !all)
         {
             pending.retain(|file| (file.mtime_ms, file.key.as_str()) > (mtime, key.as_str()));
         }
@@ -1027,6 +1056,8 @@ impl LocalTracker {
                             self.process_challenge(&arena_id);
                         }
                     }
+                    // An old battle: no challenge counts it again.
+                    ReplayUpsertOutcome::Refreshed => result.imported += 1,
                     ReplayUpsertOutcome::Duplicate => result.duplicates += 1,
                 }
             }
@@ -1308,6 +1339,7 @@ impl LocalTracker {
                                 self.process_challenge(&imported.battle.arena_id);
                             }
                         }
+                        ReplayUpsertOutcome::Refreshed => result.imported += 1,
                         ReplayUpsertOutcome::Duplicate => result.duplicates += 1,
                     }
                     self.note_stored_quality(&safe_path, &imported.battle.data_quality);
@@ -2145,6 +2177,10 @@ fn as_i64(v: &Value) -> Option<i64> {
 }
 
 #[cfg(test)]
+#[path = "golden_diagnoses.rs"]
+mod golden_diagnoses;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{battle_pace::BATTLE_PACE_RESOLVER_VERSION, models::BattlePaceContext};
@@ -2194,7 +2230,7 @@ mod tests {
         assert!(tracker.status().message.is_some());
     }
 
-    fn replay_bytes(metadata: Value) -> Vec<u8> {
+    pub(super) fn replay_bytes(metadata: Value) -> Vec<u8> {
         let j = serde_json::to_vec(&metadata).unwrap();
         let mut b = Vec::new();
         b.extend(REPLAY_MAGIC.to_le_bytes());
@@ -2212,7 +2248,7 @@ mod tests {
         bytes.extend(json);
         bytes
     }
-    fn completed_replay_bytes(metadata: Value, results: Value) -> Vec<u8> {
+    pub(super) fn completed_replay_bytes(metadata: Value, results: Value) -> Vec<u8> {
         let metadata = serde_json::to_vec(&metadata).unwrap();
         let results = serde_json::to_vec(&results).unwrap();
         replay_with_raw_second_block(metadata, results)
@@ -2683,6 +2719,33 @@ mod tests {
         assert_eq!(battle.feature_schema_version, None);
     }
 
+    /// The game writes the percent of a mark whole, 0 to 100 (spec 38, stage 6); it is stored as
+    /// it is.
+    #[test]
+    fn stores_the_whole_percent_of_a_mark() {
+        let directory = tempdir().unwrap();
+        for (written, stored) in [
+            (0, Some(0)),
+            (79, Some(79)),
+            (100, Some(100)),
+            (101, None),
+            (7_921, None),
+        ] {
+            let mut results = realistic_results();
+            results[0]["personal"]["33345"]["damageRating"] = json!(written);
+            let path = directory.path().join(format!("{written}.wotreplay"));
+            fs::write(
+                &path,
+                completed_replay_bytes(
+                    json!({"playerVehicle": "synthetic-vehicle", "dateTime": "11.07.2026 11:16:00"}),
+                    results,
+                ),
+            )
+            .unwrap();
+            let (battle, _, _) = parse_replay_file(&path).unwrap().into_battle();
+            assert_eq!(battle.damage_rating, stored, "{written}");
+        }
+    }
     #[test]
     fn metadata_time_falls_back_to_file_mtime_with_provenance() {
         let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
@@ -3718,6 +3781,35 @@ mod tests {
         assert!(!is_recording_file(&replay_directory.join("temp.txt")));
     }
 
+    /// Four guards keep the recording unread, and each one hides the loss of another. Here every
+    /// guard is asked alone: the event, the scan of the folder, the full import, the parser.
+    #[test]
+    fn every_guard_leaves_the_recording_out_without_the_others() {
+        let (_directory, replay_directory, _database, clock, tracker) = live_tracker();
+        let recording = replay_directory.join(RECORDING_FILE_NAME);
+        let bytes = completed_replay_bytes(live_metadata(), realistic_results());
+        write_at(&recording, &bytes, &clock);
+        clock.advance(Duration::from_secs(3));
+
+        assert_eq!(tracker.reconcile().unwrap().scanned, 0, "scan");
+        let folder = fs::canonicalize(&replay_directory).unwrap();
+        assert!(
+            tracker.pending_replays(&folder, false).unwrap().is_empty(),
+            "full import"
+        );
+        tracker.worker_tick(vec![recording.clone()]);
+        assert!(tracker.settling_files.lock().unwrap().is_empty(), "event");
+        assert!(matches!(
+            parse_replay_file(&recording),
+            Err(AppError::ReplayIncomplete)
+        ));
+
+        // The same file under its final name passes the first two: the test sees the name alone.
+        fs::rename(&recording, replay_directory.join("finished.wotreplay")).unwrap();
+        assert_eq!(tracker.reconcile().unwrap().scanned, 1);
+        assert_eq!(tracker.pending_replays(&folder, false).unwrap().len(), 1);
+    }
+
     #[test]
     fn a_battle_shows_within_five_seconds_of_the_rename_that_finishes_its_file() {
         let (_directory, replay_directory, database, clock, tracker) = live_tracker();
@@ -4643,7 +4735,7 @@ INFO sessionStats {stats}
     }
 
     #[test]
-    fn import_stores_parser_nine_foundations_roster_and_team_aggregates() {
+    fn import_stores_parser_eleven_foundations_roster_and_team_aggregates() {
         let directory = tempdir().unwrap();
         let (root, replays) = game_folder(directory.path());
         let db_path = directory.path().join("afterbattle.sqlite3");
@@ -4662,7 +4754,7 @@ INFO sessionStats {stats}
             scalar(&db_path, "SELECT parser_version FROM battles"),
             REPLAY_PARSER_VERSION
         );
-        assert_eq!(REPLAY_PARSER_VERSION, 9);
+        assert_eq!(REPLAY_PARSER_VERSION, 11);
         assert_eq!(
             scalar(&db_path, "SELECT packet_stream_bytes FROM replay_files"),
             tail.len() as i64
@@ -4808,7 +4900,9 @@ INFO sessionStats {stats}
                     assert!(
                         !column.contains(forbidden)
                             || column == "tank_name"
-                            || column == "map_name",
+                            || column == "map_name"
+                            // The own player's marks (schema 11); the roster has none.
+                            || (table == "battles" && column == "marks_on_gun"),
                         "{table}.{column}"
                     );
                 }
@@ -5099,6 +5193,30 @@ INFO sessionStats {stats}
         assert_eq!(tracker.run_full_import().unwrap().scanned, 0);
     }
 
+    /// Spec 38, 4B: numbers kept in memory are counted again after a new battle and after an
+    /// import, also one that only rewrites battles; the end of a session changes no battle.
+    #[test]
+    fn the_data_generation_grows_with_battles_and_imports() {
+        let directory = tempdir().unwrap();
+        let database = Database::initialize(directory.path().join("db.sqlite3")).unwrap();
+        let tracker = LocalTracker::disabled(database, Arc::new(RwLock::new(None)));
+        let shared = tracker.clone();
+        assert_eq!(tracker.data_generation(), 0);
+        tracker.emit(AppEvent::DataChanged);
+        assert_eq!(shared.data_generation(), 1);
+        tracker.emit(AppEvent::ImportProgress {
+            done: 1,
+            total: 1,
+            finished: true,
+            cancelled: false,
+        });
+        assert_eq!(shared.data_generation(), 2);
+        tracker.emit(AppEvent::SessionEnded {
+            session_id: "s".into(),
+        });
+        assert_eq!(shared.data_generation(), 2);
+    }
+
     #[test]
     fn cancel_without_a_running_import_does_not_stop_the_next_one() {
         let directory = tempdir().unwrap();
@@ -5135,8 +5253,10 @@ INFO sessionStats {stats}
         // First pass only notes the file; the second, with the same size and time, reads it.
         assert_eq!(tracker.reconcile().unwrap().imported, 0);
         assert!(events.take().is_empty());
+        let before = tracker.data_generation();
         assert_eq!(tracker.reconcile().unwrap().imported, 1);
         assert_eq!(events.take(), vec![AppEvent::DataChanged]);
+        assert!(tracker.data_generation() > before);
         let battles = database.recent_battles(10).unwrap();
         assert_eq!(battles.len(), 1);
         assert_eq!(battles[0].session_id.as_deref(), Some(session.id.as_str()));
@@ -5295,6 +5415,77 @@ INFO sessionStats {stats}
             ),
             1
         );
+    }
+
+    /// Spec 38, stage 6: "Read all replays" reads the files an older parser read, once, and adds
+    /// what that parser could not; nothing else of a stored battle changes.
+    #[test]
+    fn reading_all_replays_fills_what_an_older_parser_left_out() {
+        let directory = tempdir().unwrap();
+        let (root, replays) = game_folder(directory.path());
+        let db_path = directory.path().join("afterbattle.sqlite3");
+        let database = Database::initialize(db_path.clone()).unwrap();
+        for index in 0..2 {
+            let (mut metadata, mut results) = crate::foundations::tests::synthetic_battle();
+            metadata["playerVehicle"] = json!("synthetic-vehicle");
+            metadata["dateTime"] = json!(format!("1{index}.07.2025 11:16:00"));
+            results[0]["arenaUniqueID"] = json!(12_345_678_901_i64 + index);
+            for (key, value) in results[0]["personal"].as_object_mut().unwrap() {
+                if key != "avatar" {
+                    value["damageRating"] = json!(79);
+                    value["marksOnGun"] = json!(2);
+                    value["movingAvgDamage"] = json!(3_412);
+                }
+            }
+            write_with_mtime(
+                &replays.join(format!("{index}.wotreplay")),
+                &completed_replay_bytes(metadata, results),
+                9_000 - index as u64,
+            );
+        }
+        let tracker = configured_tracker(database.clone(), &root);
+        assert_eq!(tracker.run_full_import().unwrap().imported, 2);
+        let told = |sql: &str| scalar(&db_path, sql);
+        assert_eq!(told("SELECT COUNT(*) FROM battles WHERE marks_on_gun=2"), 2);
+        // As versions 1.0 and 1.1.0-rc.1 left them, one also without the pace of the battle; the
+        // damage tells whether the row is written over.
+        rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .execute_batch(
+                "UPDATE battles SET marks_on_gun=NULL,parser_version=10,damage=1;
+                 UPDATE battles SET parser_version=9,damage_rating=NULL,moving_avg_damage=NULL
+                 WHERE battle_time=(SELECT MIN(battle_time) FROM battles);",
+            )
+            .unwrap();
+        // The import at the start reads new files only.
+        assert_eq!(tracker.run_full_import().unwrap().scanned, 0);
+        assert_eq!(told("SELECT COUNT(damage_rating) FROM battles"), 1);
+        assert_eq!(told("SELECT COUNT(marks_on_gun) FROM battles"), 0);
+        // A cursor of an interrupted import does not hide the files before it.
+        database
+            .set_setting(IMPORT_CURSOR_KEY, "99999999999999:z")
+            .unwrap();
+        let result = tracker.run_import(true).unwrap();
+        assert_eq!(
+            (result.scanned, result.imported, result.duplicates),
+            (2, 2, 0)
+        );
+        assert_eq!(
+            told(
+                "SELECT COUNT(*) FROM battles WHERE damage_rating=79 AND moving_avg_damage=3412 AND marks_on_gun=2 AND parser_version=11 AND damage=1"
+            ),
+            2
+        );
+        assert_eq!(tracker.run_import(true).unwrap().scanned, 0);
+        // A battle whose other fields change with the reading gets its marks too.
+        rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .execute_batch(
+                "UPDATE battles SET marks_on_gun=NULL,parser_version=10,battle_pace_context=NULL;",
+            )
+            .unwrap();
+        assert_eq!(tracker.run_import(true).unwrap().scanned, 2);
+        assert_eq!(told("SELECT COUNT(*) FROM battles WHERE marks_on_gun=2"), 2);
     }
 
     /// E3: the fingerprint covers the header and the JSON blocks only, so the packet stream is
@@ -5525,7 +5716,7 @@ INFO sessionStats {stats}
         golden_cutoff("1762891200", &chrono::Utc);
     }
 
-    fn golden_replay_paths(root: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+    pub(super) fn golden_replay_paths(root: &Path, depth: usize, found: &mut Vec<PathBuf>) {
         let Ok(entries) = fs::read_dir(root) else {
             return;
         };
@@ -5866,7 +6057,7 @@ INFO sessionStats {stats}
 
     /// The JSON blocks at the start of a replay file (at most two), or None when the file is
     /// not a replay. Read-only; the packet stream after the blocks is never read.
-    fn census_blocks(path: &Path) -> Option<Vec<Value>> {
+    pub(super) fn census_blocks(path: &Path) -> Option<Vec<Value>> {
         let size = fs::metadata(path).ok()?.len();
         let mut file = File::open(path).ok()?;
         if read_replay_u32(&mut file).ok()? != REPLAY_MAGIC {

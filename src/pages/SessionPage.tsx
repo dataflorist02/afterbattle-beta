@@ -1,134 +1,79 @@
-import { useState } from "react";
+/**
+ * Session (spec 38, 2C): the average damage to read from another monitor while it runs, the
+ * Damast plate once it has ended, its battles in a row and four facts. Numbers and short labels;
+ * nothing here judges the player.
+ */
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../api";
-import { BattleTable } from "../components/BattleTable";
-import { GameFolderActions } from "../components/GameFolderActions";
+import { useDataVersion } from "../app/dataVersion";
+import { BattleRow } from "../components/BattleRow";
+import { FoundFolders, GameFolderActions, useGameFolder } from "../components/GameFolderActions";
+import { Icon } from "../components/Icon";
+import { ImportBar } from "../components/ImportBar";
+import {
+  CountedNumber,
+  ErrorNote,
+  Foot,
+  HeadOutline,
+  Screen,
+  ScreenHead,
+  ScreenState,
+  Temperature,
+  Wn8Off,
+  type HeadNumber,
+} from "../components/layout";
 import { AttemptsConversionPanel } from "../components/session/AttemptsConversion";
 import { BattlePaceSummaryPanel } from "../components/session/BattlePace";
-import { ImportBar } from "../components/ImportBar";
-import { SessionFacts } from "../components/session/SessionFacts";
-import {
-  BattleStrip,
-  Figure,
-  SessionHero,
-  SessionMoments,
-  type CardNote,
-} from "../components/session/SessionStory";
+import { sessionHours } from "../components/session/SessionFacts";
 import { useTankLabel } from "../components/TankName";
-import { SessionDamast } from "../features/damast/SessionDamast";
+import { Dialog } from "../components/ui";
+import { SaveCard, SessionPlate } from "../features/damast/SessionDamast";
 import { damastBestBattleId, damastHeat, damastStats } from "../features/damast/stats";
-import { Async, Dialog, Empty, ErrorState, Facts } from "../components/ui";
+import { useLiveTemperature } from "../features/live/store";
+import { MarkStrip } from "../features/marks/MarkStrip";
 import { useAsync } from "../hooks/useAsync";
-import { useDataVersion } from "../app/dataVersion";
 import { useLanguage } from "../i18n/language";
 import type { UiKey } from "../i18n/ui";
-import type { Address } from "../lib/recap/address";
-import { formatNumber } from "../lib/format";
-import { prefersReducedMotion, reservedChars, useArrivals, useCountedNumber } from "../lib/motion";
+import { capitalized, sessionDay } from "../lib/dates";
+import type { Heat } from "../lib/ember";
 import {
+  formatDuration,
+  formatNumber,
+  formatPercent,
+  formatTime,
+  signedPercent,
+} from "../lib/format";
+import { prefersReducedMotion, useArrivals } from "../lib/motion";
+import { signedPoints } from "../lib/moe";
+import { randomBattles } from "../lib/plural";
+import {
+  largestTankDifference,
   MIN_BASELINE_BATTLES,
   MIN_SESSION_BATTLES,
   sessionDamageReference,
-  sessionInsightLines,
-  type InsightFallback,
   type SessionDamageReference,
 } from "../lib/sessionReference";
 import type {
   AppSnapshot,
-  Battle,
-  BattleRef,
+  AttemptsConversionReport,
   DamastSession,
   ImportProgressEvent,
+  MoeOverview,
+  MoeSessionChange,
   Session,
   SessionBaselineComparison,
-  SessionInsight,
-  SessionMoment,
-  SessionStory,
   SessionSummary,
 } from "../types";
-import { capitalized, sessionDay } from "../lib/dates";
-
-const signalKeys: Record<string, UiKey> = {
-  damage: "signalDamage",
-  survival: "signalSurvival",
-  assist: "signalAssist",
-  wn8: "signalWn8",
-};
 
 type Translate = (key: UiKey, params?: Record<string, string | number>) => string;
 
-/** A signed whole number with a real minus: "+31", "−53". */
-function signed(size: number, negative: boolean): string {
-  return `${negative ? "−" : "+"}${size}`;
-}
-
-/**
- * One thing that stands out on a tank (spec 36 B6): a number and a short label, the tank next
- * to it. Survival moves in percentage points, the others in percent.
- */
-export function signalParts(signal: SessionInsight, tr: Translate) {
-  const size = Math.round(Math.abs(signal.deltaValue));
-  const number = signed(size, signal.direction === "negative");
-  return {
-    value: signal.metric === "survival" ? tr("signalPoints", { points: number }) : `${number}%`,
-    label: tr(signalKeys[signal.metric] ?? signalKeys.damage),
-  };
-}
-
-const fallbackKeys: Record<InsightFallback, UiKey> = {
-  close_to_average: "noHighlights",
-  damage_close_tanks_too_few: "insightsCloseTanksTooFew",
-  session_too_small: "insightsSessionTooSmall",
-  baseline_too_small: "insightsBaselineTooSmall",
-  no_data: "insightsNoData",
-};
-
-function Highlights({ comparison }: { comparison: SessionBaselineComparison | null }) {
-  const { tr } = useLanguage();
-  const label = useTankLabel();
-  const { lines, fallback } = sessionInsightLines(comparison);
-  // Spec 36 B6: the session's own damage against the average is the note on the card of
-  // numbers; here it would repeat that number, so only the tanks' lines are listed.
-  const tanks = lines.filter((line) => line.kind === "tank");
-  if (fallback === null && tanks.length === 0) return null;
-  return (
-    <section className="section" aria-labelledby="signals-h">
-      <h2 id="signals-h" className="section-title">
-        {tr("highlights")}
-      </h2>
-      {fallback !== null ? (
-        <p className="muted">{tr(fallbackKeys[fallback])}</p>
-      ) : (
-        <div className="insight-list">
-          {tanks.map((line) => {
-            const parts = signalParts(line.signal, tr);
-            return (
-              <Facts key={line.key} className="card signal">
-                <span className="num signal-value">{parts.value}</span>
-                <span className="signal-label">{parts.label}</span>
-                <span className="signal-tank">{label(line.vehicleKey, line.tankName).short}</span>
-              </Facts>
-            );
-          })}
-        </div>
-      )}
-    </section>
-  );
-}
-
-// The session's summary card (spec 30 §8) is not shown since rc.5 (author, 2026-12-03): its
-// sentences broke the rule of spec 36 B6. The templates stay in src/lib/recap.
-
-/**
- * The line under the card's numbers (spec 36 B6): the damage against the own average as a
- * number and a short label, or what the comparison still needs. The same reference as the
- * insights (E5-ui §4).
- */
-export function damageNote(
+/** The damage against the own average, or what the comparison still needs (spec 36 B6). */
+function damageNote(
   reference: SessionDamageReference,
   analyzedBattles: number,
   tr: Translate,
-): CardNote {
+): { value: string; label: string } {
   if (analyzedBattles < MIN_SESSION_BATTLES)
     return { value: tr("compareFromValue"), label: tr("compareFromLabel") };
   if (reference.state === "baseline_too_small" || reference.state === "no_data")
@@ -147,10 +92,8 @@ export function damageNote(
       }),
       label: tr("compareCountLabel"),
     };
-  const change = reference.change ?? 0;
-  const sign = change > 0 ? "+" : change < 0 ? "\u2212" : "";
   return {
-    value: `${sign}${Math.abs(change)}%`,
+    value: signedPercent(reference.change ?? 0),
     label:
       reference.sessionBattles < analyzedBattles
         ? tr("damageVsAveragePart", {
@@ -161,216 +104,231 @@ export function damageNote(
   };
 }
 
-function SessionBody({
-  session,
-  summary,
-  comparison,
-  story,
-  damast,
-  snapshot,
-  action,
-  onOpenBattle,
-  onOpenHistory,
-  onOpenHistorySessions,
-  onOpenSettings,
-}: {
-  session: Session;
+interface SessionData {
+  id: string;
   summary: SessionSummary;
   comparison: SessionBaselineComparison | null;
-  story: SessionStory | null;
-  /** The plate's data: the session's temperature, and the plate once it has ended. */
+  /** The plate's data: the session's temperature and best battle, and the plate at its end. */
   damast: DamastSession | null;
+  attempts: AttemptsConversionReport | null;
+  /** Marks of Excellence: of every tank while the session runs, its largest change once it ended. */
+  marks: MoeOverview | null;
+  mark: MoeSessionChange | null;
+}
+
+function useSessionFacts({ summary, comparison, attempts, mark }: SessionData): HeadNumber[] {
+  const { language, tr } = useLanguage();
+  const label = useTankLabel();
+  const rate = (value: number | null | undefined) =>
+    formatPercent(value === null || value === undefined ? null : value * 100, language);
+  const tank = largestTankDifference(comparison);
+  const lengths = summary.battles.flatMap(({ battle }) => battle.durationSeconds ?? []);
+  const pace = summary.battlePace;
+  return [
+    { value: rate(attempts?.hitRate.value), label: tr("factHits") },
+    { value: rate(attempts?.penetrationRate.value), label: tr("factPenetrations") },
+    mark
+      ? {
+          value: signedPoints(mark.change, language),
+          label: tr("markOf", { tank: label(mark.vehicleKey, mark.tankName).short }),
+        }
+      : tank
+        ? {
+            value: signedPercent(tank.percent),
+            label: tr("factTankDamage", { tank: label(tank.vehicleKey, tank.tankName).short }),
+          }
+        : {
+            value: formatDuration(
+              lengths.length > 0
+                ? lengths.reduce((sum, seconds) => sum + seconds, 0) / lengths.length
+                : null,
+            ),
+            label: tr("factBattleLength"),
+          },
+    {
+      value:
+        pace.classifiedBattles > 0
+          ? tr("figureOf", {
+              value: pace.obviousSteamrolls + pace.borderlineSteamrolls,
+              count: pace.classifiedBattles,
+            })
+          : "—",
+      label: tr("factOneSided"),
+    },
+  ];
+}
+
+function headFacts(session: Session, heat: Heat | null, language: "pl" | "en", tr: Translate) {
+  return [
+    session.status === "active"
+      ? tr("sessionSince", { time: formatTime(session.startedAt, language) })
+      : sessionHours(session, language),
+    randomBattles(session.analyzedBattleCount, language),
+    heat && <Temperature heat={heat} />,
+  ];
+}
+
+function SessionBody({
+  title,
+  session,
+  data,
+  snapshot,
+  start,
+  end,
+  onOpenBattle,
+  onOpenMark,
+  onOpenSettings,
+}: {
+  title: string;
+  session: Session;
+  data: SessionData;
   snapshot: AppSnapshot;
-  action: ReactNode;
+  /** Starts a new session; null while one runs. */
+  start: (() => void) | null;
+  end: () => void;
   onOpenBattle: (battleId: string) => void;
-  onOpenHistory: () => void;
-  onOpenHistorySessions: () => void;
+  onOpenMark: (vehicleId: number) => void;
   onOpenSettings: () => void;
 }) {
   const { language, tr } = useLanguage();
+  const { summary, comparison, damast } = data;
+  // Closed until asked for: the pace of the battles, the attempts and the conversion.
+  const [more, setMore] = useState(false);
+  const moreId = useId();
   const metrics = summary.metrics;
-  const battles = [...summary.battles]
-    .map((view) => view.battle)
-    .sort((a, b) => a.battleTime - b.battleTime || a.arenaId.localeCompare(b.arenaId));
   const active = session.status === "active";
+  const battles = summary.battles
+    .map((view) => view.battle)
+    .sort((a, b) => a.battleTime - b.battleTime || a.arenaId.localeCompare(b.arenaId))
+    .map((battle) => ({ ...battle, battleId: battle.arenaId }));
   // Spec 29 §6: only battles that arrive while the screen is open move, never on entering it.
   const fresh = useArrivals(
     session.id,
-    battles.map((battle) => battle.arenaId),
+    battles.map((battle) => battle.battleId),
     active,
   );
   const animate = fresh.length > 0 && !prefersReducedMotion();
-  const xvmOn =
-    snapshot.advancedStatus.xvmEnabled &&
-    snapshot.wn8Presentation.expectedValues.availability === "available";
-  // Spec 35 §4d: "Dzisiejsza sesja", "Wczorajsza sesja", "Sesja z 17 listopada".
-  const title = capitalized(sessionDay(session.startedAt, Date.now(), language));
-  // One session temperature in the app: the Damast one (mean r − 1, spec 34 §2); none below
-  // three battles (spec 36 B5).
-  const heat = damastHeat(damast);
-  const facts = <SessionFacts id="recap-target-battles" session={session} heat={heat} />;
-  // Spec 36 B8: the session's action stands under the plate, not on it.
-  const actions = <div className="session-actions">{action}</div>;
+  const facts = useSessionFacts(data);
+  // One temperature and one best battle in the whole app: those of the Damast plate.
+  const head = headFacts(session, damastHeat(damast), language, tr);
+  const best = damastBestBattleId(damast);
+  const lastTank = battles.at(-1)?.wgTankId;
+  const mark = data.marks?.tanks.find((tank) => tank.vehicleId === lastTank);
+  const startButton = (className: string) =>
+    start && (
+      <button type="button" className={className} onClick={start}>
+        {tr("sessionStart")}
+      </button>
+    );
+  const endButton = (
+    <button type="button" className="cta" onClick={end}>
+      {tr("sessionEnd")}
+    </button>
+  );
   if (metrics.analyzedBattles === 0)
     return (
       <>
-        <SessionHero title={title} facts={facts} figures={null} />
-        {actions}
-        <Empty text={tr("noBattlesInSession")} />
+        <ScreenHead title={title} facts={head} />
+        <ScreenState
+          text={tr("noBattlesInSession")}
+          action={active ? endButton : startButton("cta")}
+        />
       </>
     );
-  const reference = sessionDamageReference(comparison);
-  // The battle the summary's "najwięcej obrażeń" sentence names (spec 30, chosen by damage).
-  const mostDamage = story?.bestBattle ?? null;
-  // Spec 34 §3: an ended session gets its Damast plate; its spark is then the one hot spot.
-  const plated = !active && damast !== null && damastStats(damast).count > 0;
-  // Author's decision after E14: the best battle is the highest r everywhere — the strip's mark,
-  // the moment and (on an ended session) the spark under the plate.
-  const bestBattleId = damastBestBattleId(damast);
-  const best = battles.find((battle) => battle.arenaId === bestBattleId) ?? null;
-  const moments = (story?.moments ?? []).flatMap((moment): SessionMoment[] => {
-    if (moment.kind !== "best_battle") return [moment];
-    return best ? [{ ...moment, battle: battleRef(best) }] : [];
+
+  const count = (value: number | null) => formatNumber(value, language);
+  const counted = (value: number | null, text = count) => (
+    <CountedNumber value={value} animate={animate} text={text} />
+  );
+  const xvmOn =
+    snapshot.advancedStatus.xvmEnabled &&
+    snapshot.wn8Presentation.expectedValues.availability === "available";
+  const numbers: HeadNumber[] = [
+    {
+      key: "wins",
+      value: counted(metrics.wins, (value) =>
+        tr("figureOf", { value: count(value), count: metrics.outcomeSampleSize }),
+      ),
+      label: tr("figureWins"),
+    },
+    { key: "assist", value: counted(metrics.averageAssist), label: tr("figureAssist") },
+  ];
+  if (xvmOn && summary.wn8.value !== null)
+    numbers.push({ key: "wn8", value: counted(summary.wn8.value), label: tr("sessionWn8") });
+  numbers.push({
+    key: "damage",
+    ...damageNote(sessionDamageReference(comparison), metrics.analyzedBattles, tr),
   });
+
+  const stats = !active && damast ? damastStats(damast) : null;
+  const plated = stats !== null && stats.count > 0;
+  // A battle the plate leaves out has no zone: then the row keeps its own columns.
+  const zones =
+    plated &&
+    stats.plate.length === battles.length &&
+    stats.plate.every((battle, index) => battle.battleId === battles[index].battleId);
   return (
     <>
-      <SessionHero
+      <ScreenHead
         title={title}
+        facts={head}
+        size={active ? "live" : "hero"}
+        hero={{ value: counted(metrics.averageDamage), label: tr("figureDamage") }}
+        numbers={numbers}
+        note={!xvmOn && <Wn8Off onOpenSettings={onOpenSettings} />}
+      />
+      <section className={active ? "part-far" : "part"}>
+        {plated && (
+          <div className="session-plate">
+            <SessionPlate stats={stats} />
+          </div>
+        )}
+        <BattleRow
+          battles={battles}
+          best={best}
+          zones={zones}
+          large={active}
+          fresh={fresh}
+          onOpen={onOpenBattle}
+        />
+        {/* Another tank is another strip: its numbers do not count from the last one's. */}
+        {mark && (
+          <MarkStrip key={mark.vehicleId} tank={mark} animate={animate} onOpen={onOpenMark} />
+        )}
+      </section>
+      <Foot
         facts={facts}
-        note={damageNote(reference, metrics.analyzedBattles, tr)}
-        noteId="recap-target-damage"
-        heat={heat}
-        figures={
+        actions={
           <>
-            <CountedFigure
-              main
-              value={metrics.averageDamage}
-              animate={animate}
-              text={(value) => formatNumber(value, language)}
-              label={tr("figureDamage")}
-            />
-            <CountedFigure
-              id="recap-target-wins"
-              value={metrics.wins}
-              animate={animate}
-              text={(value) =>
-                tr("figureOf", {
-                  value: formatNumber(value, language),
-                  count: metrics.outcomeSampleSize,
-                })
-              }
-              label={tr("figureWins")}
-            />
-            <CountedFigure
-              value={metrics.averageAssist}
-              animate={animate}
-              text={(value) => formatNumber(value, language)}
-              label={tr("figureAssist")}
-            />
-            {xvmOn && summary.wn8.value !== null && (
-              <CountedFigure
-                id="recap-target-wn8"
-                value={summary.wn8.value}
-                animate={animate}
-                text={(value) => formatNumber(value, language)}
-                label={tr("sessionWn8")}
-              />
-            )}
+            {plated && startButton("act")}
+            <button
+              type="button"
+              className="act more"
+              aria-expanded={more}
+              aria-controls={more ? moreId : undefined}
+              onClick={() => setMore(!more)}
+            >
+              {tr("moreNumbers")}
+              <Icon name="chevron-down" />
+            </button>
           </>
         }
-      />
-      {actions}
-      {/* Spec 36 B6, B7: a state and its one action, not a sentence with a link. */}
-      {!xvmOn && (
-        <p className="wn8-off">
-          <span>{tr("wn8Off")}</span>
-          <button type="button" className="button" onClick={onOpenSettings}>
-            {tr("wn8OffAction")}
-          </button>
-        </p>
-      )}
-      {plated && damast && (
-        <SessionDamast
-          damast={damast}
-          onOpenHistory={onOpenHistorySessions}
-          mapOf={(battleId) =>
-            battles.find((battle) => battle.arenaId === battleId)?.mapName ?? null
-          }
-        />
-      )}
-      <BattleStrip
-        battles={battles}
-        bestBattleId={bestBattleId}
-        referenceBattleId={mostDamage?.battleId ?? null}
-        newBattleIds={fresh}
-        onOpenBattle={onOpenBattle}
-        hot={!plated}
-      />
-      <SessionMoments moments={moments} onOpenBattle={onOpenBattle} />
-      <div className="session-layout">
-        <div className="session-main">
-          <Highlights comparison={comparison} />
+      >
+        {active ? (
+          endButton
+        ) : plated && damast ? (
+          <SaveCard damast={damast} stats={stats} />
+        ) : (
+          startButton("cta")
+        )}
+      </Foot>
+      {more && (
+        <div id={moreId} className="more-body">
+          <BattlePaceSummaryPanel summary={summary.battlePace} language={language} />
+          <AttemptsConversionPanel language={language} sessionId={session.id} />
         </div>
-        <div className="session-side">
-          <BattleTable
-            title={tr("battlesInSession")}
-            rows={[...battles].reverse()}
-            limit={10}
-            totalLabel={tr("allBattles", { count: session.battleCount })}
-            onOpenAll={onOpenHistory}
-            onOpenBattle={onOpenBattle}
-          />
-        </div>
-      </div>
-      <div className="session-extra">
-        <BattlePaceSummaryPanel summary={summary.battlePace} language={language} />
-        <AttemptsConversionPanel language={language} sessionId={session.id} />
-      </div>
+      )}
     </>
-  );
-}
-
-/** A battle of the session as the moments show it. */
-function battleRef(battle: Battle): BattleRef {
-  return {
-    battleId: battle.arenaId,
-    damage: battle.damage ?? 0,
-    mapKey: battle.mapKey,
-    mapName: battle.mapName,
-    vehicleKey: battle.vehicleKey,
-    tankName: battle.tankName,
-  };
-}
-
-/**
- * A summary number (spec 29 §6): counts from the old to the new value when a battle arrived,
- * with the direction color as a fading overlay; the width is kept for the longer text.
- */
-function CountedFigure({
-  value,
-  animate,
-  text,
-  label,
-  main = false,
-  id,
-}: {
-  value: number | null;
-  animate: boolean;
-  text: (value: number | null) => string;
-  label: string;
-  main?: boolean;
-  id?: string;
-}) {
-  const counted = useCountedNumber(value, animate);
-  return (
-    <Figure
-      id={id}
-      main={main}
-      value={text(counted.shown)}
-      label={label}
-      delta={counted.direction ? { direction: counted.direction, key: counted.key } : null}
-      reserve={counted.direction ? reservedChars([text(counted.from), text(value)]) : undefined}
-    />
   );
 }
 
@@ -378,74 +336,27 @@ function CountedFigure({
  * The first start without a game folder (hotfix 1.0.0-beta.3): choose it right here, by
  * detection or by hand, instead of an empty screen.
  */
-/**
- * The address question of the first run (decision 2026-11-16): he, she or no form, saved to
- * the same setting as in Settings; the texts stay neutral until it is answered.
- */
-function AddressQuestion() {
-  const { language, address, addressChosen, setAddress, tr } = useLanguage();
-  if (language !== "pl") return null;
-  const choices: [Address, UiKey][] = [
-    ["masculine", "firstRunAddressHe"],
-    ["feminine", "firstRunAddressShe"],
-    ["neutral", "firstRunAddressNone"],
-  ];
-  return (
-    <div className="card state" role="group" aria-labelledby="first-run-address">
-      <p id="first-run-address">{tr("firstRunAddress")}</p>
-      <div className="actions" style={{ justifyContent: "flex-start" }}>
-        {choices.map(([value, label]) => {
-          const pressed = addressChosen && address === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              className="button"
-              aria-pressed={pressed}
-              onClick={() => setAddress(value)}
-            >
-              {tr(label)}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function FirstRun({ onChanged }: { onChanged: () => void }) {
   const { tr } = useLanguage();
   const [error, setError] = useState<string | undefined | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const run = (action: () => Promise<unknown>, done?: string) => {
+  const choice = useGameFolder((action) => {
     setError(null);
-    setNotice(null);
-    action().then(
-      () => {
-        if (done) setNotice(done);
-        onChanged();
-      },
-      (failure: { code?: string }) => setError(failure?.code),
-    );
-  };
+    action().then(onChanged, (failure: { code?: string }) => setError(failure?.code));
+  });
   return (
-    <>
-      <header className="page-header">
-        <h1 className="page-title">{tr("firstRunTitle")}</h1>
-      </header>
-      {error !== null && <ErrorState code={error} />}
-      {notice && (
-        <p className="muted" role="status">
-          {notice}
-        </p>
-      )}
-      <div className="card state">
-        <p className="muted">{tr("firstRunText")}</p>
-        <p className="muted">{tr("firstRunHint")}</p>
-        <GameFolderActions run={run} manualLabel={tr("firstRunPick")} />
-      </div>
-      <AddressQuestion />
-    </>
+    <Screen>
+      <ScreenHead title={tr("firstRunTitle")} />
+      {error !== null && <ErrorNote code={error} />}
+      <ScreenState
+        text={tr("firstRunText")}
+        action={
+          <>
+            <GameFolderActions choice={choice} manualLabel={tr("firstRunPick")} />
+            <FoundFolders choice={choice} />
+          </>
+        }
+      />
+    </Screen>
   );
 }
 
@@ -453,20 +364,20 @@ export function SessionPage({
   snapshot,
   sessionId,
   progress,
+  enter = true,
   onChanged,
   onOpenBattle,
-  onOpenHistory,
-  onOpenHistorySessions = onOpenHistory,
+  onOpenMark,
   onOpenSettings,
 }: {
   snapshot: AppSnapshot;
   sessionId: string | null;
-  endedSessionId: string | null;
   progress: ImportProgressEvent | null;
+  /** False when the screen is returned to from Battle: it stands without the entry motion. */
+  enter?: boolean;
   onChanged: () => void;
   onOpenBattle: (battleId: string, sessionId: string) => void;
-  onOpenHistory: () => void;
-  onOpenHistorySessions?: () => void;
+  onOpenMark: (vehicleId: number) => void;
   onOpenSettings: () => void;
 }) {
   const { language, tr } = useLanguage();
@@ -480,94 +391,87 @@ export function SessionPage({
   const older = sessionId !== null && listed === null;
   const known = listed ?? snapshot.activeSession ?? snapshot.recentSessions[0] ?? null;
   const id = older ? sessionId : (known?.id ?? null);
-  const ended = older || (known !== null && known.status !== "active");
+  const running = !older && known?.status === "active";
   const version = useDataVersion();
-  const data = useAsync(
-    async () => {
+  const loaded = useAsync(
+    async (): Promise<SessionData | null> => {
       if (!id) return null;
-      const [summary, comparison, story, damast] = await Promise.all([
+      const [summary, comparison, damast, attempts, marks, mark] = await Promise.all([
         api.sessionSummary(id),
         api.sessionBaselineComparison(id).catch(() => null),
-        api.sessionStory(id).catch(() => null),
-        // The session's temperature (spec 34 §2); the plate itself only once it has ended.
-        Promise.resolve()
-          .then(() => api.damastSession(id))
-          .catch(() => null),
+        api.damastSession(id).catch(() => null),
+        api.attemptsConversionSession(id).catch(() => null),
+        running ? api.moe().catch(() => null) : null,
+        running ? null : api.moeSession(id).catch(() => null),
       ]);
-      return { summary, comparison, story, damast };
+      return { id, summary, comparison, damast, attempts, marks, mark };
     },
-    [id, ended],
+    [id, running],
     { refreshKey: version },
+  );
+  const data = loaded.state.status === "ready" ? loaded.state.data : null;
+  const session = older ? (data?.summary.session ?? null) : known;
+  const active = session?.status === "active";
+  // Without a session the background is still; while the numbers load it stays as it was.
+  useLiveTemperature(
+    data ? damastHeat(data.damast) : id === null ? null : undefined,
+    active ? "running" : "ended",
   );
 
   if (!snapshot.configured) return <FirstRun onChanged={onChanged} />;
-
-  const session = older
-    ? data.state.status === "ready"
-      ? (data.state.data?.summary.session ?? null)
-      : null
-    : known;
 
   const act = (run: () => Promise<unknown>) => {
     setActionError(null);
     run().then(onChanged, (error: { code?: string }) => setActionError(error?.code));
   };
-  const active = session?.status === "active";
-  const action = active ? (
-    <button type="button" className="button" onClick={() => setConfirmEnd(true)}>
-      {tr("sessionEnd")}
-    </button>
-  ) : (
-    <button type="button" className="button" onClick={() => act(() => api.startSession())}>
-      {tr("sessionStart")}
-    </button>
-  );
-  // Before the numbers are in (or without any session): the title, the same facts as on the
-  // card and the action.
-  const plainHeader = (
-    <header className="page-header">
-      <div className="section">
-        <h1 className="page-title">
-          {session
-            ? capitalized(sessionDay(session.startedAt, Date.now(), language))
-            : tr("sessionToday")}
-        </h1>
-        {session && <SessionFacts session={session} heat={null} />}
-      </div>
-      {action}
-    </header>
-  );
+  const start = () => act(() => api.startSession());
+  const title = session
+    ? capitalized(sessionDay(session.startedAt, Date.now(), language))
+    : tr("sessionToday");
+  let body: ReactNode;
+  if (id === null)
+    body = (
+      <>
+        <ScreenHead title={title} />
+        <ScreenState
+          text={tr("noSessionYet")}
+          action={
+            <button type="button" className="cta" onClick={start}>
+              {tr("sessionStart")}
+            </button>
+          }
+        />
+      </>
+    );
+  else if (loaded.state.status === "error")
+    body = (
+      <>
+        <ScreenHead title={title} />
+        <ErrorNote code={loaded.state.code} onRetry={() => loaded.reload()} />
+      </>
+    );
+  else if (!data || !session) body = <HeadOutline title={title} size={active ? "live" : "hero"} />;
+  else
+    body = (
+      <SessionBody
+        title={title}
+        session={session}
+        data={data}
+        snapshot={snapshot}
+        start={snapshot.activeSession ? null : start}
+        end={() => setConfirmEnd(true)}
+        onOpenBattle={(battleId) => onOpenBattle(battleId, session.id)}
+        onOpenMark={onOpenMark}
+        onOpenSettings={onOpenSettings}
+      />
+    );
   return (
     <>
-      {progress && <ImportBar progress={progress} />}
-      {actionError !== null && <ErrorState code={actionError} />}
-      {!session && !older ? (
-        <>
-          {plainHeader}
-          <Empty text={tr("noSessionYet")} />
-        </>
-      ) : data.state.status !== "ready" || !data.state.data || !session ? (
-        <>
-          {plainHeader}
-          <Async state={data.state} onRetry={data.reload}>
-            {() => null}
-          </Async>
-        </>
-      ) : (
-        <SessionBody
-          session={session}
-          summary={data.state.data.summary}
-          comparison={data.state.data.comparison}
-          story={data.state.data.story}
-          damast={data.state.data.damast}
-          snapshot={snapshot}
-          action={action}
-          onOpenBattle={(battleId) => onOpenBattle(battleId, session.id)}
-          onOpenHistory={onOpenHistory}
-          onOpenHistorySessions={onOpenHistorySessions}
-          onOpenSettings={onOpenSettings}
-        />
-      )}
+      <Screen enter={enter}>
+        {progress && <ImportBar progress={progress} />}
+        {actionError !== null && <ErrorNote code={actionError} />}
+        {body}
+      </Screen>
       {confirmEnd && (
         <Dialog title={tr("sessionEnd")} onClose={() => setConfirmEnd(false)}>
           <p className="muted">{tr("sessionEndConfirm")}</p>

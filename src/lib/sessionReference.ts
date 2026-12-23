@@ -1,14 +1,12 @@
 /**
- * One damage reference for the Session screen (E5-ui §4): the hero card and the insights both read
- * it, so they can never disagree. Rules follow the backend insights (D7, `session_insights.rs`):
- * a tank counts with 30 or more baseline battles, the compared session needs 3 or more battles,
- * and a deviation of 10% or more is worth an insight.
+ * One damage reference for the Session screen (E5-ui §4). Rules follow the backend insights (D7,
+ * `session_insights.rs`): a tank counts with 30 or more baseline battles, the compared session
+ * needs 3 or more battles.
  */
-import type { SessionBaselineComparison, SessionInsight } from "../types";
+import type { SessionBaselineComparison } from "../types";
 
 export const MIN_BASELINE_BATTLES = 30;
 export const MIN_SESSION_BATTLES = 3;
-export const DAMAGE_THRESHOLD_PERCENT = 10;
 
 export type ReferenceState = "ready" | "session_too_small" | "baseline_too_small" | "no_data";
 
@@ -88,72 +86,22 @@ export function sessionDamageReference(
 }
 
 /**
- * Temperature of a session (spec 33 §3): its damage against the player's own average on the same
- * tanks, the reference of the hero note; none until that comparison is ready. Session, Overview
- * and the History thermogram all read it here.
+ * The tank whose damage in the session differs most from the player's own average on it (spec 38,
+ * 2C), with enough battles on both sides; null when there is none, or no difference at all.
  */
-export type InsightLine =
-  | {
-      kind: "session_damage";
-      direction: "positive" | "negative";
-      percent: number;
-      baseline: number;
-    }
-  | {
-      kind: "tank";
-      key: string;
-      signal: SessionInsight;
-      vehicleKey: string | null;
-      tankName: string | null;
-    };
-
-/** Why there is no insight line: the only case that may say "close to your average" is the first. */
-export type InsightFallback =
-  | "close_to_average"
-  | "damage_close_tanks_too_few"
-  | "session_too_small"
-  | "baseline_too_small"
-  | "no_data";
-
-export function sessionInsightLines(comparison: SessionBaselineComparison | null): {
-  lines: InsightLine[];
-  fallback: InsightFallback | null;
-} {
-  const reference = sessionDamageReference(comparison);
-  const tankLines: InsightLine[] = (comparison?.insights.summaries ?? []).flatMap((summary) =>
-    [summary.strongestPositive, summary.strongestNegative]
-      .filter((signal): signal is SessionInsight => signal !== null)
-      .map((signal) => ({
-        kind: "tank" as const,
-        key: `${summary.vehicleId}-${signal.metric}`,
-        signal,
-        vehicleKey: summary.vehicleKey,
-        tankName: summary.tankName,
-      })),
-  );
-  const lines: InsightLine[] = [];
-  const damageDeviates =
-    reference.state === "ready" &&
-    reference.change !== null &&
-    Math.abs(reference.change) >= DAMAGE_THRESHOLD_PERCENT;
-  const repeatsTankSignal =
-    reference.vehicles === 1 &&
-    tankLines.some((line) => line.kind === "tank" && line.signal.metric === "damage");
-  if (damageDeviates && !repeatsTankSignal && reference.baseline !== null)
-    lines.push({
-      kind: "session_damage",
-      direction: (reference.change ?? 0) > 0 ? "positive" : "negative",
-      percent: Math.abs(reference.change ?? 0),
-      baseline: reference.baseline,
-    });
-  lines.push(...tankLines);
-  if (lines.length > 0) return { lines, fallback: null };
-  if (reference.state !== "ready") return { lines, fallback: reference.state };
-  return {
-    lines,
-    fallback:
-      comparison?.insights.state === "available"
-        ? "close_to_average"
-        : "damage_close_tanks_too_few",
-  };
+export function largestTankDifference(
+  comparison: SessionBaselineComparison | null,
+): { percent: number; vehicleKey: string | null; tankName: string | null } | null {
+  let largest = null as ReturnType<typeof largestTankDifference>;
+  for (const vehicle of comparison?.vehicles ?? []) {
+    const { value: own, eligibleBattles } = vehicle.baseline.averageDamage;
+    const current = vehicle.damage.currentValue;
+    const battles = vehicle.sessionMetricBattles?.damage ?? vehicle.sessionEligibleBattles;
+    if (own === null || own <= 0 || current === null) continue;
+    if (eligibleBattles < MIN_BASELINE_BATTLES || battles < MIN_SESSION_BATTLES) continue;
+    const percent = Math.round((current / own - 1) * 100);
+    if (Math.abs(percent) > Math.abs(largest?.percent ?? 0))
+      largest = { percent, vehicleKey: vehicle.vehicleKey, tankName: vehicle.tankName };
+  }
+  return largest;
 }

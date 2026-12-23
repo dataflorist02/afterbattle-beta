@@ -1,316 +1,329 @@
+/**
+ * Battle (spec 38, stage 4): the damage, the moment of the battle and its timeline: 30 anonymous
+ * lines that play once and can be dragged through. A battle whose stored data do not add up has
+ * its numbers in the row instead, without a hole.
+ */
+import { useId, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
-import { outcomeKey } from "../components/BattleTable";
-import { useTankLabel } from "../components/TankName";
-import { MapBackdrop } from "../components/MapBackdrop";
-import { Figure } from "../components/session/SessionStory";
-import { Async, Card, CardOpen, Facts, VehicleImage } from "../components/ui";
-import { useAsync } from "../hooks/useAsync";
 import { useDataVersion } from "../app/dataVersion";
-import { useLanguage } from "../i18n/language";
+import { outcomeKey } from "../lib/outcome";
+import { Icon } from "../components/Icon";
 import {
+  ErrorNote,
+  Foot,
+  HeadOutline,
+  Screen,
+  ScreenHead,
+  Temperature,
+  useEscape,
+  type HeadNumber,
+} from "../components/layout";
+import { useTankLabel } from "../components/TankName";
+import { Moment, score } from "../features/battle/Moment";
+import { MoreNumbers } from "../features/battle/MoreNumbers";
+import { Timeline, useSpace } from "../features/battle/Timeline";
+import { useLiveTemperature } from "../features/live/store";
+import { useAsync } from "../hooks/useAsync";
+import { useLanguage } from "../i18n/language";
+import type { UiKey } from "../i18n/ui";
+import { relativeDay } from "../lib/dates";
+import { heatAgainst } from "../lib/ember";
+import {
+  NBSP,
   formatDuration,
   formatNumber,
   formatPercent,
-  formatThousands,
   formatTime,
+  relativeChange,
+  signedNumber,
+  signedPercent,
 } from "../lib/format";
-import { dateInWords } from "../lib/dates";
-import { heatAgainst, heatProps } from "../lib/ember";
 import { prefersReducedMotion } from "../lib/motion";
-import { EmberHeat, EmberNumber, TemperatureWord } from "../components/Ember";
-import { damastBestBattleId } from "../features/damast/stats";
-import type { Battle, BattleDetailView, TeamComparison, TeamTotals } from "../types";
+import { countLabel } from "../lib/plural";
+import { formatMark } from "../lib/moe";
+import { BattleClock, playedBattles, type ClockPhase } from "../lib/timeline";
+import type {
+  Battle,
+  BattleDetailView,
+  BattleTimeline,
+  MoeBattle,
+  VehicleHistoryOverview,
+} from "../types";
 
-/**
- * Spec 33 §3: what the battle is compared with — the player's own average damage on its tank —
- * and whether it is the best battle of its session (then it is the screen's hot spot).
- */
-function useBattleContext(battle: Battle): { average: number | null; best: boolean } {
-  const version = useDataVersion();
-  const context = useAsync(
-    async () => {
-      const [tanks, plate] = await Promise.all([
-        api.vehicleHistoryOverview().catch(() => null),
-        battle.sessionId
-          ? Promise.resolve()
-              .then(() => api.damastSession(battle.sessionId!))
-              .catch(() => null)
-          : null,
-      ]);
-      const tank =
-        tanks?.vehicles.find((item) => item.vehicleId === battle.wgTankId) ??
-        tanks?.vehicles.find((item) => item.vehicleKey === battle.vehicleKey);
-      return {
-        average: tank?.averageDamage ?? null,
-        // The best battle of the session is its highest r (author's decision after E14).
-        best: damastBestBattleId(plate) === battle.arenaId,
-      };
-    },
-    [battle.arenaId],
-    { refreshKey: version },
-  );
-  return context.state.status === "ready" ? context.state.data : { average: null, best: false };
-}
+type OpenMap = (mapKey: string, mapName: string | null) => void;
 
-// The battle's summary card (spec 30 §2) is not shown since rc.5 (author, 2026-12-03); the
-// templates stay in src/lib/recap.
-
-function tiers(team: TeamTotals): string {
-  if (team.tierMin === null || team.tierMax === null) return "—";
-  return team.tierMin === team.tierMax ? String(team.tierMin) : `${team.tierMin}–${team.tierMax}`;
-}
-
-function TeamBar({ own, enemy }: { own: number | null; enemy: number | null }) {
-  const total = (own ?? 0) + (enemy ?? 0);
-  const share = total > 0 ? ((own ?? 0) / total) * 100 : 50;
-  return (
-    <div className="team-bar" aria-hidden="true">
-      <div className="team-own" style={{ width: `${share}%` }} />
-      <div className="team-enemy" style={{ width: `${100 - share}%` }} />
-    </div>
-  );
-}
-
-/** Team totals only (D17): no player list anywhere. */
-function Teams({ teams }: { teams: TeamComparison }) {
-  const { language, tr } = useLanguage();
-  const rows: [string, number | null, number | null, (value: number | null) => string][] = [
-    [tr("colDamage"), teams.own.damage, teams.enemy.damage, (v) => formatThousands(v, language)],
-    [tr("spotted"), teams.own.spotted, teams.enemy.spotted, (v) => formatNumber(v, language)],
-    [tr("assist"), teams.own.assist, teams.enemy.assist, (v) => formatThousands(v, language)],
-    [tr("survivors"), teams.own.survivors, teams.enemy.survivors, (v) => formatNumber(v, language)],
-  ];
-  return (
-    <Card labelledBy="teams-h" className="section">
-      <h2 id="teams-h" className="section-title">
-        {tr("teams")}
-      </h2>
-      {/* Spec 36 B6: the tiers and the platoons are two facts, two elements. */}
-      <Facts>
-        <span>{tr("teamsMeta", { own: tiers(teams.own), enemy: tiers(teams.enemy) })}</span>
-        <span>
-          {tr("teamsPlatoons", {
-            ownPlatoons: teams.own.platoons,
-            enemyPlatoons: teams.enemy.platoons,
-          })}
-        </span>
-      </Facts>
-      <p className="muted">
-        <span>{tr("yourTeam")}</span> / <span>{tr("enemies")}</span>
-      </p>
-      <div className="teams">
-        {rows.map(([label, own, enemy, format]) => (
-          <div key={label} style={{ display: "contents" }}>
-            <span className="stat-label">{label}</span>
-            <TeamBar own={own} enemy={enemy} />
-            <span className="num right">
-              {format(own)} / {format(enemy)}
-            </span>
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
-/** "You on <map>": every counted battle of the player on this map (E5-flare §4). */
-function MapRecordCard({
-  mapKey,
-  map,
-  onOpenMap,
-}: {
-  mapKey: string;
-  map: string;
-  onOpenMap: (mapKey: string, mapName: string | null) => void;
-}) {
-  const { language, tr } = useLanguage();
-  const version = useDataVersion();
-  const record = useAsync(() => api.mapRecord(mapKey), [mapKey], { refreshKey: version });
-  if (record.state.status !== "ready" || record.state.data.battles === 0) return null;
-  const data = record.state.data;
-  return (
-    <MapBackdrop
-      as="section"
-      mapKey={mapKey}
-      width={900}
-      // Spec 36 B7: the whole card opens the battles on this map.
-      className="card map-record opens"
-      aria-labelledby="map-record-h"
-      label={tr("mapBackground", { map })}
-    >
-      <div className="map-record-title">
-        <h2 className="section-title">
-          <CardOpen
-            titleId="map-record-h"
-            label={tr("mapRecordAll")}
-            onOpen={() => onOpenMap(mapKey, map)}
-          >
-            {tr("mapRecordTitle", { map })}
-          </CardOpen>
-        </h2>
-        <span className="muted">{tr("mapRecordNote")}</span>
-      </div>
-      <Figure value={formatNumber(data.battles, language)} label={tr("mapRecordBattles")} />
-      <Figure value={formatPercent(data.winRate, language)} label={tr("mapRecordWins")} />
-      <Figure value={formatNumber(data.averageDamage, language)} label={tr("mapRecordDamage")} />
-    </MapBackdrop>
-  );
-}
-
-function BattleBody({
-  detail,
-  onBack,
-  onOpenMap,
-}: {
+interface BattleData {
   detail: BattleDetailView;
-  onBack: () => void;
-  onOpenMap: (mapKey: string, mapName: string | null) => void;
-}) {
-  const { language, tr } = useLanguage();
-  const battle = detail.view.battle;
-  const tank = useTankLabel()(battle.vehicleKey, battle.tankName).full;
-  const map = battle.mapName ?? "—";
-  const counted = detail.view.feedback.every(
+  timeline: BattleTimeline | null;
+  /** The player's own average damage on the battle's tank. */
+  average: number | null;
+  /** The Mark of Excellence after the battle (stage 6). */
+  mark: MoeBattle | null;
+}
+
+/** Outside the statistics a battle is compared with nothing. */
+const isCounted = ({ view }: BattleDetailView) =>
+  view.feedback.every(
     (item) => item.code !== "battle_not_counted" && item.code !== "battle_partial",
   );
-  const partial = battle.dataQuality !== "full";
-  const survivedHp =
-    battle.survived && detail.healthRemaining !== null && detail.maxHealth
-      ? { hp: detail.healthRemaining, max: detail.maxHealth }
-      : null;
-  const teamShare =
-    detail.teams?.own.damage && battle.damage !== null
-      ? Math.round((battle.damage / detail.teams.own.damage) * 100)
-      : null;
-  // Spec 33 §3: once, on opening, the result heats up or cools down against the own average.
-  const context = useBattleContext(battle);
-  const average = counted ? context.average : null;
+
+function averageOn(battle: Battle, tanks: VehicleHistoryOverview | null): number | null {
+  const tank =
+    tanks?.vehicles.find((item) => item.vehicleId === battle.wgTankId) ??
+    tanks?.vehicles.find((item) => item.vehicleKey === battle.vehicleKey);
+  return tank?.averageDamage ?? null;
+}
+
+const PLAY_KEYS: Record<ClockPhase, UiKey> = {
+  start: "play",
+  playing: "pause",
+  paused: "resume",
+  end: "play",
+};
+
+function PlayButton({ clock }: { clock: BattleClock }) {
+  const { tr } = useLanguage();
+  const phase = useSyncExternalStore(
+    (listener) => clock.subscribe(listener),
+    () => clock.phase,
+  );
+  return (
+    <button type="button" className="act battle-play" onClick={() => clock.toggle()}>
+      {tr(PLAY_KEYS[phase])}
+    </button>
+  );
+}
+
+/** The parts of the screen that a battle with a timeline and one without share. */
+function useBattleNumbers({ detail, average, mark }: BattleData) {
+  const { language, tr } = useLanguage();
+  const tankLabel = useTankLabel();
+  const { battle } = detail.view;
+  const count = (value: number | null | undefined) => formatNumber(value, language);
+  const change = relativeChange(battle.damage, average);
+  const wn8: HeadNumber[] =
+    detail.wn8.value === null ? [] : [{ value: count(detail.wn8.value), label: "WN8" }];
+  const shots = battle.shots ?? 0;
+  const hits = battle.directEnemyHits ?? battle.hits;
+  const marks: HeadNumber[] = !mark
+    ? []
+    : mark.averageChange === null
+      ? [
+          {
+            value: formatMark(mark.percent),
+            label: tr("markOf", { tank: tankLabel(battle.vehicleKey, battle.tankName).short }),
+          },
+        ]
+      : [
+          {
+            value: signedNumber(mark.averageChange, language),
+            label: (
+              <span className="mark-label">
+                <span>{tr("markBattle")}</span> <span>{formatMark(mark.percent)}</span>
+              </span>
+            ),
+          },
+        ];
+  return {
+    mark: marks,
+    average: { value: change === null ? "—" : signedPercent(change), label: tr("damageVsAverage") },
+    assist: { value: count(battle.assist), label: tr("statAssist") },
+    wn8,
+    accuracy: {
+      value: formatPercent(shots > 0 && hits !== null ? (hits / shots) * 100 : null, language),
+      label: tr("factAccuracy"),
+    },
+    penetrations: {
+      value: count(battle.piercingEnemyHits ?? battle.penetrations),
+      label: tr("numberPenetrations"),
+    },
+    spotted: { value: count(battle.spots), label: tr("statSpotted") },
+    blocked: { value: count(battle.blocked), label: tr("statBlocked") },
+    kills: {
+      value: count(battle.frags),
+      label: countLabel(battle.frags, "kills", language),
+    },
+  };
+}
+
+function useHead({ detail, average }: BattleData, onBack: () => void) {
+  const { language, tr } = useLanguage();
+  const tankLabel = useTankLabel();
+  const { battle } = detail.view;
   const heat = heatAgainst(battle.damage, average);
-  const temperature = heatProps(heat);
-  const hot = counted && context.best;
-  const stats: [string, string, string][] = [
-    [
-      battle.shots === null
-        ? formatNumber(battle.directEnemyHits ?? battle.hits, language)
-        : tr("figureOf", {
-            value: formatNumber(battle.directEnemyHits ?? battle.hits, language),
-            count: battle.shots,
-          }),
-      tr("statHits"),
-      "recap-target-hits",
+  useLiveTemperature(heat, "screen");
+  return {
+    title: tr("battleTitle", {
+      result: tr(outcomeKey(battle.outcome)),
+      map: battle.mapName ?? "—",
+    }),
+    facts: [
+      tr("battleWhen", {
+        date: relativeDay(battle.battleTime, Date.now(), language),
+        time: formatTime(battle.battleTime, language),
+      }),
+      formatDuration(battle.durationSeconds),
+      tankLabel(battle.vehicleKey, battle.tankName).full,
+      heat && <Temperature heat={heat} />,
     ],
-    [
-      formatNumber(battle.piercingEnemyHits ?? battle.penetrations, language),
-      tr("statPenetrations"),
-      "recap-target-penetrations",
-    ],
-    [formatNumber(battle.frags, language), tr("statDestroyed"), "recap-target-destroyed"],
-    [formatNumber(battle.assist, language), tr("statAssist"), "recap-target-assist"],
-    [formatNumber(battle.spots, language), tr("statSpotted"), "recap-target-spotted"],
-    [formatNumber(battle.blocked, language), tr("statBlocked"), "recap-target-blocked"],
-  ];
+    hero: {
+      value: formatNumber(battle.damage, language),
+      label: countLabel(battle.damage, "damage", language),
+    },
+    onBack,
+  };
+}
+
+function Note({ detail }: { detail: BattleDetailView }) {
+  const { tr } = useLanguage();
+  if (isCounted(detail)) return null;
+  return (
+    <p className="battle-note label-13" role="note">
+      {tr(detail.view.battle.dataQuality === "full" ? "notCounted" : "partialBattle")}
+    </p>
+  );
+}
+
+function BattleFoot({
+  data,
+  facts,
+  clock = null,
+  onOpenBattle,
+  onOpenMap,
+}: {
+  data: BattleData;
+  facts: readonly HeadNumber[];
+  /** Null when the time does not play: no timeline, or reduced motion. */
+  clock?: BattleClock | null;
+  onOpenBattle: (battleId: string) => void;
+  onOpenMap: OpenMap;
+}) {
+  const { tr } = useLanguage();
+  const [more, setMore] = useState(false);
+  const moreId = useId();
+  const { previousBattleId, nextBattleId } = data.detail;
+  const neighbour = (battleId: string | null, name: UiKey) =>
+    battleId && (
+      <button type="button" className="act" onClick={() => onOpenBattle(battleId)}>
+        {tr(name)}
+      </button>
+    );
   return (
     <>
-      <MapBackdrop
-        as="header"
-        mapKey={battle.mapKey}
-        width={1400}
-        className={
-          heat ? "flare-hero battle-flare-hero ember-tinted" : "flare-hero battle-flare-hero"
-        }
-        label={tr("mapBackground", { map })}
-        data-temp={temperature["data-temp"]}
-        style={temperature.style}
-      >
-        <div className="battle-hero-top">
-          <button type="button" className="link" onClick={onBack}>
-            ← {tr("back")}
-          </button>
-        </div>
-        <div className="battle-hero-main">
-          <div className="flare-hero-text">
-            {/* Spec 36 B6: when, how long and the temperature, each its own element. */}
-            <Facts className="battle-hero-meta">
-              <span>
-                {tr("battleWhen", {
-                  date: dateInWords(battle.battleTime, Date.now(), language),
-                  time: formatTime(battle.battleTime, language),
-                })}
-              </span>
-              <span>
-                {tr("battleLasted", { duration: formatDuration(battle.durationSeconds) })}
-              </span>
-              {heat && <TemperatureWord heat={heat} />}
-            </Facts>
-            <h1 id="recap-target-headline" className="flare-headline battle-headline">
-              {tr("battleTitle", { result: tr(outcomeKey(battle.outcome)), map })}
-            </h1>
-            <p id="recap-target-tank" className="battle-hero-tank">
-              <VehicleImage vehicleKey={battle.vehicleKey} label={tank} width={64} height={34} />
-              <span>{tank}</span>
-            </p>
-          </div>
-          <div
-            id="recap-target-damage"
-            className={hot ? "battle-hero-damage ember-hot" : "battle-hero-damage"}
+      <Foot
+        facts={facts}
+        actions={
+          <button
+            type="button"
+            className="act more"
+            aria-expanded={more}
+            aria-controls={more ? moreId : undefined}
+            onClick={() => setMore(!more)}
           >
-            <EmberNumber
-              hot={hot}
-              className="num battle-damage-value"
-              text={formatNumber(battle.damage, language)}
-            >
-              {heat && !prefersReducedMotion() && <EmberHeat />}
-            </EmberNumber>
-            {/* Spec 36 B6: the label, then each further fact as its own quieter element. */}
-            <Facts as="span" className="figure-label">
-              <span>{tr("damageWord")}</span>
-              {teamShare !== null && <span>{tr("damageLineShare", { share: teamShare })}</span>}
-              {teamShare !== null && detail.mostDamageInTeam && <span>{tr("damageLineTop")}</span>}
-              {average !== null && (
-                <span>{tr("battleUsual", { value: formatNumber(average, language) })}</span>
-              )}
-            </Facts>
-          </div>
-        </div>
-      </MapBackdrop>
-      {!counted && (
-        <p className="muted" role="note">
-          {tr(partial ? "partialBattle" : "notCounted")}
-        </p>
+            {tr("moreNumbers")}
+            <Icon name="chevron-down" />
+          </button>
+        }
+      >
+        {clock && <PlayButton clock={clock} />}
+        {neighbour(previousBattleId, "battlePrevious")}
+        {neighbour(nextBattleId, "battleNext")}
+      </Foot>
+      {more && (
+        <MoreNumbers
+          id={moreId}
+          detail={data.detail}
+          timeline={data.timeline}
+          average={data.average}
+          counted={isCounted(data.detail)}
+          onOpenMap={onOpenMap}
+        />
       )}
-      <div className="battle-layout">
-        <section className="card section" aria-labelledby="you-h">
-          <h2 id="you-h" className="section-title">
-            {tr("yourBattle")}
-          </h2>
-          <div className="stat-grid">
-            {stats.map(([value, label, id]) => (
-              <Figure key={label} id={id} value={value} label={label} />
-            ))}
-            {survivedHp ? (
-              <Figure
-                id="recap-target-survival"
-                value={tr("hpValue", { hp: formatNumber(survivedHp.hp, language) })}
-                label={tr("survivedOf", { max: formatNumber(survivedHp.max, language) })}
-              />
-            ) : (
-              <Figure
-                id="recap-target-survival"
-                value={tr(battle.survived ? "survivedWord" : "destroyedWord")}
-                label={tr("survival")}
-              />
-            )}
-          </div>
-        </section>
-        {counted &&
-          !partial &&
-          (detail.teams ? (
-            <Teams teams={detail.teams} />
-          ) : (
-            <p className="muted">{tr("teamsUnavailable")}</p>
-          ))}
-      </div>
-      {battle.mapKey && <MapRecordCard mapKey={battle.mapKey} map={map} onOpenMap={onOpenMap} />}
+    </>
+  );
+}
+
+interface BodyProps {
+  data: BattleData;
+  onBack: () => void;
+  onOpenBattle: (battleId: string) => void;
+  onOpenMap: OpenMap;
+}
+
+function BattleInTime({
+  data,
+  timeline,
+  onBack,
+  ...open
+}: BodyProps & { timeline: BattleTimeline }) {
+  const { battle } = data.detail.view;
+  const version = useDataVersion();
+  const tank = useTankLabel()(battle.vehicleKey, battle.tankName).short;
+  const head = useHead(data, onBack);
+  const numbers = useBattleNumbers(data);
+  const last = numbers.mark.length > 0 ? numbers.mark : [numbers.accuracy];
+  const [clock] = useState(() => new BattleClock(timeline.durationSeconds));
+  const [still] = useState(prefersReducedMotion);
+  // Counted from the own battles after the screen is there.
+  const counted = useAsync(() => api.stateOdds(battle.arenaId), [battle.arenaId], {
+    refreshKey: version,
+  });
+  const odds = counted.state.status === "ready" ? counted.state.data : null;
+  useLayoutEffect(() => {
+    if (still || playedBattles.has(battle.arenaId)) return;
+    playedBattles.add(battle.arenaId);
+    clock.play();
+  }, [battle.arenaId, clock, still]);
+  useSpace(still ? null : clock);
+  return (
+    <>
+      <ScreenHead
+        {...head}
+        row={<Moment battle={battle} timeline={timeline} odds={odds} clock={clock} />}
+      />
+      <Note detail={data.detail} />
+      <Timeline
+        timeline={timeline}
+        tank={tank}
+        lossPoints={odds?.lossPoints ?? null}
+        clock={clock}
+      />
+      <BattleFoot
+        data={data}
+        facts={[numbers.average, numbers.assist, ...numbers.wn8, ...last]}
+        clock={still ? null : clock}
+        {...open}
+      />
+    </>
+  );
+}
+
+function BattleInNumbers({ data, onBack, ...open }: BodyProps) {
+  const { tr } = useLanguage();
+  const head = useHead(data, onBack);
+  const numbers = useBattleNumbers(data);
+  const { teams } = data.detail;
+  return (
+    <>
+      <ScreenHead
+        {...head}
+        numbers={[
+          ...(teams
+            ? [{ value: score(teams.own.kills, teams.enemy.kills), label: tr("momentScore") }]
+            : []),
+          numbers.kills,
+          numbers.assist,
+          ...numbers.wn8,
+          numbers.average,
+          ...numbers.mark,
+        ]}
+      />
+      <Note detail={data.detail} />
+      <BattleFoot
+        data={data}
+        facts={[numbers.accuracy, numbers.penetrations, numbers.spotted, numbers.blocked]}
+        {...open}
+      />
     </>
   );
 }
@@ -318,27 +331,57 @@ function BattleBody({
 export function BattlePage({
   battleId,
   onBack,
+  onOpenBattle = () => undefined,
   onOpenMap = () => undefined,
 }: {
   battleId: string;
   onBack: () => void;
-  onOpenMap?: (mapKey: string, mapName: string | null) => void;
+  /** The battle before or after it in its session. */
+  onOpenBattle?: (battleId: string) => void;
+  onOpenMap?: OpenMap;
 }) {
-  const { tr } = useLanguage();
   const version = useDataVersion();
-  const { state, reload } = useAsync(() => api.battleView(battleId), [battleId], {
-    refreshKey: version,
-  });
-  return state.status === "ready" ? (
-    <BattleBody detail={state.data} onBack={onBack} onOpenMap={onOpenMap} />
-  ) : (
-    <>
-      <button type="button" className="link" onClick={onBack}>
-        ← {tr("back")}
-      </button>
-      <Async state={state} onRetry={reload}>
-        {() => null}
-      </Async>
-    </>
+  useEscape(onBack);
+  const { state, reload } = useAsync(
+    async (): Promise<BattleData> => {
+      const [detail, timeline, tanks, mark] = await Promise.all([
+        api.battleView(battleId),
+        api.battleTimeline(battleId).catch(() => null),
+        api.vehicleHistoryOverview().catch(() => null),
+        api.moeBattle(battleId).catch(() => null),
+      ]);
+      return {
+        mark,
+        detail,
+        timeline,
+        average: isCounted(detail) ? averageOn(detail.view.battle, tanks) : null,
+      };
+    },
+    [battleId],
+    { refreshKey: version },
+  );
+  if (state.status === "loading")
+    return (
+      <Screen enter={false}>
+        <HeadOutline title={NBSP} onBack={onBack} />
+      </Screen>
+    );
+  if (state.status === "error")
+    return (
+      <Screen>
+        <ScreenHead title={NBSP} onBack={onBack} />
+        <ErrorNote code={state.code} onRetry={reload} />
+      </Screen>
+    );
+  const body = { data: state.data, onBack, onOpenBattle, onOpenMap };
+  const { timeline } = state.data;
+  return (
+    <Screen>
+      {timeline ? (
+        <BattleInTime key={timeline.durationSeconds} timeline={timeline} {...body} />
+      ) : (
+        <BattleInNumbers {...body} />
+      )}
+    </Screen>
   );
 }

@@ -10,45 +10,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "../i18n/language";
-import * as fx from "../test/fixtures";
-
-type Answer = (...args: never[]) => unknown;
-
-/** Read queries and their synthetic answers. */
-const READS: Record<string, Answer> = {
-  snapshot: () => fx.snapshot(),
-  battleView: () => fx.battleDetail(),
-  weeklyReport: () => fx.weeklyReport(),
-  referenceTables: () => fx.referenceTables(),
-  updateConsent: () => "off",
-  checkForUpdate: () => null,
-  sessionStory: () => fx.sessionStory(),
-  recap: () => fx.sessionRecap(),
-  mapRecord: () => fx.mapRecord(),
-  vehicleNames: () => ({ language: null, names: {} }),
-  gameImage: () => new ArrayBuffer(0),
-  diagnostics: () => "{}",
-  expectedValuesStatus: () => null,
-  vehicleClassCatalogStatus: () => ({ vehicleCount: 1270, sourceVersion: "2.0" }),
-  detectInstallations: () => [],
-  sessionSummary: () => fx.summary(),
-  battleHistory: () => fx.historyPage(),
-  vehicleHistoryOverview: () => fx.overview(),
-  vehicleHistoryReport: () => fx.vehicleReport(),
-  playerBaseline: () => null,
-  vehicleBaseline: () => fx.vehicleBaseline(),
-  vehicleTemperatures: () => [],
-  damastSession: ((id: string) => fx.damastSession(id)) as Answer,
-  damastSessions: () => fx.damastPage(fx.damastSessions(2)),
-  damastTile: () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer,
-  sessionBaselineComparison: () => fx.comparison(),
-  performanceTrends: () => fx.trends(),
-  challengeSuggestions: () => ({ suggestions: [], unavailableReason: null }),
-  activeChallenge: () => null,
-  challengeHistory: () => ({ items: [], nextOffset: null }),
-  attemptsConversionSession: () => fx.attemptsReport(),
-  attemptsConversionRecent: () => fx.attemptsReport(),
-};
+import { READS } from "../test/backend";
 
 /** Methods that change something or belong to the window, not queries of battle data. */
 const ACTIONS = [
@@ -206,7 +168,7 @@ describe("every query answers data-changed (spec 36 A3)", () => {
     // Seven renders of the whole app: slow when the whole suite runs at once.
   }, 30_000);
 
-  it("asks the queries of the screens behind a click again: Battle, History's sessions", async () => {
+  it("asks the queries of the screens behind a click again: Battle, History's battles", async () => {
     const stale: Record<string, string[]> = {};
     // Battle, opened from a tile of the Session screen.
     let view = await renderApp();
@@ -214,24 +176,24 @@ describe("every query answers data-changed (spec 36 A3)", () => {
     fireEvent.click(rail.getByRole("button", { name: /^Sesja/ }));
     await settle();
     log.length = 0;
-    fireEvent.click(view.container.querySelector<HTMLElement>(".battle-strip button")!);
+    fireEvent.click(view.container.querySelector<HTMLElement>(".battle")!);
     await settle();
     expect(reads(log).map(name)).toContain("battleView");
     let missing = await staleAfterEvent([...log]);
     if (missing.length > 0) stale.battle = missing;
     cleanup();
 
-    // History's Sessions tab.
+    // History's Battles.
     view = await renderApp();
     rail = within(view.container.querySelector<HTMLElement>("nav.rail")!);
     fireEvent.click(rail.getByRole("button", { name: /^Historia/ }));
     await settle();
     log.length = 0;
-    fireEvent.click(screen.getByRole("radio", { name: "Sesje" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Bitwy" }));
     await settle();
-    expect(reads(log).map(name)).toContain("damastSessions");
+    expect(reads(log).map(name)).toContain("historyTotals");
     missing = await staleAfterEvent([...log]);
-    if (missing.length > 0) stale.sessions = missing;
+    if (missing.length > 0) stale.battles = missing;
 
     expect(stale).toEqual({});
   }, 30_000);

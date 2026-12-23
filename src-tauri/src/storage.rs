@@ -1,12 +1,13 @@
 use crate::{
     analysis::FeedbackBaseline,
     attempts_conversion::AttemptsConversionBattle,
+    battle_timeline::{StoredTank, StoredTimeline},
     challenges::{
         CHALLENGE_ENGINE_VERSION, CHALLENGE_SCHEMA_VERSION, ChallengeBattleEvaluation,
         evaluate_battle_for_challenge, valid_suggestion_contract,
     },
     error::AppError,
-    foundations::ImportExtras,
+    foundations::{ImportExtras, Side},
     models::{
         BaselineConfidence, BaselineWindowKind, Battle, BattleHistoryCursor, BattleHistoryFilter,
         BattleOutcome, BattlePaceContext, BattlePaceReason, BattlePaceRecord,
@@ -140,6 +141,26 @@ thread_local! {
     static THREAD_TOKEN: u64 = NEXT_THREAD_TOKEN.fetch_add(1, AtomicOrdering::Relaxed);
 }
 
+/// What the Marks of Excellence need of one battle, as stored.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MoeRow {
+    pub battle_id: String,
+    pub battle_time: i64,
+    pub session_id: Option<String>,
+    pub vehicle_id: i64,
+    pub vehicle_key: String,
+    pub tank_name: Option<String>,
+    /// Damage and the largest of the three assists.
+    pub result: Option<i64>,
+    /// `movingAvgDamage`.
+    pub average: i64,
+    /// `damageRating`, a whole percent.
+    pub rating: i64,
+    /// The most `marksOnGun` of any stored battle of the tank; none before its replays are read
+    /// for them.
+    pub tank_marks: Option<i64>,
+}
+
 /// The shared write connection, held for the guard's lifetime.
 pub(crate) struct WriterGuard<'a> {
     guard: MutexGuard<'a, Option<Connection>>,
@@ -174,6 +195,8 @@ pub struct HistoryBattleRow {
     pub battle: Battle,
     pub session_started_at: Option<i64>,
     pub session_status: Option<String>,
+    /// How long the player's tank stood.
+    pub life_time_seconds: Option<i64>,
 }
 
 /// Narrow, internal projection for the read-only team-relative-results-v1
@@ -272,6 +295,8 @@ pub struct ReplayFileState {
 pub enum ReplayUpsertOutcome {
     Inserted,
     Updated,
+    /// Fields an older parser did not read were added to a complete battle.
+    Refreshed,
     Duplicate,
 }
 
@@ -571,10 +596,10 @@ impl Database {
     }
 
     /// Opens the database at `path`:
-    /// - no file or an empty file: a fresh v10 schema;
+    /// - no file or an empty file: a fresh database of the newest schema;
     /// - v10 or newer known version: `integrity_check` once (N5), then incremental steps;
     /// - a newer unknown version: refused with [`AppError::DatabaseTooNew`];
-    /// - v9 or older: the one-time rebuild of `legacy.rs` (backup first, P8 gate, new v10 file).
+    /// - v9 or older: the one-time rebuild of `legacy.rs` (backup first, P8 gate, a new file).
     pub fn initialize_with(
         path: PathBuf,
         legacy: &crate::legacy::LegacySource,
@@ -585,10 +610,10 @@ impl Database {
         let existing = fs::metadata(&path).is_ok_and(|metadata| metadata.len() > 0);
         if existing {
             let (version, has_tables) = crate::legacy::inspect(&path)?;
-            if version > crate::schema::newest_version(crate::schema::MIGRATIONS) {
+            if version > crate::schema::SCHEMA_VERSION {
                 return Err(AppError::DatabaseTooNew);
             }
-            if version < crate::schema::SCHEMA_VERSION && has_tables {
+            if version < crate::schema::BASE_VERSION && has_tables {
                 crate::legacy::rebuild(&path, version, legacy)?;
             }
         }
@@ -600,17 +625,12 @@ impl Database {
         if version == 0 {
             c.execute_batch("PRAGMA secure_delete=ON;")?;
             let transaction = c.transaction()?;
-            crate::schema::create_v10(&transaction)?;
+            crate::schema::create_newest(&transaction)?;
             transaction.commit()?;
         } else if !Self::pragma_checks_are_healthy(&c)? {
             return Err(AppError::DatabaseIntegrity);
         }
-        crate::schema::run_migrations(
-            &db.path,
-            &mut c,
-            crate::schema::SCHEMA_VERSION,
-            crate::schema::MIGRATIONS,
-        )?;
+        crate::schema::run_migrations(&db.path, &mut c, crate::schema::MIGRATIONS)?;
         drop(c);
         Ok(db)
     }
@@ -1135,14 +1155,20 @@ impl Database {
         Ok(())
     }
 
-    /// `(size, mtime)` of every replay file already stored or skipped, by path key (D14).
-    pub(crate) fn known_replay_files(&self) -> Result<HashMap<String, (i64, i64)>, AppError> {
+    /// `(size, mtime)` of every replay file already skipped or stored by the parser
+    /// `oldest_parser` or newer, by path key (D14).
+    pub(crate) fn known_replay_files(
+        &self,
+        oldest_parser: i64,
+    ) -> Result<HashMap<String, (i64, i64)>, AppError> {
         let connection = self.open()?;
         let mut statement = connection.prepare(
-            "SELECT source_path_key,file_size,file_mtime_ms FROM replay_files
+            "SELECT f.source_path_key,f.file_size,f.file_mtime_ms
+             FROM replay_files f JOIN battles b ON b.arena_id=f.battle_id
+             WHERE COALESCE(b.parser_version,0)>=?1
              UNION ALL SELECT source_path_key,file_size,file_mtime_ms FROM replay_file_skips",
         )?;
-        let rows = statement.query_map([], |row| {
+        let rows = statement.query_map([oldest_parser], |row| {
             Ok((row.get::<_, String>(0)?, (row.get(1)?, row.get(2)?)))
         })?;
         Ok(rows.collect::<Result<HashMap<_, _>, _>>()?)
@@ -1194,6 +1220,17 @@ impl Database {
         self.get_setting(crate::legacy::REBUILD_REPORT_KEY)?
             .map(|value| serde_json::from_str(&value).map_err(|_| AppError::InvalidApiResponse))
             .transpose()
+    }
+
+    /// Bytes of the database file and its write-ahead log; a file that is not there counts as 0.
+    fn size_on_disk(&self) -> u64 {
+        let mut log = self.path.clone().into_os_string();
+        log.push("-wal");
+        [self.path.as_os_str(), log.as_os_str()]
+            .into_iter()
+            .filter_map(|path| std::fs::metadata(path).ok())
+            .map(|file| file.len())
+            .sum()
     }
 
     pub fn diagnostics_read_only(&self) -> Result<DatabaseDiagnostics, AppError> {
@@ -1272,6 +1309,7 @@ impl Database {
                 [],
                 |row| row.get(0),
             )?,
+            size_bytes: self.size_on_disk(),
             parser_error_counts,
             rebuild_report: connection
                 .query_row(
@@ -1588,7 +1626,7 @@ impl Database {
             quality,
             stored_unique_id,
             stored_pace,
-            _stored_parser_version,
+            stored_parser_version,
         )) = existing
         {
             if stored_unique_id
@@ -1601,6 +1639,9 @@ impl Database {
             let adds_identity = stored_unique_id.is_none() && b.arena_unique_id.is_some();
             let incoming_pace = b.battle_pace.context.map(BattlePaceContext::as_str);
             let changes_pace = incoming_pace.is_some() && stored_pace.as_deref() != incoming_pace;
+            let is_refresh = quality == "full"
+                && b.data_quality == DataQuality::Full
+                && stored_parser_version < b.parser_version;
             b.arena_id = id;
             b.session_id = session_id;
             let existing_facts = Self::read_team_relative_facts_on(tx, &b.arena_id)?;
@@ -1638,6 +1679,24 @@ impl Database {
                     if is_upgrade {
                         Self::write_foundations_tx(tx, &b.arena_id, extras)?;
                     }
+                } else if is_refresh {
+                    // Only what the newer parser adds; the rest of the battle stays as it was.
+                    tx.execute(
+                        "UPDATE battles SET parser_version=?2,parser_error_code=?3,moving_avg_damage=COALESCE(?4,moving_avg_damage),damage_rating=COALESCE(?5,damage_rating) WHERE arena_id=?1",
+                        params![
+                            b.arena_id,
+                            b.parser_version,
+                            b.parser_error_code,
+                            b.moving_avg_damage,
+                            b.damage_rating
+                        ],
+                    )?;
+                }
+                if is_refresh && let Some(own) = &extras.own {
+                    tx.execute(
+                        "UPDATE battles SET marks_on_gun=COALESCE(?2,marks_on_gun) WHERE arena_id=?1",
+                        params![b.arena_id, own.marks_on_gun],
+                    )?;
                 }
             } else if quality == "full" {
                 tx.execute(
@@ -1661,6 +1720,8 @@ impl Database {
             }
             if is_upgrade || adds_identity || changes_pace {
                 ReplayUpsertOutcome::Updated
+            } else if is_refresh {
+                ReplayUpsertOutcome::Refreshed
             } else {
                 ReplayUpsertOutcome::Duplicate
             }
@@ -1759,7 +1820,7 @@ impl Database {
     ) -> Result<(), AppError> {
         if let Some(own) = &extras.own {
             tx.execute(
-                "UPDATE battles SET vehicle_tier=?2,vehicle_catalog_fingerprint=?3,life_time_seconds=?4,death_reason_raw=?5,max_health=?6,health_remaining=?7,direct_hits_received=?8,piercings_received=?9,no_damage_hits_received=?10,explosion_hits_received=?11,potential_damage_received=?12,damage_from_invisibles=?13,assist_smoke=?14,assist_inspire=?15,stun_duration=?16,stun_num=?17,capture_points=?18,mileage=?19,arena_type_id=?20,own_platoon_size=?21 WHERE arena_id=?1",
+                "UPDATE battles SET vehicle_tier=?2,vehicle_catalog_fingerprint=?3,life_time_seconds=?4,death_reason_raw=?5,max_health=?6,health_remaining=?7,direct_hits_received=?8,piercings_received=?9,no_damage_hits_received=?10,explosion_hits_received=?11,potential_damage_received=?12,damage_from_invisibles=?13,assist_smoke=?14,assist_inspire=?15,stun_duration=?16,stun_num=?17,capture_points=?18,mileage=?19,arena_type_id=?20,own_platoon_size=?21,marks_on_gun=?22 WHERE arena_id=?1",
                 params![
                     battle_id,
                     extras.vehicle_tier,
@@ -1782,6 +1843,7 @@ impl Database {
                     own.mileage,
                     own.arena_type_id,
                     own.own_platoon_size,
+                    own.marks_on_gun,
                 ],
             )?;
         } else {
@@ -2030,8 +2092,9 @@ impl Database {
         challenge_id: &str,
     ) -> Result<Vec<ChallengeBattlePresentation>, AppError> {
         let mut statement = connection.prepare(
-            "SELECT ordinal,battle_time,metric_value,contribution_value,survived,success
-             FROM challenge_battles WHERE challenge_id=?1 ORDER BY ordinal",
+            "SELECT c.ordinal,c.battle_time,c.metric_value,c.contribution_value,c.survived,c.success,b.damage,b.map_name
+             FROM challenge_battles c LEFT JOIN battles b ON b.arena_id=c.battle_id
+             WHERE c.challenge_id=?1 ORDER BY c.ordinal",
         )?;
         Ok(statement
             .query_map(params![challenge_id], |row| {
@@ -2042,6 +2105,10 @@ impl Database {
                     contribution_value: row.get(3)?,
                     survived: row.get::<_, Option<i64>>(4)?.map(|value| value == 1),
                     success: row.get::<_, i64>(5)? == 1,
+                    damage: row.get(6)?,
+                    map_name: crate::history::safe_identity_value(
+                        row.get::<_, Option<String>>(7)?.as_deref(),
+                    ),
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?)
@@ -2454,7 +2521,7 @@ impl Database {
         limit: usize,
     ) -> Result<Vec<HistoryBattleRow>, AppError> {
         let mut sql = format!(
-            "SELECT {BATTLE_COLUMNS},s.started_at,s.status FROM battles b LEFT JOIN sessions s ON s.id=b.session_id WHERE 1=1"
+            "SELECT {BATTLE_COLUMNS},s.started_at,s.status,b.life_time_seconds FROM battles b LEFT JOIN sessions s ON s.id=b.session_id WHERE 1=1"
         );
         let mut values = Vec::<Value>::new();
         if let Some(vehicle_id) = filter.vehicle_id {
@@ -2495,6 +2562,7 @@ impl Database {
                     battle: Self::battle(row)?,
                     session_started_at: row.get(57)?,
                     session_status: row.get(58)?,
+                    life_time_seconds: row.get(59)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?)
@@ -2508,6 +2576,15 @@ impl Database {
         Ok(statement
             .query_map([], Self::battle)?
             .collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// How long the player's tanks lived in the battles of `from..to`; None when none says.
+    pub(crate) fn life_seconds(&self, from: i64, to: i64) -> Result<Option<i64>, AppError> {
+        Ok(self.open_read_only()?.query_row(
+            "SELECT SUM(life_time_seconds) FROM battles WHERE battle_time>=?1 AND battle_time<?2",
+            params![from, to],
+            |row| row.get(0),
+        )?)
     }
 
     /// Tier per vehicle from the newest battle that has one (spec 25 §5.2, tank header).
@@ -2969,7 +3046,7 @@ impl Database {
             let ids = items.iter().map(|item| item.id.clone()).collect::<Vec<_>>();
             let placeholders = (0..ids.len()).map(|_| "?").collect::<Vec<_>>().join(",");
             let mut child_statement = connection.prepare(&format!(
-                "SELECT challenge_id,ordinal,battle_time,metric_value,contribution_value,survived,success FROM challenge_battles WHERE challenge_id IN ({placeholders}) ORDER BY challenge_id,ordinal"
+                "SELECT c.challenge_id,c.ordinal,c.battle_time,c.metric_value,c.contribution_value,c.survived,c.success,b.damage,b.map_name FROM challenge_battles c LEFT JOIN battles b ON b.arena_id=c.battle_id WHERE c.challenge_id IN ({placeholders}) ORDER BY c.challenge_id,c.ordinal"
             ))?;
             let mut grouped = BTreeMap::<String, Vec<ChallengeBattlePresentation>>::new();
             for row in child_statement.query_map(params_from_iter(ids.iter()), |row| {
@@ -2982,6 +3059,10 @@ impl Database {
                         contribution_value: row.get(4)?,
                         survived: row.get::<_, Option<i64>>(5)?.map(|value| value == 1),
                         success: row.get::<_, i64>(6)? == 1,
+                        damage: row.get(7)?,
+                        map_name: crate::history::safe_identity_value(
+                            row.get::<_, Option<String>>(8)?.as_deref(),
+                        ),
                     },
                 ))
             })? {
@@ -3029,7 +3110,7 @@ impl Database {
     pub fn vehicle_history_rows(&self, vehicle_id: i64) -> Result<Vec<HistoryBattleRow>, AppError> {
         let connection = self.open_read_only()?;
         let mut statement = connection.prepare(&format!(
-            "SELECT {BATTLE_COLUMNS},s.started_at,s.status FROM battles b LEFT JOIN sessions s ON s.id=b.session_id WHERE b.wg_tank_id=?1 ORDER BY b.battle_time DESC,b.arena_id DESC"
+            "SELECT {BATTLE_COLUMNS},s.started_at,s.status,b.life_time_seconds FROM battles b LEFT JOIN sessions s ON s.id=b.session_id WHERE b.wg_tank_id=?1 ORDER BY b.battle_time DESC,b.arena_id DESC"
         ))?;
         Ok(statement
             .query_map(params![vehicle_id], |row| {
@@ -3037,6 +3118,7 @@ impl Database {
                     battle: Self::battle(row)?,
                     session_started_at: row.get(57)?,
                     session_status: row.get(58)?,
+                    life_time_seconds: row.get(59)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?)
@@ -3283,6 +3365,29 @@ impl Database {
             .unwrap_or((None, None, None)))
     }
 
+    /// The battles before and after `battle_id` in its session, in the order they were played.
+    pub fn session_neighbours(
+        &self,
+        battle_id: &str,
+    ) -> Result<(Option<String>, Option<String>), AppError> {
+        let connection = self.open_read_only()?;
+        let next_to = |comparison: &str, order: &str| {
+            connection
+                .query_row(
+                    &format!(
+                        "SELECT o.arena_id FROM battles b JOIN battles o ON o.session_id=b.session_id
+                         WHERE b.arena_id=?1
+                           AND (o.battle_time,o.arena_id){comparison}(b.battle_time,b.arena_id)
+                         ORDER BY o.battle_time {order},o.arena_id {order} LIMIT 1"
+                    ),
+                    [battle_id],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()
+        };
+        Ok((next_to("<", "DESC")?, next_to(">", "ASC")?))
+    }
+
     /// Both teams' totals from `battle_team_stats` (D17); `None` unless both sides are stored.
     /// Reads only aggregate columns, never `battle_roster`.
     pub fn team_comparison(&self, battle_id: &str) -> Result<Option<TeamComparison>, AppError> {
@@ -3321,6 +3426,146 @@ impl Database {
         Ok(own
             .zip(enemy)
             .map(|(own, enemy)| TeamComparison { own, enemy }))
+    }
+
+    /// Whether any battle has a stored percent of a mark, and every counted random battle that
+    /// has one in a tank of `first_tier` or higher, the oldest first.
+    pub(crate) fn moe_rows(&self, first_tier: i64) -> Result<(bool, Vec<MoeRow>), AppError> {
+        let connection = self.open_read_only()?;
+        let stored = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM battles WHERE damage_rating IS NOT NULL)",
+            [],
+            |row| row.get(0),
+        )?;
+        let mut statement = connection.prepare(&format!(
+            "SELECT b.arena_id,b.battle_time,b.session_id,b.wg_tank_id,b.vehicle_key,b.tank_name,
+                    b.damage+MAX(b.assist_spotting,b.assist_tracking,COALESCE(b.assist_stun,0)),
+                    b.moving_avg_damage,b.damage_rating,m.marks
+             FROM battles b
+             LEFT JOIN(SELECT wg_tank_id,MAX(marks_on_gun) AS marks FROM battles GROUP BY wg_tank_id) m
+               ON m.wg_tank_id=b.wg_tank_id
+             WHERE {STATS_ELIGIBLE_SQL} AND b.battle_time_source='metadata'
+               AND COALESCE(b.vehicle_tier,?1)>=?1
+               AND b.wg_tank_id IN(SELECT wg_tank_id FROM battles WHERE vehicle_tier>=?1)
+               AND b.moving_avg_damage IS NOT NULL AND b.damage_rating IS NOT NULL
+             ORDER BY b.battle_time,b.arena_id"
+        ))?;
+        let rows = statement
+            .query_map([first_tier], |row| {
+                Ok(MoeRow {
+                    battle_id: row.get(0)?,
+                    battle_time: row.get(1)?,
+                    session_id: row.get(2)?,
+                    vehicle_id: row.get(3)?,
+                    vehicle_key: row.get(4)?,
+                    tank_name: row.get(5)?,
+                    result: row.get(6)?,
+                    average: row.get(7)?,
+                    rating: row.get(8)?,
+                    tank_marks: row.get(9)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok((stored, rows))
+    }
+
+    /// The timeline of one battle (spec 38, stage 4); `None` without a stored roster.
+    pub(crate) fn stored_timeline(
+        &self,
+        battle_id: &str,
+    ) -> Result<Option<StoredTimeline>, AppError> {
+        Ok(self
+            .timelines("b.arena_id=?1", params![battle_id])?
+            .into_iter()
+            .next())
+    }
+
+    /// The timelines of every counted random battle (D4), for the share of wins.
+    pub(crate) fn random_timelines(&self) -> Result<Vec<StoredTimeline>, AppError> {
+        self.timelines(STATS_ELIGIBLE_SQL, params![])
+    }
+
+    fn timelines(
+        &self,
+        condition: &str,
+        parameters: impl rusqlite::Params,
+    ) -> Result<Vec<StoredTimeline>, AppError> {
+        let connection = self.open_read_only()?;
+        let mut statement = connection.prepare(&format!(
+            "SELECT r.battle_id,b.duration_seconds,b.outcome,b.finish_reason_raw,
+                    r.slot,r.side,r.is_own_player,r.vehicle_tier,r.vehicle_class,
+                    r.damage_dealt,r.kills,r.life_time,r.death_reason_raw,r.killer_slot
+             FROM battles b JOIN battle_roster r ON r.battle_id=b.arena_id
+             WHERE {condition} ORDER BY r.battle_id,r.slot"
+        ))?;
+        let mut battles = Vec::<StoredTimeline>::new();
+        let mut rows = statement.query(parameters)?;
+        while let Some(row) = rows.next()? {
+            let battle_id = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+            if battles
+                .last()
+                .is_none_or(|battle| battle.battle_id != battle_id)
+            {
+                battles.push(StoredTimeline {
+                    battle_id: battle_id.to_owned(),
+                    duration_seconds: row.get(1)?,
+                    outcome: BattleOutcome::parse(&row.get::<_, String>(2)?),
+                    finish_reason: row.get(3)?,
+                    rows: Vec::with_capacity(30),
+                });
+            }
+            let tank = StoredTank {
+                slot: row.get(4)?,
+                side: match row.get_ref(5)?.as_str().map_err(rusqlite::Error::from)? {
+                    "own" => Side::Own,
+                    _ => Side::Enemy,
+                },
+                is_player: row.get(6)?,
+                tier: row.get(7)?,
+                class: row
+                    .get::<_, Option<String>>(8)?
+                    .map(|class| VehicleClass::parse(&class)),
+                damage: row.get(9)?,
+                kills: row.get(10)?,
+                life_time: row.get(11)?,
+                death_reason: row.get(12)?,
+                killer_slot: row.get(13)?,
+            };
+            if let Some(battle) = battles.last_mut() {
+                battle.rows.push(tank);
+            }
+        }
+        Ok(battles)
+    }
+
+    /// Test fixture: the roster rows of a synthetic timeline.
+    #[cfg(test)]
+    pub(crate) fn insert_timeline_rows(&self, battle: &StoredTimeline) -> Result<(), AppError> {
+        let mut connection = self.open()?;
+        let transaction = connection.transaction()?;
+        for tank in &battle.rows {
+            transaction.execute(
+                "INSERT INTO battle_roster(battle_id,slot,side,is_own_player,type_comp_descr,
+                   vehicle_tier,vehicle_class,platoon_group,damage_dealt,kills,life_time,
+                   death_reason_raw,killer_slot)
+                 VALUES(?1,?2,?3,?4,1,?5,?6,0,?7,?8,?9,?10,?11)",
+                params![
+                    battle.battle_id,
+                    tank.slot,
+                    tank.side.as_str(),
+                    tank.is_player,
+                    tank.tier,
+                    tank.class.map(VehicleClass::as_str),
+                    tank.damage,
+                    tank.kills,
+                    tank.life_time,
+                    tank.death_reason,
+                    tank.killer_slot
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
     }
 
     pub fn session_battles(&self, id: &str) -> Result<Vec<Battle>, AppError> {
@@ -3550,7 +3795,7 @@ pub(crate) mod tests {
             ),
             1
         );
-        assert_eq!(count(&path, "PRAGMA user_version"), 10);
+        assert_eq!(count(&path, "PRAGMA user_version"), 11);
         assert_eq!(count(&path, "SELECT COUNT(*) FROM battles"), 0);
         // Every finished session moves (author's correction of 2026-11-12); the session active
         // at the rebuild is closed as timed out at its last activity and moves too.
@@ -3733,7 +3978,7 @@ pub(crate) mod tests {
             },
         )
         .unwrap();
-        assert_eq!(count(&path, "PRAGMA user_version"), 10);
+        assert_eq!(count(&path, "PRAGMA user_version"), 11);
         // Only full battles are mapped for the import; partial rows stay in the backup.
         assert_eq!(count(&path, "SELECT COUNT(*) FROM legacy_battles"), 10);
         assert_eq!(
@@ -3960,21 +4205,140 @@ pub(crate) mod tests {
         let empty = directory.path().join("empty.sqlite3");
         fs::write(&empty, b"").unwrap();
         Database::initialize(empty.clone()).unwrap();
-        assert_eq!(count(&empty, "PRAGMA user_version"), 10);
+        assert_eq!(count(&empty, "PRAGMA user_version"), 11);
         assert_eq!(count(&empty, "SELECT COUNT(*) FROM settings"), 0);
 
         let newer = directory.path().join("newer.sqlite3");
         Database::initialize(newer.clone()).unwrap();
         Connection::open(&newer)
             .unwrap()
-            .pragma_update(None, "user_version", 11)
+            .pragma_update(None, "user_version", 12)
             .unwrap();
         assert!(matches!(
             Database::initialize(newer.clone()),
             Err(AppError::DatabaseTooNew)
         ));
-        assert_eq!(count(&newer, "PRAGMA user_version"), 11);
-        assert!(!crate::schema::backup_path(&newer, 11).exists());
+        assert_eq!(count(&newer, "PRAGMA user_version"), 12);
+        assert!(!crate::schema::backup_path(&newer, 12).exists());
+    }
+
+    /// A newer parser that finds no number of marks takes none away.
+    #[test]
+    fn another_reading_without_marks_keeps_the_stored_number() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("afterbattle.sqlite3");
+        let database = Database::initialize(path.clone()).unwrap();
+        let file = file_state("marks-key");
+        for (parser, marks, stored) in [
+            (10, None, None),
+            (11, Some(2), Some(2)),
+            (12, None, Some(2)),
+        ] {
+            let mut value = full_replay_battle("marks");
+            value.parser_version = Some(parser);
+            let extras = ImportExtras {
+                own: Some(crate::foundations::OwnPlayerFacts {
+                    marks_on_gun: marks,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            database
+                .upsert_imported(&mut value, &file, false, None, &extras)
+                .unwrap();
+            let read: (Option<i64>, i64) = Connection::open(&path)
+                .unwrap()
+                .query_row(
+                    "SELECT marks_on_gun,parser_version FROM battles",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(read, (stored, parser));
+        }
+    }
+
+    /// Schema 11 (spec 38, stage 6): the database of 1.0 gets the number of marks as an empty
+    /// column, after a copy; every row stays, nothing is rebuilt.
+    #[test]
+    fn a_v10_database_with_data_gains_the_marks_after_a_copy() {
+        use crate::updates::tests::dump;
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("afterbattle.sqlite3");
+        {
+            let mut connection = Connection::open(&path).unwrap();
+            let transaction = connection.transaction().unwrap();
+            crate::schema::create_v10(&transaction).unwrap();
+            transaction.commit().unwrap();
+        }
+        assert_eq!(count(&path, "PRAGMA user_version"), 10);
+        let old = Database::with_path(path.clone());
+        old.set_setting("language", "pl").unwrap();
+        raw_session(&old, "evening", "ended");
+        for index in 0..3 {
+            let mut value = full_replay_battle(&format!("old-{index}"));
+            value.battle_time += index;
+            value.session_id = Some("evening".to_owned());
+            value.parser_version = Some(9);
+            value.damage_rating = Some(70 + index);
+            value.moving_avg_damage = Some(2_000);
+            assert!(old.insert_battle(&mut value, false).unwrap());
+        }
+        raw_connection(&old)
+            .execute_batch(
+                "UPDATE battles SET session_id='evening';
+                 INSERT INTO replay_files(source_path_key,battle_id,file_size,file_mtime_ms,content_fingerprint,block_count,last_processed_at)
+                 VALUES('key','old-0',9,1,'f',2,1);",
+            )
+            .unwrap();
+        drop(old);
+        let before = dump(&path);
+        assert_eq!(
+            before
+                .iter()
+                .filter(|row| row.starts_with("battles:"))
+                .count(),
+            3
+        );
+
+        drop(Database::initialize(path.clone()).unwrap());
+
+        assert_eq!(count(&path, "PRAGMA user_version"), 11);
+        let widened = before
+            .iter()
+            .map(|row| {
+                if row.starts_with("battles:") {
+                    format!("{row} | Null")
+                } else {
+                    row.clone()
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(dump(&path), widened);
+        let backup = crate::schema::backup_path(&path, 10);
+        assert_eq!(count(&backup, "PRAGMA user_version"), 10);
+        assert_eq!(dump(&backup), before);
+
+        // 0 to 3 or nothing.
+        let connection = Connection::open(&path).unwrap();
+        let set = |value: Option<i64>| {
+            connection.execute(
+                "UPDATE battles SET marks_on_gun=?1 WHERE arena_id='old-0'",
+                [value],
+            )
+        };
+        for value in [Some(0), Some(3), None] {
+            assert_eq!(set(value).unwrap(), 1, "{value:?}");
+        }
+        for value in [-1, 4] {
+            assert!(set(Some(value)).is_err(), "{value}");
+        }
+        drop(connection);
+
+        // The second start changes nothing and keeps the copy.
+        drop(Database::initialize(path.clone()).unwrap());
+        assert_eq!(dump(&path), widened);
+        assert_eq!(dump(&backup), before);
     }
 
     fn battle(id: &str) -> Battle {
@@ -4162,6 +4526,50 @@ pub(crate) mod tests {
 
     /// Spec 20 D17 / spec 25 §5.3: the Battle screen reads only team totals; the DTO carries no
     /// roster field, and a battle without both sides stored has no comparison.
+    #[test]
+    fn the_neighbours_of_a_battle_are_those_of_its_session() {
+        let directory = tempdir().unwrap();
+        let database = Database::initialize(directory.path().join("next.sqlite3")).unwrap();
+        // "b" and "c" ended in the same second; "x" has another session, "y" none.
+        for (id, at, session) in [
+            ("a", 10, Some("one")),
+            ("c", 20, Some("one")),
+            ("b", 20, Some("one")),
+            ("x", 15, Some("two")),
+            ("y", 25, None),
+            ("z", 26, None),
+        ] {
+            let mut value = full_replay_battle(id);
+            value.battle_time = at;
+            // Two battles in one second are one battle unless their tanks differ.
+            value.vehicle_key = format!("synth-{id}");
+            database.insert_battle(&mut value, false).unwrap();
+            let connection = raw_connection(&database);
+            if let Some(session) = session {
+                connection
+                    .execute(
+                        "INSERT OR IGNORE INTO sessions(id,started_at,status) VALUES(?1,1,'ended')",
+                        [session],
+                    )
+                    .unwrap();
+            }
+            connection
+                .execute(
+                    "UPDATE battles SET session_id=?2 WHERE arena_id=?1",
+                    params![id, session],
+                )
+                .unwrap();
+        }
+        let of = |id: &str| database.session_neighbours(id).unwrap();
+        let some = |id: &str| Some(id.to_owned());
+        assert_eq!(of("a"), (None, some("b")));
+        assert_eq!(of("b"), (some("a"), some("c")));
+        assert_eq!(of("c"), (some("b"), None));
+        assert_eq!(of("x"), (None, None));
+        assert_eq!(of("y"), (None, None));
+        assert_eq!(of("missing"), (None, None));
+    }
+
     #[test]
     fn team_comparison_reads_only_aggregates_of_both_sides() {
         let directory = tempdir().unwrap();
@@ -4493,7 +4901,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn challenge_schema_remains_integral_in_v10_and_enforces_one_active_slot() {
+    fn challenge_schema_remains_integral_and_enforces_one_active_slot() {
         let directory = tempdir().unwrap();
         let path = directory.path().join("challenge-schema.db");
         let database = Database::initialize(path.clone()).unwrap();
@@ -4514,7 +4922,7 @@ pub(crate) mod tests {
             connection
                 .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
                 .unwrap(),
-            10
+            11
         );
         assert_eq!(
             connection
@@ -4897,6 +5305,68 @@ pub(crate) mod tests {
             ]
         );
         assert!(database.catch_up_active_challenge().unwrap().is_none());
+    }
+
+    /// Spec 38, stage 3: a plate of the challenge shows the damage and the map of its battle.
+    #[test]
+    fn challenge_battles_carry_the_damage_and_the_map_of_the_stored_battle() {
+        let directory = tempdir().unwrap();
+        let database = Database::initialize(directory.path().join("challenge-plates.db")).unwrap();
+        raw_session(&database, "source", "ended");
+        let challenge = database
+            .start_challenge(
+                "source",
+                &challenge_suggestion(ChallengeType::DamageConsistency, VehicleClass::HeavyTank),
+                1_700_000_100_123,
+            )
+            .unwrap();
+        for index in 0..2 {
+            let id = format!("plate-{index}");
+            let mut value =
+                qualifying_battle(&id, challenge.eligible_after + index, Some(2_000 + index));
+            value.map_name = Some(format!("Map {index}"));
+            raw_insert(&database, &value);
+            database.process_battle_for_active_challenge(&id).unwrap();
+        }
+        let shown = |challenge: &ChallengePresentation| {
+            challenge
+                .battles
+                .iter()
+                .map(|battle| (battle.damage, battle.map_name.clone()))
+                .collect::<Vec<_>>()
+        };
+        let both = vec![
+            (Some(2_000), Some("Map 0".to_owned())),
+            (Some(2_001), Some("Map 1".to_owned())),
+        ];
+        assert_eq!(shown(&database.active_challenge().unwrap().unwrap()), both);
+        // The ledger outlives a battle: without the stored one its result stays.
+        raw_connection(&database)
+            .execute("DELETE FROM battles WHERE arena_id='plate-1'", [])
+            .unwrap();
+        database.abandon_active_challenge().unwrap();
+        let history = database.challenge_history_page(0, 10).unwrap();
+        assert_eq!(
+            shown(&history.items[0]),
+            vec![both[0].clone(), (None, None)]
+        );
+        assert!(history.items[0].battles[1].success);
+    }
+
+    #[test]
+    fn diagnostics_know_the_size_of_the_database_with_its_log() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("size.db");
+        let database = Database::initialize(path.clone()).unwrap();
+        raw_insert(&database, &battle("one"));
+        let log = PathBuf::from(format!("{}-wal", path.display()));
+        let on_disk = std::fs::metadata(&path).unwrap().len()
+            + std::fs::metadata(log).map_or(0, |file| file.len());
+        assert!(on_disk > 0);
+        assert_eq!(
+            database.diagnostics_read_only().unwrap().size_bytes,
+            on_disk
+        );
     }
 
     #[test]
@@ -6722,7 +7192,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn fresh_database_uses_schema_v10() {
+    fn fresh_database_uses_the_newest_schema() {
         let directory = tempdir().unwrap();
         let path = directory.path().join("fresh.db");
         let database = Database::initialize(path.clone()).unwrap();
@@ -6733,7 +7203,11 @@ pub(crate) mod tests {
             connection
                 .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
                 .unwrap(),
-            10
+            11
+        );
+        assert!(
+            !crate::schema::backup_path(&directory.path().join("fresh.db"), 10).exists(),
+            "a new database has nothing to copy"
         );
         let columns = connection
             .prepare("PRAGMA table_info(battles)")
@@ -6753,6 +7227,7 @@ pub(crate) mod tests {
             "assist_tracking",
             "assist_stun",
             "original_xp",
+            "marks_on_gun",
             "outcome",
             "battle_pace_context",
             "battle_pace_reason",

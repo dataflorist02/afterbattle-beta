@@ -65,19 +65,48 @@ export function sessionDay(timestamp: number, now: number, language: Language): 
   return `the session of ${dateWords(timestamp, now, language)}`;
 }
 
-/** The part of the day by the local hour: 5–11 morning, 12–17 afternoon, 18–22 evening, else night. */
-export function dayPart(timestamp: number, language: Language): string {
-  const hour = new Date(timestamp).getHours();
-  const part =
-    hour >= 5 && hour < 12 ? 0 : hour >= 12 && hour < 18 ? 1 : hour >= 18 && hour < 23 ? 2 : 3;
-  return (
-    language === "pl"
-      ? ["rano", "po południu", "wieczorem", "w nocy"]
-      : ["in the morning", "in the afternoon", "in the evening", "at night"]
-  )[part];
-}
-
 /** The first letter in capitals, for a phrase that opens a heading. */
 export function capitalized(text: string): string {
   return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+}
+
+/** The local calendar day as the backend writes it: "2026-11-09". */
+export function dayKey(timestamp: number): string {
+  const at = new Date(timestamp);
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
+
+const MONTHS_IN = [
+  "w styczniu",
+  "w lutym",
+  "w marcu",
+  "w kwietniu",
+  "w maju",
+  "w czerwcu",
+  "w lipcu",
+  "w sierpniu",
+  "we wrześniu",
+  "w październiku",
+  "w listopadzie",
+  "w grudniu",
+];
+
+const monthOf = (month: number, style: "short" | "long", language: Language) =>
+  new Intl.DateTimeFormat(locale(language), { month: style }).format(new Date(2026, month, 1));
+
+/** "we wrześniu", "in September"; months from 0. */
+export const monthIn = (month: number, language: Language): string =>
+  (language === "pl" ? MONTHS_IN[month] : `in ${monthOf(month, "long", language)}`).replace(
+    " ",
+    NBSP,
+  );
+
+/** "wrz", "Sept". */
+export const monthShort = (month: number, language: Language): string =>
+  monthOf(month, "short", language);
+
+/** Local midnight of 1 January of the year of `now`. */
+export function startOfYear(now: number): number {
+  return new Date(new Date(now).getFullYear(), 0, 1).getTime();
 }

@@ -1,8 +1,108 @@
 # Changelog
 
+## 1.1.0-rc.1
+
+23.12.2026. Pierwsza wersja kandydata na 1.1 („Afterbattle 1.1 RC”): nowy układ wszystkich ekranów, żywe tło, Przebieg bitwy, odznaki biegłości i klinga roku. Baza danych przechodzi na schemat 11: najpierw powstaje jej kopia `afterbattle.v10.bak`, a wersje 1.0 nie otworzą już nowej bazy. Zawiera też wszystkie poprawki z niewydanego rc.6. Instalator bez podpisu Authenticode (pre-release). / 2026-12-23. First build of the 1.1 release candidate ("Afterbattle 1.1 RC"): a new layout of every screen, a live background, the timeline of a battle, Marks of Excellence and the blade of a year. The database moves to schema 11: it is first copied to `afterbattle.v10.bak`, and the 1.0 versions do not open the new one. It also has every fix of rc.6, which was not published. Installer without an Authenticode signature (pre-release).
+
+### Po polsku — Afterbattle 1.1 (spec 38)
+
+- **Nowy układ:** jedna ogromna liczba na ekranie, pod nią rząd liczb i kolumny faktów; bez kart i ramek. Jedna wypełniona akcja, reszta to tekst. Esc cofa z Bitwy.
+- **Żywe tło:** całe okno pokazuje, czy grasz cieplej, czy chłodniej niż zwykle. Stoi w Ustawieniach, przy ukrytym oknie i przy ograniczonym ruchu; bez karty graficznej z WebGL2 są nieruchome obrazy.
+- **Sesja:** w trakcie średnie obrażenia czytelne z drugiego monitora i wszystkie bitwy w jednym rzędzie, najlepsza rozżarzona. Po zakończeniu płyta Damastu na całej szerokości, a bitwy stoją pod swoimi strefami płyty.
+- Z Sesji znikają kafle „Sesja bitwa po bitwie”, „Momenty sesji”, „Co wyróżnia tę sesję” i tabela bitew. Próby, konwersja i tempo bitew są pod „Więcej liczb”.
+- **Przegląd:** ostatnie 100 bitew wobec poprzednich 100, ostatnia sesja (rząd bitew albo płyta) i trzy kolumny: cele tygodnia, najczęściej grane czołgi, najwyższe percentyle. Znikają wykresy trendów.
+- **Cele:** trzy pasy stali z kreską celu, najbliższy niespełniony ma rozżarzony koniec. Wyzwanie na 5 bitew to pięć płytek. Znikają „Poprzedni tydzień” i „Poprzednie cele”.
+- **Historia:** zakładki Sesje i Bitwy w tytule. Termogram 60 ostatnich sesji: słupki w górę to cieplej, w dół chłodniej. Pod nim płyty po cztery w rzędzie. Bitwy: filtr czołgu i mapy z wyszukiwaniem, liczby zmieniają się razem z filtrem, przy każdej bitwie czas życia.
+- **Ustawienia:** zakładki Gra, Ty, Dane, Prywatność i O aplikacji, wiersze bez kart. Widać, ile bitew i sesji jest w bazie i ile zajmuje na dysku.
+- **Poprawione:** „Koniec sesji” przyjmuje od 15 do 240 minut, tyle, ile aplikacja naprawdę zapisuje (pole przyjmowało od 5 do 720 i po cichu ucinało resztę). Wynik przeliczenia historii w Ustawieniach wreszcie się pokazuje.
+- **Bitwa ma Przebieg:** 30 linii, Twoja drużyna nad osią, przeciwnicy pod nią, każda tak długa, jak długo żył czołg. Bez nazw i bez listy graczy. Przebieg odtwarza się raz w 6 sekund, potem przesuwasz czas suwakiem: wynik, żywe czołgi, Twoje zniszczenia i odsetek Twoich bitew wygranych z takiego stanu.
+- Z Bitwy znikają obraz czołgu i tło mapy. Porównanie drużyn i mapa są pod „Więcej liczb”; są też „Poprzednia” i „Następna” bitwa sesji.
+- **Czołgi:** tytuł to wybór czołgu z wyszukiwaniem. Pod nim średnia z ostatnich 20 bitew i różnica wobec Twojej średniej na tym czołgu, a niżej 60 ostatnich bitew jako słupki z linią średniej: najechanie albo strzałki czytają bitwę, klik ją otwiera.
+- Czołgi, niżej: percentyl obrażeń na tle graczy (pasek środkowej połowy, mediana, Twoja kropka, legenda) i pięć map z najwyższą średnią. Mapa i „Wszystkie bitwy na …” otwierają Historię z gotowym filtrem. Znikają lista boczna, tabela bitew i kafle map.
+- **Odznaki biegłości (nowe):** w Czołgach drugi widok wykresu, „Odznaka biegłości”: pełny procent i liczba odznak, które podaje gra, średnia, która utrzymuje procent, szacowana średnia do następnej odznaki, wykres 60 bitew i lista wszystkich czołgów od najbliższego kolejnej odznaki. W trakcie sesji pasek ostatnio granego czołgu, po niej największa zmiana procentu, w Bitwie zmiana średniej po tej bitwie. Wszystko z powtórek na tym komputerze, bez zewnętrznych serwisów.
+- Dawne bitwy dostają procent, średnią i liczbę odznak po jednym kliknięciu „Odczytaj wszystkie powtórki”: dopóki pliki powtórek są na dysku, aplikacja czyta je jeszcze raz i dopisuje tylko te trzy liczby. Bez liczby z gry odznaki wynikają z procentu.
+- **Klinga roku (nowe):** w Historii trzecia zakładka, „Rok 2026”, od 10 zakończonych sesji w roku. Wzór Damastu z tygodni zamiast bitew, linia hartowania z temperatury tygodni i rozżarzony punkt w tygodniu najlepszej bitwy; rok w toku ma na końcu surową stal. Pod klingą bitwy w tygodniach i miesiącach oraz cztery fakty. „Zapisz klingę” zapisuje PNG 1600×900 tam, gdzie wskażesz, bez nicku i ID.
+- **Jedna temperatura czołgu:** Przegląd i Czołgi porównują ostatnie 20 bitew (było 10) z Twoją średnią na tym czołgu.
+- **Liczba, która wędruje:** kliknięte obrażenia przechodzą na swoje miejsce w Bitwie i wracają, tak samo średnia i płyta zakończonej sesji. Powrót z Bitwy zastaje listę tak, jak ją zostawiłeś: przewinięcie, filtry i wczytane wiersze.
+- **Start i stany puste, błędu i wczytywania** wyglądają jak reszta ekranów: tytuł, jedno zdanie, jedna akcja.
+
+### In English — Afterbattle 1.1 (spec 38)
+
+- **New layout:** one huge number on a screen, a row of numbers and columns of facts under it; no cards or frames. One filled action, the others are text. Esc goes back from Battle.
+- **Live background:** the whole window shows whether you play warmer or cooler than usual. It stands still in Settings, while the window is hidden and with reduced motion; without WebGL2 on the graphics card there are still pictures.
+- **Session:** while it runs, the average damage is readable from a second screen and all battles stand in one row, the best one glowing. Once it has ended, the Damast plate takes the full width and the battles stand under their zones.
+- Gone from Session: the battle tiles, the moments, the highlights and the table of battles. Attempts, conversion and battle pace are under "More numbers".
+- **Overview:** the last 100 battles against the 100 before, the last session (a row of battles or the plate) and three columns: the week's goals, the most played tanks, the highest percentiles. The trend charts are gone.
+- **Goals:** three bars of steel with a line at the target; the closest one still open has a glowing end. The 5-battle challenge is five plates. "Previous week" and "Previous goals" are gone.
+- **History:** Sessions and Battles as the title. A thermogram of the last 60 sessions: bars up are warmer, bars down cooler; the plates stand four in a row under it. Battles: a tank and a map filter with search, numbers that follow the filter, and the time you lived in every battle.
+- **Settings:** Game, You, Data, Privacy and About as the title, rows without cards. You see how many battles and sessions are stored and how much room they take on the disk.
+- **Fixed:** "End of a session" takes 15 to 240 minutes, what the app really stores (the field used to take 5 to 720 and cut the rest without a word). The result of the history rebuild shows in Settings at last.
+- **Battle has a timeline:** 30 lines, your team over the axis and the enemy under it, each as long as its tank lived. No names and no list of players. It plays once in 6 seconds, then you move the time with a slider: the score, the tanks alive, your kills and the share of your own battles won from such a state.
+- Gone from Battle: the tank's picture and the map behind it. The comparison of the teams and the map are under "More numbers"; the previous and the next battle of the session are one click away.
+- **Tanks:** the title chooses the tank, with search. Under it the average of the last 20 battles and the difference from your own average in this tank, then the last 60 battles as bars with a line at the average: the pointer or the arrows read a battle, a click opens it.
+- Tanks, further down: your damage percentile among other players (a bar of the middle half, the median, your dot, a legend) and the five maps with the highest average. A map and "All battles in …" open History with the filter set. The side list, the table of battles and the map tiles are gone.
+- **Marks of Excellence (new):** a second view of the chart in Tanks, "Mark of Excellence": the whole percent and the number of marks the game gives, the average that holds the percent, the estimated average for the next mark, a chart of 60 battles and a list of all tanks from the closest to its next mark. A running session has a strip for the last played tank, an ended one its largest change of the percent, Battle the change of the average after it. All of it from the replays on this computer, with no outside service.
+- Older battles get their percent, average and number of marks after one click on "Read all replays": while the replay files are on the disk, the app reads them once more and adds only these three numbers. Without the number from the game the marks follow from the percent.
+- **The blade of a year (new):** a third view of History, "Year 2026", from 10 ended sessions in a year. The Damast pattern made of weeks instead of battles, a line of hardening from the temperature of the weeks and a glowing point in the week of the best battle; a running year ends in raw steel. Under it the battles by week and month and four facts. "Save blade" writes a 1600×900 PNG where you choose, without a nickname or an ID.
+- **One temperature of a tank:** Overview and Tanks compare the last 20 battles (it was 10) with your own average in that tank.
+- **The number that travels:** the damage you click goes to its place in Battle and comes back, and so do the average and the plate of an ended session. Going back from Battle finds the list as you left it: its scroll, filters and loaded rows.
+- **The first start and the empty, error and loading states** look like the other screens: a title, one sentence, one action.
+
+### Internal (1.1)
+
+- `src/features/live/`: the background's engine, one canvas and one WebGL2 context for the whole app; the GPU path is in the diagnostics.
+- `src/components/layout.tsx`: the skeleton every screen is put together from.
+- `SteelCard`, its seven pictures and `tools/steel` are gone. A test keeps texts that nothing shows out of `ui.ts`.
+- `tools/screens/layout.mjs`: Session with 0–30 battles, cut numbers and the height of the page; every view and state of Overview, Goals, History, Settings and the first start.
+- `get_recent_totals` and `get_history_totals` give the heads of Overview and History; `BattleHistoryItem.lifeTimeSeconds` comes from a column the database already had.
+- `battle_timeline.rs`: `get_battle_timeline` and `get_state_odds` from tables the database already had; the answer has no vehicle, slot, platoon or damage of other players (a test keeps the list of fields).
+- `get_vehicle_form`: the last 20 battles of a tank, its own average and the last 60 battles, from tables the database already had.
+- `moe.rs`: `get_moe`, `get_moe_vehicle`, `get_moe_session` and `get_moe_battle`. `damageRating` is a whole percent, 0–100. `REPLAY_PARSER_VERSION` 11 also keeps `marksOnGun`; "Read all replays" reads files of an older parser once more.
+- `SCHEMA_VERSION` 11: one new column, `battles.marks_on_gun` (0–3 or empty), added in place after a copy of the database. Schema 10 is migrated without reading the replays again.
+- `year_blade.rs`: `get_blade_years` and `get_year_blade` from tables the database already had; `export_year_blade` strips text chunks from the PNG as the card's export does. The pattern has its own `BLADE_VERSION`.
+- `useBars` makes a chart of bars one stop of the Tab key, with arrows inside. The parts only the old Tanks screen used are gone; the reader of the game's pictures stays.
+- `lib/viewTransition.ts` is the one helper around `startViewTransition`; the screen under a battle stays mounted in React's `Activity`.
+- The code, styles and 447 texts of the old screens are gone (`lib/recap` and the reader of the game's pictures stay).
+- `tools/screens/screens.mjs` is the one list of screens for `layout.mjs` (now five window sizes and English), `review.mjs` (contrast, keyboard, reduced motion), `capture.mjs`, `readme.mjs` and `timing.mjs`. `recap.mjs` and `compare.mjs` are gone.
+- `first_display.rs` measures the database's part of the first look at every screen on 2,000 synthetic battles. A page of Damast plates reads the history once instead of once per plate.
+- `Combobox`, `TitleTabs`, `Setting` and `DamastTile` are shared parts; `src/test/backend.ts` is the synthetic backend of the new screen tests.
+
+## 1.0.0-rc.6
+
+Bez osobnego wydania: poprawki weszły do 1.1.0-rc.1. Szósta wersja kandydata na 1.0 („Afterbattle 1.0 RC 6”): same poprawki błędów po teście rc.5, bez nowych funkcji. **Układ:** godzina w tabelach nie wchodzi pod strzałkę, nagłówki stoją nad swoimi kolumnami, zwinięte „Jak to działa” nie zostawia uciętego tekstu, Czołgi mieszczą się w oknie 960×640. **Przegląd:** wczytywanie, błąd i brak danych to trzy różne rzeczy. **Kolor:** „cieplej niż zwykle” jest ciepłe, nie różowe. Instalator bez podpisu Authenticode (pre-release). / Not published on its own: the fixes are in 1.1.0-rc.1. Sixth build of the 1.0 release candidate ("Afterbattle 1.0 RC 6"): bug fixes after the rc.5 test only, no new features. **Layout:** the time in a table no longer runs under the arrow, column heads stand over their columns, a closed "How it works" entry leaves no cut-off text, Tanks fits a 960×640 window. **Overview:** loading, an error and no data are three different things. **Colour:** "warmer than usual" is warm, not pink. Installer without an Authenticode signature (pre-release).
+
+### Po polsku — poprawki po teście rc.5 (spec 37)
+
+- **Tabele bitew** (Sesja, Czołgi): godzina nie nachodzi na strzałkę, a nagłówki stoją dokładnie nad kolumnami.
+- **„Jak to działa”:** zwinięte hasło jest naprawdę zwinięte.
+- **Przegląd mówi prawdę:** przy wczytywaniu szkielet, przy błędzie jeden komunikat z „Spróbuj ponownie” na blok; „WN8 wyłączone” tylko wtedy, gdy dane WN8 są wyłączone. „Najlepsza bitwa” na karcie sesji bez prostokątnej plamy pod liczbą.
+- **Ciepło jest ciepłe:** kolor „cieplej niż zwykle” i pasek postępu na Celach nie wpadają w róż.
+- **Małe okno (960×640):** Czołgi bez przewijania w bok, okrągłe ikony menu, menu przewija się samo, gdy się nie mieści.
+- **„Jak się do Ciebie zwracać?” usunięte** ze startu, z Sesji i z Ustawień: od rc.5 niczego nie zmieniało.
+- **Teksty:** „Średnie i temperatura porównują Cię tylko z Twoimi wcześniejszymi bitwami. Innych graczy pokazuje tylko sekcja Na tle graczy z Twoich bitew.”; etykiety przy liczbach zgadzają się z liczbą („1 trafienie eksplozją”, „0 konfliktów”).
+- **Na tle graczy:** legenda ma widoczne podpisy („środkowa połowa graczy”, „mediana graczy”, „Ty”, „90% graczy”).
+
+### In English — fixes after the rc.5 test (spec 37)
+
+- **Battle tables** (Session, Tanks): the time does not run under the arrow, and the heads stand exactly over their columns.
+- **"How it works":** a closed entry is really closed.
+- **Overview tells the truth:** a skeleton while loading, one message with "Try again" per block after an error; "WN8 off" only when WN8 data is off. The best battle on the session card has no rectangular stain under its number.
+- **Warm is warm:** the colour of "warmer than usual" and the progress bar on Goals no longer turn pink.
+- **Small window (960×640):** Tanks without sideways scrolling, round menu icons, a menu that scrolls when it does not fit.
+- **"How should the app address you?" is gone** from the start, Session and Settings; since rc.5 it changed nothing.
+- **Texts:** who the averages compare you with, and labels that agree with their number ("1 hit", "0 conflicts").
+- **Against the players in your battles:** the legend has visible words.
+
+### Internal (rc.6)
+
+- `tools/screens/layout.mjs`: every screen in a real browser at 960×640, 1240×800 and 1920×1080; it fails on a page wider than the window, text under an arrow, a head more than 1 px off its cells, a closed entry with a height, a menu icon that is not a circle.
+- Temperature colours are mixed in `oklab` (`base.css`), with a test of the hue of every warm step (30–100° in OKLCH).
+- `scripts/release.ps1` refuses release notes that still say the version is unreleased.
+- `src-tauri/src/golden_diagnoses.rs`: two `#[ignore]` tests for the author's replays, `golden_moe_fields` and `golden_battle_timeline`, numbers only, each with a synthetic version that always runs.
+
 ## 1.0.0-rc.5
 
-Nieopublikowane (Unreleased); data przy wydaniu. Piąta wersja kandydata na 1.0 („Afterbattle 1.0 RC 5”), ostatnia runda przed 1.0.0: poprawki po teście rc.4. **Błędy:** płyta Damastu znów się wykuwa; nowa bitwa jest na ekranie kilka sekund po bitwie, a w trakcie bitwy aplikacja nie czyta powtórki; „Próby i konwersja” odświeża się sama. **Karta sesji:** płyta stali w siedmiu stanach temperatury zamiast iskier. **Teksty:** liczba i krótka etykieta zamiast zdań. **Bez „Otwórz”:** klikasz całą kartę albo kafel. Instalator bez podpisu Authenticode (pre-release). / Unreleased; dated at release. Fifth build of the 1.0 release candidate ("Afterbattle 1.0 RC 5"), the last round before 1.0.0: fixes after the rc.4 test. **Bugs:** the Damast plate is forged again; a new battle is on screen a few seconds after the battle, and during a battle the app does not read the replay; "Attempts and conversion" refreshes by itself. **Session card:** a plate of steel in seven states of temperature instead of sparks. **Texts:** a number and a short label instead of sentences. **No "Open":** the whole card or tile is the target. Installer without an Authenticode signature (pre-release).
+3.12.2026. Piąta wersja kandydata na 1.0 („Afterbattle 1.0 RC 5”), ostatnia runda przed 1.0.0: poprawki po teście rc.4. **Błędy:** płyta Damastu znów się wykuwa; nowa bitwa jest na ekranie kilka sekund po bitwie, a w trakcie bitwy aplikacja nie czyta powtórki; „Próby i konwersja” odświeża się sama. **Karta sesji:** płyta stali w siedmiu stanach temperatury zamiast iskier. **Teksty:** liczba i krótka etykieta zamiast zdań. **Bez „Otwórz”:** klikasz całą kartę albo kafel. Instalator bez podpisu Authenticode (pre-release). / 2026-12-03. Fifth build of the 1.0 release candidate ("Afterbattle 1.0 RC 5"), the last round before 1.0.0: fixes after the rc.4 test. **Bugs:** the Damast plate is forged again; a new battle is on screen a few seconds after the battle, and during a battle the app does not read the replay; "Attempts and conversion" refreshes by itself. **Session card:** a plate of steel in seven states of temperature instead of sparks. **Texts:** a number and a short label instead of sentences. **No "Open":** the whole card or tile is the target. Installer without an Authenticode signature (pre-release).
 
 ### Po polsku — poprawki po teście rc.4 (spec 36)
 

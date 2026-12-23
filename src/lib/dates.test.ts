@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NBSP } from "./format";
-import { dateInWords, dateWithYear, dayPart, relativeDay, sessionDay } from "./dates";
+import { dateInWords, dateWithYear, relativeDay, sessionDay } from "./dates";
 
 // Spec 35 §4d: "dziś", "wczoraj", "przedwczoraj", then "17 listopada" (the month in the
 // genitive), the year only when it is not this year; the day ends at local midnight. The tests
@@ -98,23 +98,5 @@ describe("the day of a session (spec 35 §4d)", () => {
     expect(sessionDay(at(2026, 11, 25, 18), now, "en")).toBe("today's session");
     expect(sessionDay(at(2026, 11, 24, 18), now, "en")).toBe("yesterday's session");
     expect(sessionDay(at(2026, 11, 17, 18), now, "en")).toBe(`the session of 17${NBSP}November`);
-  });
-});
-
-describe("the part of the day (spec 35 P9)", () => {
-  it("names the morning, the afternoon, the evening and the night by the local hour", () => {
-    expect(
-      [5, 11, 12, 17, 18, 22, 23, 4].map((hour) => dayPart(at(2026, 11, 25, hour), "pl")),
-    ).toEqual([
-      "rano",
-      "rano",
-      "po południu",
-      "po południu",
-      "wieczorem",
-      "wieczorem",
-      "w nocy",
-      "w nocy",
-    ]);
-    expect(dayPart(at(2026, 11, 25, 20), "en")).toBe("in the evening");
   });
 });

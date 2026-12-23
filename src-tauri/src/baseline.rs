@@ -13,7 +13,8 @@ use crate::{
     ratings::{WN8_FORMULA_VERSION, calculate_battle_wn8, calculate_wn8},
     session_insights::{derive_session_insights, unavailable_presentation},
     session_wn8_presentation,
-    storage::Database,
+    storage::{Database, metrics},
+    totals::FORM_BATTLES,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -412,43 +413,83 @@ pub(crate) fn vehicle_baseline(
 /// Battles a tank needs (the count of the tank overview) for a temperature dot (spec 33 §3).
 pub(crate) const TEMPERATURE_MIN_BATTLES: usize = 10;
 
-/// The temperature dots of the tank list in one call (spec 33 §3, author's fixup after the E13
-/// checkpoint): every tank with at least [`TEMPERATURE_MIN_BATTLES`] battles in the history, with
-/// exactly the numbers of its [`vehicle_baseline`] (last 10 and last 100 average damage), so a
-/// dot always agrees with the tank's header. Read only; the tanks in the order of their ids.
+/// The player's own average damage on a tank, and the battles behind it: the last 100 counted
+/// ones of its [`vehicle_baseline`].
+pub(crate) fn vehicle_average(
+    database: &Database,
+    vehicle_id: i64,
+    cutoff: i64,
+    excluded_session_id: Option<&str>,
+) -> Result<(Option<f64>, usize), AppError> {
+    if vehicle_id <= 0 {
+        return Err(AppError::InvalidApiResponse);
+    }
+    let candidates = load_candidates(
+        database,
+        cutoff,
+        Some(vehicle_id),
+        excluded_session_id,
+        &BTreeSet::new(),
+    )?;
+    Ok(average_of(&candidates, vehicle_id, cutoff))
+}
+
+/// The one window of [`vehicle_baseline`] an average needs.
+fn average_of(candidates: &[Battle], vehicle_id: i64, cutoff: i64) -> (Option<f64>, usize) {
+    let window = baseline_window(
+        candidates,
+        None,
+        cutoff,
+        BaselineScope::Vehicle,
+        Some(vehicle_id),
+        BaselineWindowKind::Last100,
+    );
+    (window.average_damage.value, window.eligible_battles)
+}
+
+/// The temperatures of the tanks in one call (spec 33 §3): every tank with at least
+/// [`TEMPERATURE_MIN_BATTLES`] battles in the history, with the two numbers of its head on Tanks
+/// (`totals::vehicle_form`, spec 38: the last 20 battles against the own average), so one tank
+/// has one temperature everywhere. Read only; the tanks in the order of their ids.
 pub(crate) fn vehicle_temperatures(
     database: &Database,
     cutoff: i64,
     excluded_session_id: Option<&str>,
-    expected: Option<&LoadedExpectedSnapshot>,
 ) -> Result<Vec<VehicleTemperature>, AppError> {
-    // The same count as `vehicle_history_overview` (`total_battles`), the screen's old filter.
-    let mut counts = BTreeMap::<i64, usize>::new();
+    // One read for all tanks (spec 38, stage 8); the newest battle first, as in the queries of
+    // one tank (`performance_trend_battles`, `load_candidates`).
+    let mut tanks = BTreeMap::<i64, Vec<Battle>>::new();
     for battle in database.all_history_battles()? {
         if let Some(vehicle_id) = battle.wg_tank_id {
-            *counts.entry(vehicle_id).or_default() += 1;
+            tanks.entry(vehicle_id).or_default().push(battle);
         }
     }
-    counts
+    tanks
         .into_iter()
-        .filter(|&(vehicle_id, count)| vehicle_id > 0 && count >= TEMPERATURE_MIN_BATTLES)
-        .map(|(vehicle_id, _)| {
-            let baseline =
-                vehicle_baseline(database, vehicle_id, cutoff, excluded_session_id, expected)?;
-            let window = |kind: BaselineWindowKind| {
-                baseline.windows.iter().find(|window| window.window == kind)
-            };
-            let (Some(recent), Some(longer)) = (
-                window(BaselineWindowKind::Last10),
-                window(BaselineWindowKind::Last100),
-            ) else {
-                return Err(AppError::InvalidApiResponse);
-            };
+        // The same count as `vehicle_history_overview` (`total_battles`), the screen's old filter.
+        .filter(|(vehicle_id, battles)| *vehicle_id > 0 && battles.len() >= TEMPERATURE_MIN_BATTLES)
+        .map(|(vehicle_id, battles)| {
+            let recent = battles
+                .iter()
+                .filter(|battle| {
+                    stats_eligibility(battle)
+                        && battle.battle_time_source.as_deref() == Some("metadata")
+                })
+                .take(FORM_BATTLES)
+                .cloned()
+                .collect::<Vec<_>>();
+            let earlier = battles.iter().filter(|battle| {
+                battle.battle_time < cutoff
+                    && (excluded_session_id.is_none()
+                        || battle.session_id.as_deref() != excluded_session_id)
+            });
+            let (average_damage, average_battles) =
+                average_of(&reference_candidates(earlier), vehicle_id, cutoff);
             Ok(VehicleTemperature {
                 vehicle_id,
-                recent_damage: recent.average_damage.clone(),
-                average_damage: longer.average_damage.clone(),
-                average_battles: longer.eligible_battles,
+                recent_damage: metrics(&recent).average_damage,
+                average_damage,
+                average_battles,
             })
         })
         .collect()
@@ -465,9 +506,35 @@ pub(crate) fn damast_reference(
 ) -> Result<DamastReference, AppError> {
     let cutoff = session.started_at;
     let candidates = load_candidates(database, cutoff, None, Some(&session.id), &BTreeSet::new())?;
+    Ok(reference_from(&candidates, cutoff, tiers, expected))
+}
+
+/// The candidates `load_candidates` reads for a session, from `earlier`: every battle before it,
+/// the newest first (spec 38, stage 7: a year asks for the references of all its sessions).
+pub(crate) fn reference_candidates<'a>(earlier: impl Iterator<Item = &'a Battle>) -> Vec<Battle> {
+    let mut candidates = Vec::new();
+    let mut references = 0_usize;
+    for battle in earlier.take(CANDIDATE_SAFETY_LIMIT) {
+        // The query stops at the end of a page; so does this.
+        if references >= MAX_WINDOW && candidates.len() % CANDIDATE_PAGE_SIZE == 0 {
+            break;
+        }
+        references += usize::from(is_reference_battle(battle));
+        candidates.push(battle.clone());
+    }
+    candidates
+}
+
+/// The own averages from the candidates of one session.
+pub(crate) fn reference_from(
+    candidates: &[Battle],
+    cutoff: i64,
+    tiers: &HashMap<i64, u8>,
+    expected: Option<&LoadedExpectedSnapshot>,
+) -> DamastReference {
     let kind = BaselineWindowKind::Last100;
     let window = baseline_window(
-        &candidates,
+        candidates,
         expected,
         cutoff,
         BaselineScope::Player,
@@ -476,7 +543,7 @@ pub(crate) fn damast_reference(
     );
     // The battles behind `average_damage` (`numeric_metric`): counted, with damage, newest 100.
     let mut per_tier = BTreeMap::<u8, (usize, i64)>::new();
-    for battle in window_candidates(&candidates, kind.limit(), expected)
+    for battle in window_candidates(candidates, kind.limit(), expected)
         .iter()
         .filter(|battle| stats_eligibility(battle))
         .filter(|battle| battle.damage.is_some())
@@ -489,7 +556,7 @@ pub(crate) fn damast_reference(
             entry.1 += damage;
         }
     }
-    Ok(DamastReference {
+    DamastReference {
         cutoff,
         wn8: window.wn8.value,
         wn8_battles: window.wn8.eligible_battles,
@@ -503,7 +570,7 @@ pub(crate) fn damast_reference(
                 average_damage: sum as f64 / battles as f64,
             })
             .collect(),
-    })
+    }
 }
 
 pub(crate) fn delta(current: Option<f64>, baseline: Option<f64>) -> BaselineDelta {
@@ -1414,11 +1481,10 @@ mod tests {
         );
     }
 
-    /// Spec 33 §3, author's fixup after the E13 checkpoint: the temperature dots of the tank list
-    /// come from one call that gives, for every tank with at least 10 battles, exactly the
-    /// numbers one `vehicle_baseline` per tank gave before.
+    /// Spec 33 §3 and spec 38, stage 5: one call gives every tank with at least 10 battles the
+    /// numbers of its head on Tanks.
     #[test]
-    fn vehicle_temperatures_give_every_tank_with_ten_battles_the_numbers_of_its_baseline() {
+    fn vehicle_temperatures_give_every_tank_with_ten_battles_the_numbers_of_its_head() {
         let temp = tempdir().unwrap();
         let database = Database::initialize(temp.path().join("temperatures.sqlite3")).unwrap();
         // Tank 1: 130 battles (both windows full), tank 2: 15, tank 3: 10, tank 4: 9 (no dot).
@@ -1435,30 +1501,19 @@ mod tests {
                 database.insert_battle(&mut value, false).unwrap();
             }
         }
-        let expected = snapshot();
         for cutoff in [1_000, 120] {
-            let all = vehicle_temperatures(&database, cutoff, None, Some(&expected)).unwrap();
+            let all = vehicle_temperatures(&database, cutoff, None).unwrap();
             assert_eq!(
                 all.iter().map(|tank| tank.vehicle_id).collect::<Vec<_>>(),
                 vec![1, 2, 3],
                 "cutoff {cutoff}"
             );
             for tank in &all {
-                let baseline =
-                    vehicle_baseline(&database, tank.vehicle_id, cutoff, None, Some(&expected))
-                        .unwrap();
-                let of = |kind| {
-                    baseline
-                        .windows
-                        .iter()
-                        .find(|window| window.window == kind)
-                        .unwrap()
-                };
-                let last10 = of(BaselineWindowKind::Last10);
-                let last100 = of(BaselineWindowKind::Last100);
-                assert_eq!(tank.recent_damage, last10.average_damage);
-                assert_eq!(tank.average_damage, last100.average_damage);
-                assert_eq!(tank.average_battles, last100.eligible_battles);
+                let form =
+                    crate::totals::vehicle_form(&database, tank.vehicle_id, cutoff, None).unwrap();
+                assert_eq!(tank.recent_damage, form.recent.average_damage);
+                assert_eq!(tank.average_damage, form.average_damage);
+                assert_eq!(tank.average_battles, form.average_battles);
             }
         }
         // The same tanks as the overview's count of battles (the old filter of the screen).
@@ -1471,11 +1526,31 @@ mod tests {
             .collect::<Vec<_>>();
         counted.sort_unstable();
         assert_eq!(counted, vec![1, 2, 3]);
-        let tank1 = &vehicle_temperatures(&database, 1_000, None, None).unwrap()[0];
-        // Damage rises with every battle: the last 10 above the average of the last 100.
-        assert!(tank1.recent_damage.value > tank1.average_damage.value);
-        assert_eq!(tank1.recent_damage.eligible_battles, 10);
+        let tank1 = &vehicle_temperatures(&database, 1_000, None).unwrap()[0];
+        // Damage rises by 7 with every battle: the last 20 above the average of the last 100.
+        assert_eq!(tank1.recent_damage, Some(700.0 + 119.5 * 7.0));
+        assert_eq!(tank1.average_damage, Some(700.0 + 79.5 * 7.0));
         assert_eq!(tank1.average_battles, 100);
+    }
+
+    /// Read once for all tanks, the battles are still chosen as for one tank: a battle that does
+    /// not count, or whose time is not from its replay, is left out in the same places.
+    #[test]
+    fn vehicle_temperatures_leave_out_the_battles_the_head_of_a_tank_leaves_out() {
+        let (_temp, database) = database_with_history(40);
+        let mut training = battle("newest-training", 2_000, 1, 9_000);
+        training.battle_pace.bonus_type_raw = Some(2);
+        database.insert_battle(&mut training, false).unwrap();
+        let mut undated = battle("newest-undated", 2_001, 1, 7_000);
+        undated.battle_time_source = Some("file_mtime".to_owned());
+        database.insert_battle(&mut undated, false).unwrap();
+        let all = vehicle_temperatures(&database, 3_000, None).unwrap();
+        let tank = all.iter().find(|tank| tank.vehicle_id == 1).unwrap();
+        assert_eq!(database.all_history_battles().unwrap().len(), 42);
+        let form = crate::totals::vehicle_form(&database, 1, 3_000, None).unwrap();
+        assert_eq!(tank.recent_damage, form.recent.average_damage);
+        assert_eq!(tank.average_damage, form.average_damage);
+        assert_eq!(tank.average_battles, form.average_battles);
     }
 
     /// rc.3 mutation (`vehicle_id > 0` → `>= 0`): a tank id of 0 is not a tank, however many
@@ -1494,7 +1569,7 @@ mod tests {
                 database.insert_battle(&mut value, false).unwrap();
             }
         }
-        let all = vehicle_temperatures(&database, 1_000, None, None).unwrap();
+        let all = vehicle_temperatures(&database, 1_000, None).unwrap();
         assert_eq!(
             all.iter().map(|tank| tank.vehicle_id).collect::<Vec<_>>(),
             vec![1]
@@ -1502,20 +1577,19 @@ mod tests {
     }
 
     #[test]
-    fn vehicle_temperatures_leave_out_the_running_session_like_the_baseline() {
+    fn vehicle_temperatures_take_the_running_session_and_compare_it_with_the_battles_before() {
         let (_temp, database) = database_with_history(60);
         let mut running = battle("running-one", 1_000, 1, 9_000);
         database.insert_battle(&mut running, true).unwrap();
         let session = running.session_id.clone().unwrap();
-        let all = vehicle_temperatures(&database, 2_000, Some(&session), None).unwrap();
-        let baseline = vehicle_baseline(&database, 1, 2_000, Some(&session), None).unwrap();
+        let before = vehicle_average(&database, 1, 2_000, Some(&session)).unwrap();
+        let with = vehicle_average(&database, 1, 2_000, None).unwrap();
+        let all = vehicle_temperatures(&database, 2_000, Some(&session)).unwrap();
         let tank1 = all.iter().find(|tank| tank.vehicle_id == 1).unwrap();
-        let last10 = baseline
-            .windows
-            .iter()
-            .find(|window| window.window == BaselineWindowKind::Last10)
-            .unwrap();
-        assert_eq!(tank1.recent_damage, last10.average_damage);
-        assert!(tank1.recent_damage.value.unwrap() < 9_000.0);
+        assert_eq!((tank1.average_damage, tank1.average_battles), before);
+        assert!(before.0 < with.0);
+        let last = database.performance_trend_battles(Some(1), 20).unwrap();
+        assert_eq!(last[0].arena_id, "running-one");
+        assert_eq!(tank1.recent_damage, metrics(&last).average_damage);
     }
 }

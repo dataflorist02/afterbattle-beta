@@ -11,19 +11,19 @@
 Afterbattle is a local-first Windows desktop analytics application for World of Tanks. It turns locally recorded battle replays into deterministic session, vehicle, and performance reports while keeping raw replay data on the user’s machine.
 
 <p align="center">
-  <img src="docs/status/screens/readme-session-damast.png" alt="The Session screen of an ended session with its Damast plate, numbers and summary (synthetic data)" width="720">
+  <img src="docs/status/screens/readme-session.png" alt="Session while it runs: a huge average damage, the battles in one row, the Mark of Excellence (synthetic data)" width="720">
 </p>
 <p align="center">
   <img src="docs/status/screens/readme-damast-card.png" alt="A Damast card, 1200 × 630, as “Zapisz kartę” saves it (synthetic data)" width="600">
 </p>
-<p align="center"><sub>The real app on synthetic data (<code>tools/screens/readme.mjs</code>): the Session screen with the Damast plate of an ended session, and its card.</sub></p>
+<p align="center"><sub>The real app on synthetic data (<code>tools/screens/readme.mjs</code>): Session, and the card of an ended session. More in <a href="#screenshots">Screenshots</a>.</sub></p>
 
 | | |
 |---|---|
-| Status | 1.0.0-rc.5, release candidate (pre-release) |
+| Status | 1.1.0-rc.1, release candidate (pre-release) |
 | Platform | Windows desktop (10/11) |
 | Architecture | Tauri 2 + Rust + React/TypeScript |
-| Storage | Local SQLite (schema v10) |
+| Storage | Local SQLite (schema v11) |
 | Development | AI-assisted engineering workflow |
 | License | Apache-2.0 |
 
@@ -49,12 +49,15 @@ Afterbattle treats those questions as a data-contract and product-engineering pr
 - Partial-to-full replay upgrades without duplicate battles or double-counted sessions.
 - Session, battle, and vehicle history with filters, pagination, coverage, and read-only reports.
 - Deterministic WN8 using versioned local XVM expected values with explicit coverage and N/A semantics.
-- Personal and per-vehicle baselines, performance trends, deterministic session insights, and persistent vehicle challenges.
+- Personal and per-vehicle baselines with one temperature (warmer or cooler than usual), and persistent vehicle challenges.
 - Battle Pace Context with explicit supported scope and an Unknown state for unsupported or incomplete evidence.
 - Attempts & Conversion v2: metric-specific hit-rate and penetration-rate coverage with separate raw facts.
-- A weekly report with 2–3 goals from fixed rules (win rate is never a goal) and last week's verdict.
-- Short session, battle and week summaries in plain Polish, built from the player's own numbers by fixed rules and ready phrases (no AI model, nothing stored); every sentence links to the number it states, and Polish texts can address the player in the masculine, feminine or a neutral form (asked on the first run).
-- A map-led interface: vehicle icons, map pictures and loading screens read on demand from the approved game folder, decoded and scaled in memory, never written to disk; the game's own vehicle names.
+- A week with 2–3 goals from fixed rules (win rate is never a goal).
+- A timeline of a finished battle: 30 anonymous lines, each as long as its tank lived, and the share of your own battles won from the same state.
+- Marks of Excellence: the percent and the number of marks the game writes to your replays, its history and an estimate for the next mark, with no outside service.
+- Damast: a deterministic steel pattern forged from every ended session, and a blade from every year; both can be saved as a picture without a nickname or an ID.
+- One huge number on a screen over a live background (one canvas, WebGL2) that stands still in Settings, while the window is hidden and with reduced motion.
+- The game's own vehicle names and icons, read on demand from the approved game folder, kept in memory, never written to disk.
 - Polish and English UI, wide-screen layouts, a custom title bar, reduced-motion support, diagnostics, and anonymous session export.
 - No account or cloud service: the tracker reads only local replay files.
 
@@ -83,7 +86,7 @@ Bounded local tracker and replay parser
         ↓
 Normalized Battle + versioned anonymous facts
         ↓
-SQLite v10 persistence
+SQLite v11 persistence
         ↓
 Deterministic analytics engines
         ↓
@@ -144,12 +147,13 @@ AI output is not treated as a source of truth; the repository’s contracts, tes
 
 ## Quality and validation
 
-The 1.0.0-rc.5 candidate has been checked locally on Windows:
+The 1.1.0-rc.1 candidate has been checked locally on Windows:
 
-- Frontend tests: 870/870 passed; ESLint and Prettier clean.
-- Rust tests: 886 passed, 0 failed; 7 ignored tests read local game data or measure speed and are run by the author only.
+- Frontend tests: 928/928 passed; ESLint and Prettier clean.
+- Rust tests: 996 passed, 0 failed; 11 ignored tests read local game data or measure speed and are run by the author only.
 - Summary invariants on synthetic data (100 sessions, 200 battles, 50 weeks, every phrase variant in all three address forms): numbers only from cited facts, no contradiction with the battle result or survival, every word in an SJP.PL word list, no judging words.
 - `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`: pass.
+- Layout checks in a real browser (`tools/screens/layout.mjs`): every screen and state in five window sizes.
 - Mutation testing, at least 85%: `cargo mutants` for the Rust parsers, rules and analytics, Stryker (`tools/mutants`) for earlier frontend logic; since 1.0.0-beta.4 mutations cover decision logic only (thresholds and selection rules), run once before a release.
 - A read-only golden test over the author's local replays keeps the statistics population and a metrics digest fixed between stages.
 
@@ -157,14 +161,14 @@ GitHub Actions CI (actions pinned to commit SHAs) runs lint, frontend tests and 
 
 ## Project status and limitations
 
-1.0.0-rc.5 is the last release candidate for 1.0 ("Afterbattle 1.0 RC 5": Overview, comparison with the players of your battles, updates with consent, the temperature of results (Żar), a steel plate forged from every ended session (Damast), a polished interface, correct Polish plural forms and dates, and since rc.5 the fixes after the rc.4 test: new battles shown within seconds, the session card as a plate of steel in seven states, numbers with short labels instead of sentences), marked as a pre-release. After seven days without a serious bug the same code becomes 1.0.0; until then only bug fixes go in. The scope is Windows desktop usage with locally recorded random-battle replays.
+1.1.0-rc.1 is the first release candidate for 1.1 ("Afterbattle 1.1 RC"), marked as a pre-release. It gives every screen a new layout, and adds the live background, the timeline of a battle, Marks of Excellence and the blade of a year. The database moves from schema 10 to 11: the app first copies it to `afterbattle.v10.bak`, and 1.0 does not open a database that 1.1 has opened. The scope is Windows desktop usage with locally recorded random-battle replays.
 
 Known limitations include:
 
 - Replay formats are version-gated; unsupported or ambiguous shapes remain partial or Unknown.
 - Attempts & Conversion deliberately excludes SPG mechanics and does not infer missing counters or causes.
 - Optional XVM expected-value updates require a validated dataset; offline operation uses the local snapshot when available.
-- The installer has no Authenticode signature (see "Installing" below). Automatic updates are opt-in and offer only releases marked as latest, so RC users install 1.0.0 by hand.
+- The installer has no Authenticode signature (see "Installing" below). Automatic updates are opt-in and offer only releases marked as latest, so RC users install 1.1.0 by hand.
 - See [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) for the full list.
 - Native Tauri behavior at every Windows scaling and display configuration remains part of the release checklist.
 
@@ -195,10 +199,10 @@ The application asks the user to approve a local World of Tanks installation bef
 
 ### Po polsku
 
-1. Pobierz `Afterbattle_1.0.0-rc.5_x64-setup.exe` i `SHA256SUMS.txt` z wydania `v1.0.0-rc.5` na GitHubie (oznaczonego jako pre-release).
+1. Pobierz `Afterbattle_1.1.0-rc.1_x64-setup.exe` i `SHA256SUMS.txt` z wydania `v1.1.0-rc.1` na GitHubie (oznaczonego jako pre-release).
 2. Sprawdź, czy plik jest nienaruszony. W PowerShellu, w folderze z pobranymi plikami:
    ```powershell
-   (Get-FileHash -Algorithm SHA256 .\Afterbattle_1.0.0-rc.5_x64-setup.exe).Hash.ToLower()
+   (Get-FileHash -Algorithm SHA256 .\Afterbattle_1.1.0-rc.1_x64-setup.exe).Hash.ToLower()
    Get-Content .\SHA256SUMS.txt
    ```
    Oba ciągi znaków muszą być identyczne. Jeśli się różnią, nie instaluj i zgłoś to w zgłoszeniach (Issues) repozytorium.
@@ -207,10 +211,10 @@ The application asks the user to approve a local World of Tanks installation bef
 
 ### In English
 
-1. Download `Afterbattle_1.0.0-rc.5_x64-setup.exe` and `SHA256SUMS.txt` from the `v1.0.0-rc.5` release on GitHub (marked as a pre-release).
+1. Download `Afterbattle_1.1.0-rc.1_x64-setup.exe` and `SHA256SUMS.txt` from the `v1.1.0-rc.1` release on GitHub (marked as a pre-release).
 2. Check the file is intact. In PowerShell, in the folder with the downloads:
    ```powershell
-   (Get-FileHash -Algorithm SHA256 .\Afterbattle_1.0.0-rc.5_x64-setup.exe).Hash.ToLower()
+   (Get-FileHash -Algorithm SHA256 .\Afterbattle_1.1.0-rc.1_x64-setup.exe).Hash.ToLower()
    Get-Content .\SHA256SUMS.txt
    ```
    Both strings must be identical. If they differ, do not install and report it in the repository's Issues.
@@ -244,7 +248,12 @@ scripts/                 Release script (installer + SHA256SUMS.txt)
 
 ## Screenshots
 
-Screenshots of every screen in every state are in [docs/status/screens/](docs/status/screens/). They are made outside the app from synthetic data, with placeholders instead of game graphics, so they contain no account names, replay metadata or Wargaming artwork.
+| | |
+|---|---|
+| ![Overview: the last 100 battles and the last session](docs/status/screens/readme-overview.png) | ![Battle: a timeline of 30 anonymous lines](docs/status/screens/readme-battle.png) |
+| ![Tanks: Marks of Excellence](docs/status/screens/readme-marks.png) | ![History: the blade of a year](docs/status/screens/readme-year.png) |
+
+They are made outside the app from synthetic data, with placeholders instead of game graphics, so they contain no account names, replay metadata or Wargaming artwork. `node tools/screens/capture.mjs <folder>` makes a picture of every screen in every state.
 
 ## Not affiliated with Wargaming
 

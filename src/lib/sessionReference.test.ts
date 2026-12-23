@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SessionBaselineComparison } from "../types";
-import { sessionDamageReference, sessionInsightLines } from "./sessionReference";
+import { largestTankDifference, sessionDamageReference } from "./sessionReference";
 
 type Vehicle = {
   id: number;
@@ -103,68 +103,32 @@ describe("session damage reference (hero card and insights share it)", () => {
   });
 });
 
-describe("session insights (regression: 'close to your average' at -53%)", () => {
-  it("names the 53% drop instead of calling the session close to the average", () => {
-    const data = comparison(spread, { state: "insufficient_session" });
-    const result = sessionInsightLines(data);
-    expect(sessionDamageReference(data).change).toBe(-53);
-    expect(result.lines.map((line) => line.kind)).toEqual(["session_damage"]);
-    expect(result.lines[0]).toMatchObject({ direction: "negative", percent: 53 });
-    expect(result.fallback).toBeNull();
+describe("the tank with the largest difference (spec 38, 2C)", () => {
+  const tank = (id: number, sessionDamage: number, over: Partial<Vehicle> = {}): Vehicle => ({
+    id,
+    name: `Tank ${id}`,
+    baseline: 2_000,
+    baselineBattles: 30,
+    sessionBattles: 3,
+    sessionDamage,
+    ...over,
+  });
+  const largest = (...vehicles: Vehicle[]) =>
+    largestTankDifference(comparison(vehicles, { state: "available" }))?.percent ?? null;
+
+  it("names the largest difference, up or down, in whole percent", () => {
+    expect(largest(tank(101, 2_300), tank(102, 1_500))).toBe(-25);
+    expect(largest(tank(101, 2_700), tank(102, 1_500))).toBe(35);
   });
 
-  it("says plainly that confidence is too low when nothing can be compared", () => {
-    const fewSession = comparison(
-      spread.map((vehicle) => ({ ...vehicle, sessionBattles: 0 })),
-      { state: "insufficient_session" },
-    );
-    expect(sessionInsightLines(fewSession)).toEqual({ lines: [], fallback: "session_too_small" });
-    const fewBaseline = comparison(
-      spread.map((vehicle) => ({ ...vehicle, baselineBattles: 10 })),
-      { state: "insufficient_baseline" },
-    );
-    expect(sessionInsightLines(fewBaseline)).toEqual({ lines: [], fallback: "baseline_too_small" });
-    expect(sessionInsightLines(null)).toEqual({ lines: [], fallback: "no_data" });
+  it("needs 3 battles in the session and 30 before it", () => {
+    expect(largest(tank(101, 2_600, { sessionBattles: 2 }))).toBeNull();
+    expect(largest(tank(101, 2_600, { baselineBattles: 29 }))).toBeNull();
+    expect(largest(tank(101, 2_600))).toBe(30);
   });
 
-  it("calls a session close to the average only when everything was compared and is close", () => {
-    const close = comparison(
-      spread.map((vehicle) => ({ ...vehicle, sessionBattles: 3, sessionDamage: 3100 })),
-      { state: "available" },
-    );
-    expect(sessionInsightLines(close)).toEqual({ lines: [], fallback: "close_to_average" });
-  });
-
-  it("says the damage is close but per-tank comparison needs more battles", () => {
-    const closeButSpread = comparison(
-      spread.map((vehicle) => ({ ...vehicle, sessionDamage: 3100 })),
-      { state: "insufficient_session" },
-    );
-    expect(sessionInsightLines(closeButSpread)).toEqual({
-      lines: [],
-      fallback: "damage_close_tanks_too_few",
-    });
-  });
-
-  it("does not repeat the per-tank damage signal of a one-tank session", () => {
-    const one = comparison([{ ...spread[0], sessionBattles: 4 }], {
-      state: "available",
-      signals: [{ vehicleId: 101, deltaValue: -53 }],
-    });
-    expect(sessionInsightLines(one).lines.map((line) => line.kind)).toEqual(["tank"]);
-  });
-
-  it("puts the session line before the per-tank signals of a multi-tank session", () => {
-    const mixed = comparison(
-      [
-        { ...spread[0], sessionBattles: 4 },
-        { ...spread[1], sessionBattles: 2 },
-      ],
-      { state: "available", signals: [{ vehicleId: 101, deltaValue: -53 }] },
-    );
-    expect(sessionInsightLines(mixed).lines.map((line) => line.kind)).toEqual([
-      "session_damage",
-      "tank",
-    ]);
+  it("is absent without a comparison and without a difference", () => {
+    expect(largestTankDifference(null)).toBeNull();
+    expect(largest(tank(101, 2_004))).toBeNull();
   });
 });

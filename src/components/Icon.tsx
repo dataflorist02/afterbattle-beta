@@ -78,6 +78,7 @@ const ICONS = {
   },
   // Signs.
   check: { grid: 24, shape: <polyline points="5 12 10 17 19 7" /> },
+  "chevron-left": { grid: 20, shape: <path d="M12 5l-5 5 5 5" /> },
   "chevron-right": { grid: 20, shape: <path d="M8 5l5 5-5 5" /> },
   "chevron-down": { grid: 20, shape: <path d="M5 8l5 5 5-5" /> },
   help: {

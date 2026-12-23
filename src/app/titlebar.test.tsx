@@ -38,28 +38,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("title bar (E5-maps-hd §6)", () => {
-  it("shows the 16 px app icon before the title, part of the drag area (spec 29 §4)", () => {
+  it("shows the name alone, the mark stands in the navigation (spec 38, 2A)", () => {
     const { container } = renderBar();
     const title = container.querySelector(".titlebar-title")!;
-    const icon = title.querySelector("svg")!;
-    expect(icon).toHaveAttribute("width", "16");
-    expect(icon).toHaveAttribute("aria-hidden", "true");
-    expect(title.firstElementChild).toBe(icon);
-    expect(title.querySelector("rect")).not.toBeNull();
-    expect(title.querySelector("defs")).toBeNull();
+    expect(title.querySelector("svg")).toBeNull();
     expect(title).toHaveAttribute("data-tauri-drag-region");
-    // Tauri drags only when the pressed element has the attribute: the icon lets clicks through.
-    expect(icon).toHaveClass("titlebar-icon");
-    expect(readFileSync("src/styles/base.css", "utf8")).toMatch(
-      /\.titlebar-icon\s*\{[^}]*pointer-events:\s*none;/,
-    );
   });
 
   it("drags from the whole bar except the buttons, which have names and keyboard focus", () => {
     renderBar();
     const bar = screen.getByRole("banner");
     expect(bar).toHaveAttribute("data-tauri-drag-region");
-    expect(bar).toHaveTextContent("Afterbattle 1.0 RC");
+    expect(bar).toHaveTextContent("Afterbattle 1.1 RC");
     const buttons = screen.getAllByRole("button");
     expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
       "Minimalizuj",

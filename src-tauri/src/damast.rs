@@ -4,12 +4,12 @@
 //! pattern itself is drawn by the window (`src/features/damast/`).
 
 use crate::{
-    baseline::damast_reference,
+    baseline::{damast_reference, reference_candidates, reference_from},
     error::AppError,
     expected_values::LoadedExpectedSnapshot,
     models::{
-        Battle, BattleOutcome, DamastBattle, DamastSession, DamastSessionCursor, DamastSessionPage,
-        Session, Wn8Calculation, stats_eligibility,
+        Battle, BattleOutcome, DamastBattle, DamastReference, DamastSession, DamastSessionCursor,
+        DamastSessionPage, Session, Wn8Calculation, stats_eligibility,
     },
     ratings::calculate_battle_wn8,
     session_wn8_presentation,
@@ -20,7 +20,10 @@ use std::collections::HashMap;
 /// Sessions per page of History → Sessions.
 pub(crate) const DAMAST_PAGE_MAX: usize = 60;
 
-fn battle_wn8(battle: &Battle, expected: Option<&LoadedExpectedSnapshot>) -> Option<f64> {
+pub(crate) fn battle_wn8(
+    battle: &Battle,
+    expected: Option<&LoadedExpectedSnapshot>,
+) -> Option<f64> {
     match calculate_battle_wn8(battle, expected?) {
         Wn8Calculation::Available(result) => Some(result.value),
         Wn8Calculation::Unavailable(_) => None,
@@ -50,6 +53,17 @@ pub(crate) fn damast_session(
     tiers: &HashMap<i64, u8>,
     expected: Option<&LoadedExpectedSnapshot>,
 ) -> Result<DamastSession, AppError> {
+    let reference = damast_reference(database, &session, tiers, expected)?;
+    plate(database, session, reference, tiers, expected)
+}
+
+fn plate(
+    database: &Database,
+    session: Session,
+    reference: DamastReference,
+    tiers: &HashMap<i64, u8>,
+    expected: Option<&LoadedExpectedSnapshot>,
+) -> Result<DamastSession, AppError> {
     let battles = database.session_battles(&session.id)?;
     let summary = metrics(&battles);
     let mut counted = battles
@@ -65,7 +79,6 @@ pub(crate) fn damast_session(
         .into_iter()
         .map(|battle| plate_battle(battle, tiers, expected))
         .collect();
-    let reference = damast_reference(database, &session, tiers, expected)?;
     Ok(DamastSession {
         wn8: session_wn8_presentation(&battles, expected).value,
         average_damage: summary.average_damage,
@@ -96,9 +109,21 @@ pub(crate) fn damast_sessions_page(
             session_id: session.id.clone(),
         });
     let tiers = database.vehicle_tiers()?;
+    // Every plate has its own averages: the history is read once for the whole page.
+    let history = database.all_history_battles()?;
     let items = sessions
         .into_iter()
-        .map(|session| damast_session(database, session, &tiers, expected))
+        .map(|session| {
+            let cutoff = session.started_at;
+            // Sorted from the newest, so the later battles are skipped at once.
+            let first = history.partition_point(|battle| battle.battle_time >= cutoff);
+            let earlier = history[first..]
+                .iter()
+                .filter(|battle| battle.session_id.as_deref() != Some(session.id.as_str()));
+            let reference =
+                reference_from(&reference_candidates(earlier), cutoff, &tiers, expected);
+            plate(database, session, reference, &tiers, expected)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(DamastSessionPage { items, next_cursor })
 }
@@ -426,6 +451,54 @@ mod tests {
         let second = damast_sessions_page(&database, Some(&cursor), 2, None).unwrap();
         assert_eq!(started(&second), [0]);
         assert_eq!(second.next_cursor, None);
+    }
+
+    /// The page reads the history once; every plate is still the one Session shows (spec 38,
+    /// stage 8).
+    #[test]
+    fn a_page_says_the_same_as_every_plate_on_its_own() {
+        let (temp, database, _) = history_and_session();
+        // Sessions of 40 battles, so the averages of the later ones leave the older battles out.
+        for session in 0..4_i64 {
+            for index in 0..40_i64 {
+                let time = (130 + 60 * 4 * (session + 1)) * 60_000 + index * 60_000;
+                let mut value = battle(
+                    &format!("later-{session}-{index:02}"),
+                    time,
+                    1 + index % 3,
+                    1_000 + session * 700 + index * 10,
+                    index % 3 == 0,
+                );
+                database.insert_battle(&mut value, true).unwrap();
+            }
+        }
+        let path = temp.path().join("damast.sqlite3");
+        set_tiers(&path);
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute(
+                "UPDATE sessions SET status='ended', ended_at=last_battle_at",
+                [],
+            )
+            .unwrap();
+        let expected = snapshot();
+        let page = damast_sessions_page(&database, None, 60, Some(&expected)).unwrap();
+        assert_eq!(page.items.len(), 5);
+        let tiers = database.vehicle_tiers().unwrap();
+        for item in &page.items {
+            let session = database.session(&item.session.id).unwrap();
+            let alone = damast_session(&database, session, &tiers, Some(&expected)).unwrap();
+            assert_eq!(item.battles, alone.battles);
+            assert_eq!(item.reference, alone.reference);
+            assert_eq!(item.wn8, alone.wn8);
+            assert_eq!(item.average_damage, alone.average_damage);
+        }
+        let averages = page
+            .items
+            .iter()
+            .map(|item| item.reference.average_damage)
+            .collect::<Vec<_>>();
+        assert!(averages.windows(2).all(|pair| pair[0] != pair[1]));
     }
 
     /// rc.3 mutation (`sessions.len() > limit` → `>=`): a page that holds exactly the last

@@ -1,63 +1,33 @@
 /**
- * The first start (makieta RC-Start, author's fixup after STOP 2): one card in the middle of the
- * window, without the navigation, with the logo and three numbered steps — the game folder (done
- * mark once it is set), the address form (the segmented switch of Settings, Polish only) and the
- * update check (yes / no with what it sends). "Zaczynamy" is active only with a folder. Every
- * answer is saved at once, as in Settings. Players coming from a beta see the same card with the
- * update question only (spec 32 §5.1: asked once).
+ * The first start (spec 38, stage 3): the skeleton of every screen on the live background, with
+ * the logo where the navigation will stand. Two rows as in Settings: the game folder and the
+ * update check, each saved at once; "Zaczynamy" waits for the folder. Players coming from a beta
+ * see the update question alone (spec 32 §5.1: asked once). The form of address is not asked
+ * since spec 37: no text on screen uses it.
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { Address } from "../lib/recap/address";
+import { LiveBackground } from "../features/live/LiveBackground";
+import { useLiveTemperature } from "../features/live/store";
 import { useLanguage } from "../i18n/language";
 import type { AppSnapshot } from "../types";
 import { BrandMark } from "./BrandMark";
-import { GameFolderActions } from "./GameFolderActions";
-import { Icon } from "./Icon";
-import { ErrorState, SegmentedControl } from "./ui";
+import {
+  FoundFolders,
+  GameFolderActions,
+  useGameFolder,
+  type RunAction,
+} from "./GameFolderActions";
+import { ErrorNote, Screen, ScreenHead } from "./layout";
+import { Setting } from "./Setting";
 import { useUpdates } from "./Updates";
 
-function Step({
-  id,
-  mark,
-  done = false,
-  title,
-  children,
-}: {
-  id: string;
-  /** The number in the circle; hidden for a single question. */
-  mark: number | null;
-  done?: boolean;
-  title: string;
-  children: ReactNode;
-}) {
-  const { tr } = useLanguage();
-  return (
-    <div className="welcome-step" role="group" aria-labelledby={`${id}-h`}>
-      {mark !== null && (
-        <span className={done ? "welcome-dot welcome-dot-done" : "welcome-dot"}>
-          {done ? <Icon name="check" size={16} /> : <span aria-hidden="true">{mark}</span>}
-          <span className="visually-hidden">
-            {done ? tr("welcomeStepDone", { step: mark }) : tr("welcomeStep", { step: mark })}
-          </span>
-        </span>
-      )}
-      <div className="welcome-step-body">
-        <h2 id={`${id}-h`} className="welcome-question">
-          {title}
-        </h2>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/** Yes / no for the update check: nothing chosen until the player answers. */
-function UpdateChoice() {
+/** The update check: nothing is chosen until the player answers. */
+function UpdateQuestion() {
   const { consent, answer } = useUpdates();
   const { tr } = useLanguage();
   return (
-    <div className="welcome-choice">
+    <Setting label={tr("updateAskTitle")} description={tr("updateAskText")}>
       {(
         [
           [true, "updateAskYes", "on"],
@@ -67,45 +37,56 @@ function UpdateChoice() {
         <button
           key={label}
           type="button"
-          className="welcome-choice-option"
+          className="choice"
           aria-pressed={consent === value}
           onClick={() => answer(enabled)}
         >
           {tr(label)}
         </button>
       ))}
-    </div>
+    </Setting>
   );
 }
 
-function Shell({
+function Start({
   title,
   lead,
   children,
   action,
+  ready,
+  onDone,
 }: {
   title: string;
   lead: string;
   children: ReactNode;
-  action: ReactNode;
+  action: string;
+  ready: boolean;
+  onDone: () => void;
 }) {
-  const { tr } = useLanguage();
+  useLiveTemperature(null, "none");
   return (
-    <main className="welcome">
-      <div className="welcome-inner">
-        <header className="welcome-header">
-          <BrandMark variant="icon" size={52} />
-          <div>
-            <h1 className="welcome-title">{title}</h1>
-            <p className="welcome-lead">{lead}</p>
-          </div>
-        </header>
-        <section className="card welcome-card" aria-label={tr("welcomeCard")}>
-          {children}
-        </section>
-        <div className="welcome-actions">{action}</div>
+    <div className="shell">
+      <div className="rail">
+        <div className="rail-logo" aria-hidden="true">
+          <BrandMark variant="icon" size={40} />
+        </div>
       </div>
-    </main>
+      <div className="workspace">
+        <LiveBackground off={false} />
+        <main className="page">
+          <Screen>
+            <ScreenHead title={title} />
+            <p className="start-lead">{lead}</p>
+            <div className="settings">{children}</div>
+            <div className="start-action">
+              <button type="button" className="cta" disabled={!ready} onClick={onDone}>
+                {action}
+              </button>
+            </div>
+          </Screen>
+        </main>
+      </div>
+    </div>
   );
 }
 
@@ -118,104 +99,62 @@ export function Welcome({
   onChanged: () => void;
   onDone: () => void;
 }) {
-  const { language, address, setAddress, tr } = useLanguage();
+  const { tr } = useLanguage();
   const [error, setError] = useState<string | undefined | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const run = (action: () => Promise<unknown>, done?: string) => {
+  const run: RunAction = (action) => {
     setError(null);
-    setNotice(null);
-    action().then(
-      () => {
-        if (done) setNotice(done);
-        onChanged();
-      },
-      (failure: { code?: string }) => setError(failure?.code),
-    );
+    action().then(onChanged, (failure: { code?: string }) => setError(failure?.code));
   };
+  const choice = useGameFolder(run);
   const configured = snapshot.configured;
-  const polish = language === "pl";
-  const folder = snapshot.sourceStatus.gameRootDisplay;
   return (
-    <Shell
+    <Start
       title={tr("welcomeTitle")}
-      lead={tr(polish ? "welcomeLead" : "welcomeLeadShort")}
-      action={
-        <button
-          type="button"
-          className="button button-primary welcome-start"
-          disabled={!configured}
-          onClick={onDone}
-        >
-          {tr("welcomeStart")}
-        </button>
-      }
+      lead={tr("welcomeLead")}
+      action={tr("welcomeStart")}
+      ready={configured}
+      onDone={onDone}
     >
-      <Step id="welcome-folder" mark={1} done={configured} title={tr("welcomeFolder")}>
-        {configured ? (
-          <p className="welcome-text">{tr("welcomeFolderFound", { path: folder ?? "" })}</p>
-        ) : (
+      <Setting
+        label={tr("settingsGame")}
+        description={
+          configured ? (
+            <span className="setting-path">{snapshot.sourceStatus.gameRootDisplay}</span>
+          ) : (
+            tr("firstRunText")
+          )
+        }
+        below={
           <>
-            <p className="welcome-text">{tr("firstRunText")}</p>
-            <p className="welcome-text muted">{tr("firstRunHint")}</p>
+            {!configured && <p className="setting-state">{tr("firstRunHint")}</p>}
+            {!configured && <FoundFolders choice={choice} />}
+            {error !== null && <ErrorNote code={error} />}
           </>
-        )}
-        {error !== null && <ErrorState code={error} />}
-        {notice && (
-          <p className="welcome-text muted" role="status">
-            {notice}
-          </p>
-        )}
+        }
+      >
         <GameFolderActions
-          run={run}
-          manualLabel={tr(configured ? "welcomeFolderOther" : "firstRunPick")}
+          choice={choice}
+          manualLabel={tr(configured ? "settingsPickOther" : "firstRunPick")}
         />
-      </Step>
-      {polish && (
-        <Step id="welcome-address" mark={2} title={tr("firstRunAddress")}>
-          <p className="welcome-text muted">{tr("welcomeAddressHint")}</p>
-          <SegmentedControl<Address>
-            label={tr("firstRunAddress")}
-            value={address}
-            options={[
-              { value: "masculine", label: tr("firstRunAddressHe") },
-              { value: "feminine", label: tr("firstRunAddressShe") },
-              { value: "neutral", label: tr("firstRunAddressNone") },
-            ]}
-            onChange={setAddress}
-          />
-        </Step>
-      )}
-      <Step id="welcome-updates" mark={polish ? 3 : 2} title={tr("updateAskTitle")}>
-        <p className="welcome-text muted">{tr("updateAskText")}</p>
-        <UpdateChoice />
-      </Step>
-    </Shell>
+      </Setting>
+      <UpdateQuestion />
+    </Start>
   );
 }
 
-/** Players coming from a beta: the update question alone, in the same card (spec 32 §5.1). */
+/** Players coming from a beta: the update question alone (spec 32 §5.1). */
 export function UpdateWelcome({ onDone }: { onDone: () => void }) {
   const { consent } = useUpdates();
   const { tr } = useLanguage();
   return (
-    <Shell
+    <Start
       title={tr("welcomeUpdatesTitle")}
       lead={tr("welcomeUpdatesLead")}
-      action={
-        <button
-          type="button"
-          className="button button-primary welcome-start"
-          disabled={consent !== "on" && consent !== "off"}
-          onClick={onDone}
-        >
-          {tr("welcomeNext")}
-        </button>
-      }
+      action={tr("welcomeNext")}
+      ready={consent === "on" || consent === "off"}
+      onDone={onDone}
     >
-      <Step id="welcome-updates" mark={null} title={tr("updateAskTitle")}>
-        <p className="welcome-text muted">{tr("updateAskText")}</p>
-        <UpdateChoice />
-      </Step>
-    </Shell>
+      <UpdateQuestion />
+    </Start>
   );
 }

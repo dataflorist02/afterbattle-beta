@@ -18,12 +18,44 @@ export function formatNumber(value: number | null | undefined, language: Languag
   }).format(Math.round(value));
 }
 
+/** "6,7": one decimal place, for a mean of small numbers. */
+export function formatTenths(value: number | null | undefined, language: Language): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat(locale(language), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: ALWAYS,
+  }).format(value);
+}
+
 export function formatPercent(value: number | null | undefined, language: Language): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   return `${new Intl.NumberFormat(locale(language), {
     maximumFractionDigits: 0,
     useGrouping: ALWAYS,
   }).format(Math.round(value))}%`;
+}
+
+/** A signed whole percent with a real minus: "+31%", "−53%", "0%". */
+export function signedPercent(percent: number): string {
+  const sign = percent > 0 ? "+" : percent < 0 ? "\u2212" : "";
+  return `${sign}${Math.abs(percent)}%`;
+}
+
+/** A signed whole number with a real minus: "+31", "−18", "0"; "…" for none. */
+export function signedNumber(value: number | null, language: Language): string {
+  if (value === null) return "…";
+  const sign = value > 0 ? "+" : value < 0 ? "\u2212" : "";
+  return `${sign}${formatNumber(Math.abs(value), language)}`;
+}
+
+const ordinals = new Intl.PluralRules("en-GB", { type: "ordinal" });
+const ENDINGS: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };
+
+/** A percentile as an ordinal: "84." in Polish, "84th" in English. */
+export function formatPercentile(position: number, language: Language): string {
+  const value = Math.round(position);
+  return language === "pl" ? `${value}.` : `${value}${ENDINGS[ordinals.select(value)] ?? "th"}`;
 }
 
 /** Thousands with one decimal, e.g. "21,7 tys." / "21.7k". */

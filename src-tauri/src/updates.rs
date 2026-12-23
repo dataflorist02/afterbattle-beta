@@ -59,7 +59,7 @@ pub(crate) fn require_consent(database: &Database) -> Result<(), AppError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use tempfile::tempdir;
 
@@ -98,7 +98,7 @@ mod tests {
     }
 
     /// Every row of every table, in a stable order, to compare a database before and after.
-    fn dump(path: &std::path::Path) -> Vec<String> {
+    pub(crate) fn dump(path: &std::path::Path) -> Vec<String> {
         let connection = rusqlite::Connection::open(path).unwrap();
         let tables: Vec<String> = connection
             .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
@@ -129,26 +129,29 @@ mod tests {
         rows
     }
 
-    /// Spec 32 §5.2: an update does not touch the database beyond migrations. 1.0.0-beta.4
-    /// shipped schema 10 with no migration steps; the RC opens such a database as it is (no
-    /// migration, no backup, same rows) and asks about updates once, as for a new player.
+    /// Spec 32 §5.2: an update does not touch the database beyond migrations. A player of 1.0 has
+    /// schema 10: the first start of 1.1 copies the database and adds one empty column, every
+    /// setting stays, and updates are asked about once, as for a new player.
     #[test]
-    fn a_beta_4_database_opens_in_the_rc_unchanged_and_asks_about_updates_once() {
+    fn a_1_0_database_is_copied_and_migrated_once_and_asks_about_updates_once() {
         assert_eq!(
             crate::schema::SCHEMA_VERSION,
-            10,
-            "a new schema step needs its own beta.4 → RC migration test"
+            11,
+            "a new schema step needs its own migration test from the released version"
         );
-        // A count, not `is_empty()`: clippy 1.89 (CI) rejects is_empty() on a constant.
-        assert_eq!(crate::schema::MIGRATIONS.len(), 0);
         let directory = tempdir().unwrap();
         let path = directory.path().join("afterbattle.sqlite3");
         {
-            // The beta.4 player's database: settings answered there (language, address, XVM).
-            let database = Database::initialize(path.clone()).unwrap();
-            database.set_setting("language", "pl").unwrap();
-            database.set_setting("recap_address", "feminine").unwrap();
-            database.set_setting("xvm_enabled", "true").unwrap();
+            let mut connection = rusqlite::Connection::open(&path).unwrap();
+            let transaction = connection.transaction().unwrap();
+            crate::schema::create_v10(&transaction).unwrap();
+            // Settings answered in 1.0: language, address, XVM.
+            transaction
+                .execute_batch(
+                    "INSERT INTO settings(key,value) VALUES('language','pl'),('recap_address','feminine'),('xvm_enabled','true');",
+                )
+                .unwrap();
+            transaction.commit().unwrap();
         }
         let before = dump(&path);
         let backups = || {
@@ -171,9 +174,11 @@ mod tests {
 
         let database = Database::initialize(path.clone()).unwrap();
         assert_eq!(consent(&database).unwrap(), UpdateConsent::Unasked);
-        assert_eq!(user_version(&path), 10);
+        assert_eq!(user_version(&path), 11);
         assert_eq!(dump(&path), before, "reading the consent writes nothing");
-        assert_eq!(backups(), 0, "no migration backup");
+        assert_eq!(backups(), 1, "one copy before the step");
+        drop(Database::initialize(path.clone()).unwrap());
+        assert_eq!(backups(), 1, "the next start migrates nothing");
 
         // The answer adds its one setting and nothing else.
         set_consent(&database, false).unwrap();

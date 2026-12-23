@@ -14,8 +14,8 @@ import { errorMessages } from "./errors";
 import { legacyTexts } from "./legacy";
 import { uiTexts } from "./ui";
 
-/** Explanations: "Jak to działa" in Settings and the ⓘ of the Damast plate. */
-const EXPLANATION_PREFIXES = ["how", "damastInfo"];
+/** Explanations: "Jak to działa" in Settings. */
+const EXPLANATION_PREFIXES = ["how"];
 /** Explanations of the older dictionary: the dialog "Jak to liczymy" of hits and conversion. */
 const LEGACY_EXPLANATIONS = [
   "attemptsHowIntro",
@@ -42,20 +42,17 @@ const ERRORS = [
 const EMPTY_STATES = [
   "noSessionYet",
   "noBattlesInSession",
-  "noHighlights",
-  "insightsCloseTanksTooFew",
-  "insightsSessionTooSmall",
-  "insightsBaselineTooSmall",
-  "insightsNoData",
   "noTanks",
-  "chartTooFew",
+  "tankNotPlayed",
+  "markUnread",
+  "markNone",
+  "markLowTier",
   "weeklyNoGoals",
   "whereTooFew",
   "teamsUnavailable",
   "notCounted",
   "partialBattle",
   "goalsEmpty",
-  "goalsHistoryEmpty",
   "filterEmpty",
   "historyEmpty",
   "historyFilling",
@@ -64,7 +61,6 @@ const EMPTY_STATES = [
   "settingsWn8None",
   "settingsCatalogMissing",
   "ovEmpty",
-  "ovBestNone",
   "ovBackgroundNone",
   "ovGoalsNone",
   "refNoCell",
@@ -79,23 +75,12 @@ const EMPTY_STATES = [
 /** Exceptions, each with its reason. Nothing else is outside the rule. */
 const EXCEPTIONS: Record<string, string> = {
   // Names for screen readers: never on screen, and a reader needs the whole phrase at once.
-  chartLabel: "screen reader name of the damage chart",
-  mapTileLabel: "screen reader name of a map tile (the tile shows the parts separately)",
   tileLabel: "screen reader name of a battle tile",
-  mapBackground: "screen reader description of a map picture",
   historyThermogram: "screen reader name of the thermogram",
-  historyThermogramCell: "screen reader name and tooltip of a thermogram cell",
-  damastDotWin: "screen reader name of a dot under the Damast plate",
-  damastDotLoss: "screen reader name of a dot under the Damast plate",
-  damastDotBest: "screen reader name of the best battle's dot",
-  ovSparkline: "screen reader name of a small trend chart",
-  refLegendRange: "screen reader name and tooltip of a legend sign (the screen shows the sign)",
-  refLegendMedian: "screen reader name and tooltip of a legend sign",
-  refLegendOwn: "screen reader name and tooltip of a legend sign",
-  refLegendP90: "screen reader name and tooltip of a legend sign",
   refBarLabel: "screen reader name of a reference bar",
   refBarLabelOwn: "the end of that name",
-  welcomeStepDone: "screen reader name of a finished step of the first-run card",
+  momentSliderText: "what a screen reader says about the slider of a battle",
+  timelineLostLabel: "part of the screen reader name of a battle's timeline",
   attemptsFunnelLabel: "screen reader name of the hits funnel",
   paceBarLabel: "screen reader name of the battle pace bar",
   // Questions in a dialog the player opened with a click: a decision needs a whole sentence.
@@ -106,33 +91,25 @@ const EXCEPTIONS: Record<string, string> = {
   firstRunText: "first-run instruction",
   firstRunHint: "first-run instruction",
   welcomeLead: "first-run card's lead",
-  welcomeLeadShort: "first-run card's lead",
-  welcomeFolderFound: "first-run card: the folder found, a path after its label",
-  welcomeAddressHint: "first-run card: what the form of address changes",
   welcomeUpdatesLead: "first-run card of the update question",
   // Consent and privacy: what the app does with data must be said in whole sentences.
-  privacyLocal: "privacy statement",
   privacyImages: "privacy statement",
   privacyNames: "privacy statement",
-  privacyRoster: "privacy statement",
   updateAskText: "the update question (consent)",
   updateHint: "the update notice (consent)",
   // Settings: the line under an option's name explains the option (the author's decision is
   // asked for at the checkpoint: keep, or move behind an ⓘ in 1.1).
-  settingsGameDesc: "description of a Settings option",
   settingsSavingDesc: "description of a Settings option",
-  settingsLanguageDesc: "description of a Settings option",
-  settingsAddressDesc: "description of a Settings option",
-  settingsInactivityDesc: "description of a Settings option",
+  settingsSavingPaused: "description of a Settings option",
+  settingsWn8Version: "description of a Settings option",
+  settingsWn8Off: "description of a Settings option",
   settingsImportDesc: "description of a Settings option",
   settingsCatalogDesc: "description of a Settings option",
   settingsWn8Desc: "description of a Settings option (consent to the daily download)",
   settingsPrivacyStaysDesc: "description of a Settings option",
   settingsDeleteDesc: "description of a Settings option (what is deleted, for good)",
-  settingsDiagnosticsDesc: "description of a Settings option",
   settingsVersionDesc: "description of a Settings option (the unofficial-tool notice)",
   settingsUpdatesDesc: "description of a Settings option (consent)",
-  settingsReleasesDesc: "description of a Settings option",
 };
 
 const FORBIDDEN: [RegExp, string][] = [
@@ -188,11 +165,31 @@ describe("texts are a number and a short label (spec 36 B6)", () => {
     expect(broken).toEqual([]);
   });
 
+  // The game's own name; the brackets keep this file out of a search for the old one.
+  it("calls a Mark of Excellence by its name", () => {
+    const wrong = [/\boz[n]ak/i, /na lufie/i, /on the gun/i];
+    for (const [, , texts] of dictionaries)
+      for (const value of [...Object.values(texts.pl), ...Object.values(texts.en)])
+        for (const pattern of wrong) expect(value).not.toMatch(pattern);
+    expect(uiTexts.pl.markView).toBe("Odznaka biegłości");
+    expect(uiTexts.en.markView).toBe("Mark of Excellence");
+  });
+
   it("walks the texts of the older dictionary that are still shown", () => {
     const used = legacyKeysInUse();
     expect(used).toContain("attemptsConversion");
     expect(used).toContain("paceTitle");
     expect(used.length).toBeGreaterThan(40);
+  });
+
+  it("keeps no text that nothing shows", () => {
+    const code = files("src")
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.|\/i18n\/|\/generated\//.test(file))
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n");
+    expect(Object.keys(uiTexts.pl).filter((key) => !new RegExp(`\\b${key}\\b`).test(code))).toEqual(
+      [],
+    );
   });
 
   it("lists only keys that exist, each kind once, and every exception with a reason", () => {

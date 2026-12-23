@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { NBSP } from "./format";
-import { NOUNS, countOf, pluralWord, randomBattles, type Noun } from "./plural";
+import {
+  COUNT_LABELS,
+  NOUNS,
+  countLabel,
+  countOf,
+  pluralWord,
+  randomBattles,
+  type CountLabel,
+  type Noun,
+} from "./plural";
 
 // Spec 35 §4b: one function for Polish plural forms (Intl.PluralRules("pl")), with cases.
 const NUMBERS = [0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 102, 111, 112, 122, 1.5] as const;
@@ -92,10 +101,26 @@ const ENGLISH: Record<string, [string, string]> = {
 };
 
 describe("Polish plural forms (spec 35 §4b)", () => {
-  it("knows the ten words of the dictionary and the three more the texts need", () => {
+  it("knows the ten words of the dictionary and the four more the texts need", () => {
     expect([...NOUNS].sort()).toEqual(
-      [...Object.keys(NOMINATIVE), "obrażenia", "pojazd", "wynik"].sort(),
+      [...Object.keys(NOMINATIVE), "obrażenia", "pojazd", "wynik", "odznaka"].sort(),
     );
+  });
+
+  it("declines a mark of excellence", () => {
+    const forms = (grammaticalCase: "nom" | "gen" | "loc" | "acc") =>
+      [1, 2, 5, 12, 22, 25, 1.5].map((count) =>
+        pluralWord(count, "odznaka", "pl", grammaticalCase),
+      );
+    expect(forms("nom").join(" ")).toBe("odznaka odznaki odznak odznak odznaki odznak odznaki");
+    expect(forms("gen").join(" ")).toBe("odznaki odznak odznak odznak odznak odznak odznaki");
+    expect(forms("loc").join(" ")).toBe(
+      "odznace odznakach odznakach odznakach odznakach odznakach odznaki",
+    );
+    expect(forms("acc").join(" ")).toBe("odznakę odznaki odznak odznak odznaki odznak odznaki");
+    expect(countOf(3, "odznaka", "pl")).toBe(`3${NBSP}odznaki`);
+    expect(countOf(1, "odznaka", "en")).toBe(`1${NBSP}mark`);
+    expect(countOf(3, "odznaka", "en")).toBe(`3${NBSP}marks`);
   });
 
   it("declines the three more words", () => {
@@ -204,5 +229,77 @@ describe("random battles with their adjective (spec 36 B6)", () => {
 
   it("groups thousands like every other number", () => {
     expect(randomBattles(1_234, "pl")).toBe(`1${NBSP}234${NBSP}bitwy${NBSP}losowe`);
+  });
+});
+
+describe("short labels next to a number (spec 37 point 6)", () => {
+  /** one / few / many in Polish, one / other in English. */
+  const LABELS: Record<CountLabel, [string, string, string, string, string]> = {
+    stored: ["bitwa w bazie", "bitwy w bazie", "bitew w bazie", "battle stored", "battles stored"],
+    teamHits: [
+      "trafienie w sojusznika",
+      "trafienia w sojuszników",
+      "trafień w sojuszników",
+      "team hit",
+      "team hits",
+    ],
+    explosionHits: [
+      "trafienie eksplozją",
+      "trafienia eksplozją",
+      "trafień eksplozją",
+      "explosion hit",
+      "explosion hits",
+    ],
+    damage: ["obrażenie", "obrażenia", "obrażeń", "damage", "damage"],
+    recalculated: ["przeliczona", "przeliczone", "przeliczonych", "recalculated", "recalculated"],
+    notRandom: [
+      "pominięta nielosowa",
+      "pominięte nielosowe",
+      "pominiętych nielosowych",
+      "skipped non-random",
+      "skipped non-random",
+    ],
+    withoutFile: ["bez pliku", "bez pliku", "bez pliku", "without a file", "without a file"],
+    conflicts: ["konflikt", "konflikty", "konfliktów", "conflict", "conflicts"],
+    partialRecords: [
+      "niepełny zapis",
+      "niepełne zapisy",
+      "niepełnych zapisów",
+      "partial record",
+      "partial records",
+    ],
+    emptySessions: [
+      "pusta sesja",
+      "puste sesje",
+      "pustych sesji",
+      "empty session",
+      "empty sessions",
+    ],
+    kills: ["zniszczenie", "zniszczenia", "zniszczeń", "destroyed", "destroyed"],
+    survivors: ["ocalał", "ocalały", "ocalało", "survived", "survived"],
+    points: ["pkt", "pkt", "pkt", "pt", "pts"],
+    completed: ["ukończone", "ukończone", "ukończonych", "completed", "completed"],
+    failed: ["nieudane", "nieudane", "nieudanych", "failed", "failed"],
+    abandoned: ["porzucone", "porzucone", "porzuconych", "abandoned", "abandoned"],
+  };
+
+  it("covers every label", () => {
+    expect([...COUNT_LABELS].sort()).toEqual(Object.keys(LABELS).sort());
+  });
+
+  it.each(Object.keys(LABELS) as CountLabel[])("declines %s with its number", (label) => {
+    const [one, few, many, enOne, enOther] = LABELS[label];
+    for (const count of NUMBERS) {
+      if (!Number.isInteger(count)) continue;
+      const word = { one, few, many, other: many }[CATEGORY[count]];
+      expect(countLabel(count, label, "pl"), `${count}`).toBe(word);
+      expect(countLabel(count, label, "en"), `${count}`).toBe(count === 1 ? enOne : enOther);
+    }
+    expect(countLabel(28_656, label, "pl")).toBe(many);
+  });
+
+  it("takes the plural after a dash (no number)", () => {
+    expect(countLabel(null, "teamHits", "pl")).toBe("trafień w sojuszników");
+    expect(countLabel(null, "teamHits", "en")).toBe("team hits");
   });
 });

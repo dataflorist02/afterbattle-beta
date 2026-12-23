@@ -5,17 +5,30 @@
  * battles and 200 history rows, for the render-time measurement of E5-flare §7; `firstrun`: no
  * game folder yet, detection finds one synthetic folder — hotfix 1.0.0-beta.3; `ask`: the update
  * question; `update`: a found update — spec 32 §5; `ended`: the last session has ended, so Session
- * shows its Damast plate — spec 35 P6, the README picture).
+ * shows its Damast plate — spec 35 P6, the README picture). `&battles=N` gives the session N
+ * battles (spec 38, 2C: 0 to 30 of them on the screen).
  */
 import * as fx from "../test/fixtures";
 
 type Handler = (args: Record<string, unknown>) => unknown;
 
-const state = new URLSearchParams(window.location.search).get("state") ?? "ready";
+const params = new URLSearchParams(window.location.search);
+const state = params.get("state") ?? "ready";
+/** No stored battle has the percent of a mark. */
+const UNREAD = params.has("unread");
+const BATTLES = params.has("battles") ? Number(params.get("battles")) : null;
 /** State "ended": when the ended session of the README picture started. */
 const ENDED_AT = fx.NOW - 3 * 3_600_000;
 const never = new Promise(() => {});
 const fail = (code: string) => Promise.reject(JSON.stringify({ code, message: code }));
+
+/** The session of the screens, with as many battles as the address asks for. */
+function session(overrides: Parameters<typeof fx.session>[0] = {}) {
+  return fx.session({
+    ...(BATTLES === null ? {} : { battleCount: BATTLES, analyzedBattleCount: BATTLES }),
+    ...overrides,
+  });
+}
 
 function snapshot() {
   if (state === "firstrun") {
@@ -32,9 +45,44 @@ function snapshot() {
   if (state === "ended")
     return fx.snapshot({
       activeSession: null,
-      recentSessions: [fx.session({ id: "session-0", status: "ended", startedAt: ENDED_AT })],
+      recentSessions: [session({ id: "session-0", status: "ended", startedAt: ENDED_AT })],
     });
-  return fx.snapshot({ activeChallenge: state === "ready" ? fx.activeChallenge() : null });
+  return fx.snapshot({
+    activeChallenge: state === "ready" ? fx.activeChallenge() : null,
+    activeSession: session(),
+    recentSessions: [
+      session(),
+      fx.session({ id: "session-0", status: "ended", startedAt: fx.NOW - 24 * 3_600_000 }),
+    ],
+  });
+}
+
+/** A won battle of 7:10 that agrees with `fx.battleTimeline()`; the row's own damage and tank. */
+function syntheticBattle(battleId: string) {
+  const index = Number(/\d+$/.exec(battleId)?.[0] ?? 4);
+  const detail = fx.battleDetail();
+  const wn8 = detail.wn8;
+  return fx.battleDetail({
+    view: {
+      battle: fx.battle(index, {
+        arenaId: battleId,
+        outcome: "victory",
+        assist: 244,
+        survived: false,
+        durationSeconds: 430,
+      }),
+      feedback: [],
+    },
+    healthRemaining: 0,
+    mostDamageInTeam: false,
+    teams:
+      state === "few" || detail.teams === null
+        ? null
+        : { ...detail.teams, own: { ...detail.teams.own, kills: 15, survivors: 4 } },
+    wn8: state === "noxvm" ? { ...wn8, state: "unavailable", value: null } : wn8,
+    previousBattleId: index > 1 ? `battle-${index - 1}` : null,
+    nextBattleId: `battle-${index + 1}`,
+  });
 }
 
 /** The tank's cell plus a few more, so the Overview grid shows values and a collecting cell. */
@@ -78,9 +126,17 @@ function referenceGrid() {
 
 const handlers: Record<string, Handler> = {
   get_snapshot: () => snapshot(),
-  get_session_summary: () => {
+  get_session_summary: (args) => {
+    const plate = fx.damastSessions(6).find((item) => item.session.id === args.sessionId);
+    if (plate) return { ...fx.summary(9, plate.averageDamage), session: plate.session };
     const summary =
-      state === "few" ? fx.summary(2, 2400) : state === "many" ? fx.summary(30) : fx.summary();
+      BATTLES !== null
+        ? fx.summary(BATTLES)
+        : state === "few"
+          ? fx.summary(2, 2400)
+          : state === "many"
+            ? fx.summary(30)
+            : fx.summary();
     return state === "ended"
       ? {
           ...summary,
@@ -109,12 +165,49 @@ const handlers: Record<string, Handler> = {
   get_weekly_report: () =>
     state === "few"
       ? fx.weeklyReport({ battles: 6, confidence: "too_few", goals: [], wn8: null })
-      : state === "noxvm"
-        ? fx.weeklyReport({ wn8: null })
-        : fx.weeklyReport(),
+      : state === "empty"
+        ? fx.weeklyReport({ battles: 0, confidence: "too_few", goals: [], indicators: [] })
+        : state === "noxvm"
+          ? fx.weeklyReport({ wn8: null })
+          : fx.weeklyReport(),
   get_session_baseline_comparison: () => (state === "few" ? fx.comparison(12) : fx.comparison()),
-  get_battle_view: () => (state === "few" ? fx.battleDetail({ teams: null }) : fx.battleDetail()),
-  get_vehicle_history_overview: () => (state === "empty" ? fx.overview(0) : fx.overview()),
+  // Spec 38, stage 4: one battle with its timeline; "few" is one without it.
+  get_battle_view: (args) => syntheticBattle(args.battleId as string),
+  get_battle_timeline: () => (state === "few" ? null : fx.battleTimeline()),
+  get_state_odds: () => fx.stateOdds(),
+  // Spec 38, stage 7: the blade of a year.
+  get_blade_years: () => (state === "empty" ? [] : [2026, 2025]),
+  get_year_blade: (args) => fx.yearBlade(args.year as number, state === "few" ? 22 : undefined),
+  export_year_blade: () => false,
+  // Spec 38, stage 6: Marks of Excellence.
+  get_moe: () => (UNREAD ? { ready: false, tanks: [] } : fx.moe()),
+  get_moe_vehicle: () => (UNREAD ? [] : state === "few" ? fx.moeBattles(5) : fx.moeBattles()),
+  get_moe_session: () =>
+    state === "few"
+      ? null
+      : { vehicleId: 102, vehicleKey: "synth-s02_bravo", tankName: "Bravo", change: 2 },
+  get_moe_battle: (args) =>
+    state === "few" ? null : { ...fx.moeBattles()[59], battleId: args.battleId },
+  get_recent_totals: () =>
+    state === "empty"
+      ? fx.recentTotals(0)
+      : state === "few"
+        ? fx.recentTotals(9)
+        : fx.recentTotals(100, state !== "noxvm"),
+  get_history_totals: (args) =>
+    state === "empty"
+      ? fx.historyTotals([])
+      : fx.historyTotals(
+          fx.historyPage(state === "many" ? 200 : 12).items,
+          state !== "noxvm",
+          args.vehicleId === null && args.mapKey === null ? 684 : 38,
+        ),
+  get_vehicle_history_overview: () => {
+    const tanks = fx.overview(state === "empty" ? 0 : 3);
+    // The usual damage of each tank: Battle compares its own with it.
+    for (const tank of tanks.vehicles) tank.averageDamage = 1_850;
+    return tanks;
+  },
   get_vehicle_baseline: () => (state === "few" ? fx.vehicleBaseline(1) : fx.vehicleBaseline()),
   get_vehicle_temperatures: () =>
     state === "few"
@@ -124,7 +217,8 @@ const handlers: Record<string, Handler> = {
           fx.vehicleTemperature(102, 2702),
           fx.vehicleTemperature(103, 2000),
         ],
-  get_vehicle_history_report: () => fx.vehicleReport(),
+  get_vehicle_history_report: () => fx.vehicleReport(state === "few" ? 0 : 6),
+  get_vehicle_form: () => fx.vehicleForm(state === "few" ? 5 : 200),
   // Overview asks for the last 100 battles of all tanks (spec 32 §4.2).
   get_performance_trends: (args) =>
     args.vehicleId === null && args.range === "last100"
@@ -138,7 +232,11 @@ const handlers: Record<string, Handler> = {
       : fx.historyPage(state === "many" ? 200 : 12),
   // Spec 34: Damast plates of ended sessions; the cache is empty, so the window draws them.
   get_damast_session: (args) => {
-    const damast = fx.damastSession(args.sessionId as string);
+    const id = args.sessionId as string;
+    // A plate opened from History is the same plate on Session.
+    const listed = fx.damastSessions(6).find((item) => item.session.id === id);
+    if (listed) return listed;
+    const damast = BATTLES === null ? fx.damastSession(id) : fx.damastOf(id, BATTLES);
     // The README picture (state "ended"): the plate's session starts when the screen's does.
     return state === "ended"
       ? { ...damast, session: { ...damast.session, startedAt: ENDED_AT } }
@@ -151,8 +249,7 @@ const handlers: Record<string, Handler> = {
     const limit = args.limit as number;
     return fx.damastPage(all.slice(from, from + limit), from + limit < all.length);
   },
-  get_damast_tile: () => new ArrayBuffer(0),
-  put_damast_tile: () => undefined,
+  get_damast_tile: (args) => tiles.get(args.key as string) ?? new ArrayBuffer(0),
   export_damast_card: () => false,
   get_challenge_suggestions: () => ({ suggestions: [], unavailableReason: null }),
   get_challenge_history: () => ({ items: [], nextOffset: null }),
@@ -160,7 +257,12 @@ const handlers: Record<string, Handler> = {
   get_expected_values_status: () => fx.snapshot().wn8Presentation.expectedValues,
   get_diagnostics: () =>
     JSON.stringify({
-      rebuildReport: { recalculated: 2013, notRandom: 188, withoutReplay: 3, conflicts: 0 },
+      database: {
+        battles: 1_017,
+        sessions: 151,
+        sizeBytes: 24 * 1024 * 1024,
+        rebuildReport: { recalculated: 1_017, notRandom: 188, withoutReplay: 3, conflicts: 0 },
+      },
     }),
   get_attempts_conversion_session_report: () =>
     state === "few"
@@ -174,6 +276,7 @@ const handlers: Record<string, Handler> = {
   // Spec 32 §5: the first run (and "ask") shows the consent question, "update" a found version.
   get_update_consent: () =>
     state === "firstrun" || state === "ask" ? "unasked" : state === "update" ? "on" : "off",
+  set_update_consent: (args) => (args.enabled ? "on" : "off"),
   check_for_update: () =>
     state === "update"
       ? {
@@ -183,7 +286,19 @@ const handlers: Record<string, Handler> = {
       : null,
 };
 
-async function invoke(command: string, args: Record<string, unknown> = {}) {
+/** The plates drawn since the page opened, as the app keeps them in its data folder. */
+const tiles = new Map<string, ArrayBuffer>();
+
+async function invoke(
+  command: string,
+  args: Record<string, unknown> = {},
+  options: { headers?: Record<string, string> } = {},
+) {
+  if (command === "put_damast_tile") {
+    const bytes = args as unknown as Uint8Array;
+    tiles.set(options.headers?.["x-damast-key"] ?? "", new Uint8Array(bytes).buffer);
+    return undefined;
+  }
   if (command.startsWith("plugin:event|")) return 0;
   if (state === "loading" && command !== "get_snapshot") return never;
   if (state === "error" && command !== "get_snapshot" && command !== "get_game_image")

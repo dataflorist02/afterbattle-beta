@@ -21,7 +21,8 @@
     SHA256SUMS.txt   lowercase SHA-256, two spaces, file name
 
   The version comes from src-tauri/Cargo.toml, the single source of truth. The notes are the
-  CHANGELOG section of that version (or -NotesFile). Nothing is uploaded or tagged; the script
+  CHANGELOG section of that version (or -NotesFile); the script stops when they still say
+  that the version is unreleased or gets its date at release. Nothing is uploaded or tagged; the script
   never prints or copies the private key.
 
 .PARAMETER SkipChecks
@@ -82,6 +83,11 @@ if ($NotesFile) {
   $notes = ($section -join "`n").Trim()
 }
 if (-not $notes) { throw 'The release notes are empty' }
+# A version that still says when it will be dated is not ready (spec 37, point 11).
+$undated = 'Unreleased|data przy wydaniu'
+if ($notes -match $undated) {
+  throw "The release notes of $version still say '$($Matches[0])'; write the release date in CHANGELOG.md first."
+}
 
 $dirty = git status --porcelain
 if ($dirty) {

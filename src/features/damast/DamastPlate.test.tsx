@@ -204,6 +204,44 @@ describe("Damast plate on screen (spec 34 §4)", () => {
   });
 });
 
+describe("a delay before forging (spec 38, 2C: the background dims first)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const mount = (delay: number) => {
+    const { gl, calls } = fakeGl("ANGLE (NVIDIA GeForce, Direct3D11)");
+    contexts(gl);
+    const view = render(<DamastPlate plate={plate} forge label="Damast" delay={delay} />);
+    return { ...view, calls, state: () => view.container.querySelector("[data-state]") };
+  };
+
+  it("draws nothing and says waiting until the delay has passed, then forges", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { state, calls } = mount(900);
+    act(() => void vi.advanceTimersByTime(899));
+    expect(state()).toHaveAttribute("data-state", "waiting");
+    expect(calls).not.toContain("drawArrays");
+    act(() => void vi.advanceTimersByTime(1));
+    expect(state()).toHaveAttribute("data-state", "forging");
+    expect(calls).toContain("drawArrays");
+  });
+
+  it("never starts after the screen was left during the delay", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { unmount, calls } = mount(900);
+    unmount();
+    vi.advanceTimersByTime(2_000);
+    expect(calls).not.toContain("drawArrays");
+  });
+
+  it("shows no black canvas while it waits: only the plate's ground", () => {
+    const css = readFileSync("src/styles/base.css", "utf8");
+    expect(css).toMatch(
+      /\.damast-plate\[data-state="waiting"\] canvas \{\s*visibility: hidden;\s*\}/,
+    );
+  });
+});
+
 describe("Damast plate of a given height (author, 22.11: Session's plate is 360 px)", () => {
   // jsdom lays nothing out: the plate keeps its design width, 940 px, at a pixel ratio of 1.
   it("draws a lower cut of the same field on WebGL2, at the scale of its width", () => {

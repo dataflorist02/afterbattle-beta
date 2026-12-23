@@ -6,8 +6,12 @@ import {
   USUAL_PERCENT,
   heatAgainst,
   heatOf,
+  LIVE_SHARE,
   heatProps,
+  liveTemperature,
   steelState,
+  tempBar,
+  tempColor,
 } from "./ember";
 
 describe("temperature against the player's own average (spec 33 §2)", () => {
@@ -103,5 +107,59 @@ describe("the session card's state of steel (spec 36 B8)", () => {
     for (const change of [5, 14.99, 15, 29.99, 30, 80]) expect(word(change)).toBe("warmer");
     for (const change of [-4.99, 0, 4.99]) expect(word(change)).toBe("usual");
     for (const change of [-5, -15, -30, -80]) expect(word(change)).toBe("cooler");
+  });
+});
+
+describe("the live background's temperature (spec 38, 2B)", () => {
+  it("is 0 without data and as usual, never a hint of colour inside ±5%", () => {
+    expect(liveTemperature(null)).toBe(0);
+    for (const change of [0, 4.99, -4.99]) expect(liveTemperature(heatOf(change))).toBe(0);
+  });
+
+  it("starts at 0.2 on the ±5% boundary and is full from ±30%", () => {
+    expect(liveTemperature(heatOf(5))).toBeCloseTo(0.2);
+    expect(liveTemperature(heatOf(-5))).toBeCloseTo(-0.2);
+    expect(liveTemperature(heatOf(17.5))).toBeCloseTo(0.6);
+    expect(liveTemperature(heatOf(30))).toBe(1);
+    expect(liveTemperature(heatOf(-30))).toBe(-1);
+    expect(liveTemperature(heatOf(95))).toBe(1);
+  });
+
+  it("is calmer everywhere but on a running session, and still in History", () => {
+    expect(LIVE_SHARE).toEqual({ running: 1, ended: 0.6, screen: 0.8, none: 0 });
+    expect(liveTemperature(heatOf(30), "running")).toBe(1);
+    expect(liveTemperature(heatOf(-30), "ended")).toBeCloseTo(-0.6);
+    expect(liveTemperature(heatOf(30), "screen")).toBeCloseTo(0.8);
+    expect(Object.is(liveTemperature(heatOf(-30), "none"), 0)).toBe(true);
+  });
+});
+
+describe("one colour and one bar of temperature (spec 38, 2A)", () => {
+  it("is steel as usual and without a temperature", () => {
+    expect(tempColor(null)).toBe("var(--temp-steel)");
+    expect(tempColor(heatOf(3))).toBe("var(--temp-steel)");
+  });
+
+  it("mixes in oklab, more of the hot or cold end the farther from the average", () => {
+    expect(tempColor(heatOf(5))).toBe("color-mix(in oklab, var(--accent) 66%, var(--temp-warm))");
+    expect(tempColor(heatOf(30))).toBe("color-mix(in oklab, var(--accent) 100%, var(--temp-warm))");
+    expect(tempColor(heatOf(-5))).toBe(
+      "color-mix(in oklab, var(--temp-cold) 50%, var(--temp-steel))",
+    );
+    expect(tempColor(heatOf(-17.5))).toBe(
+      "color-mix(in oklab, var(--temp-cold) 75%, var(--temp-steel))",
+    );
+  });
+
+  it("draws a bar of steel whose end alone is hot or cold", () => {
+    expect(tempBar(null)).toBe(
+      "linear-gradient(90deg, var(--temp-steel-low), var(--temp-steel) 100%, var(--temp-steel))",
+    );
+    expect(tempBar(heatOf(30))).toBe(
+      `linear-gradient(90deg, var(--temp-steel-low), var(--temp-steel-mid) 22%, ${tempColor(heatOf(30))})`,
+    );
+    expect(tempBar(heatOf(-5))).toBe(
+      `linear-gradient(90deg, var(--temp-steel-low), var(--temp-steel-mid) 62%, ${tempColor(heatOf(-5))})`,
+    );
   });
 });

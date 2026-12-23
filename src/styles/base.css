@@ -32,7 +32,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-text);
-  font-size: var(--size-m);
+  font-size: var(--type-15);
   line-height: var(--leading-text);
   /* Spec 35 D1/D5: kerning on everywhere; no tracking added or removed (author, 25.11). */
   font-kerning: normal;
@@ -63,180 +63,10 @@ h2,
 h3 {
   margin: 0;
 }
-
-/* E5-maps-hd §6: the window's own title bar instead of the Windows frame. The whole bar except
-   the buttons drags the window; it stays on top while the page scrolls. */
-.titlebar {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  height: var(--titlebar-height);
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  user-select: none;
-}
-.titlebar-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 1 1 auto;
-  padding-left: var(--space-3);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-}
-/* The 16 px icon before the title; clicks pass to the title, which drags the window. */
-.titlebar-icon {
-  flex: none;
-  pointer-events: none;
-}
-.titlebar-controls {
-  display: flex;
-}
-.titlebar-button {
-  width: 46px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.titlebar-button:hover {
-  background: var(--control-bg-hover);
-  color: var(--text);
-}
-.titlebar-button:focus-visible {
-  outline-offset: -2px;
-}
-.titlebar-close:hover {
-  background: var(--titlebar-close-bg);
-  color: var(--titlebar-close-text);
-}
-
-.shell {
-  min-height: calc(100vh - var(--titlebar-height));
-  display: flex;
-  /* Spec 35 P13: a plain ground; glow only where it means temperature or the hot spot. */
-  background: var(--bg);
-}
-
-/* Desktop: the rail stays in the window; Settings always visible at its bottom; it scrolls on
-   its own only when the window is lower than its content (E5-flare-fix2). */
-.rail {
-  position: sticky;
-  top: var(--titlebar-height);
-  height: calc(100vh - var(--titlebar-height));
-  overflow-y: auto;
-  align-self: flex-start;
-  flex: 0 0 104px;
-  padding: var(--space-7) 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-6);
-  border-right: 1px solid var(--line);
-}
-/* Spec 29 §4: the app icon (inline SVG, colors from the tokens) instead of a letter. */
-.rail-logo {
-  width: 40px;
-  height: 40px;
-  display: flex;
-  margin-bottom: var(--space-4);
-}
-.rail-spacer {
-  flex-grow: 1;
-}
-.rail-link {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-2);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  min-width: 64px;
-  min-height: var(--target-min);
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-.rail-link:hover {
-  color: var(--text);
-}
-.rail-link[aria-current="page"] {
-  color: var(--text);
-}
-.rail-link[aria-disabled="true"] {
-  opacity: 0.45;
-  cursor: default;
-}
-.rail-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--control-bg);
-  border: 1px solid var(--card-border);
-}
-.rail-link[aria-current="page"] .rail-icon {
-  background: var(--accent-bg);
-  border-color: var(--accent-border);
-  color: var(--accent-soft);
-}
-/* Spec 33 §3: a still ember dot by Session while a session runs. */
-.rail-icon {
-  position: relative;
-}
-.rail-ember {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--ember-hot);
-  box-shadow: 0 0 10px var(--ember-glow);
-}
-
-.workspace {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-/* Spec 31 §2 (CLS 0): at least the window's height, so the footer starts below the window and
-   never jumps down when a screen's data replaces its loading state. */
-.page {
-  flex: 1 1 auto;
-  min-height: calc(100vh - var(--titlebar-height));
-  max-width: 1180px;
-  box-sizing: border-box;
-  padding: 36px var(--space-8) var(--space-8);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-7);
-}
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
 .page-title {
   font-family: var(--font-num);
   font-weight: 500;
-  font-size: var(--size-xl);
+  font-size: var(--type-44);
   line-height: var(--leading-label);
 }
 .muted {
@@ -247,7 +77,7 @@ h3 {
   color: var(--text-3);
 }
 .section-title {
-  font-size: var(--size-l);
+  font-size: var(--type-18);
   font-weight: 600;
 }
 .section {
@@ -271,13 +101,6 @@ h3 {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: var(--space-4);
 }
-.grid-wide {
-  grid-column: span 2;
-}
-.stack {
-  display: grid;
-  gap: var(--space-4);
-}
 
 .num {
   font-family: var(--font-num);
@@ -285,56 +108,17 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 /* Spec 35 D3: digits of one width wherever numbers stand in columns or change (count-up). */
-.table,
-.hrow-list,
-.battle-strip,
-.damast-strip,
-.damast-tiles,
-.overview-list,
-.overview-cells,
-.map-grid,
-.ref-legend {
+.table {
   font-variant-numeric: tabular-nums;
 }
-.hero-value {
-  font-size: var(--size-hero);
-  line-height: var(--leading-number);
-  color: var(--text-strong);
-  margin: var(--space-2) 0 0;
-}
-.hero-label,
-.hero-note {
-  margin: 0;
-  color: var(--text-soft);
-}
-.hero-note {
-  margin-top: var(--space-4);
-}
-.stat-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
 .stat-label {
-  font-size: var(--size-s);
+  font-size: var(--type-13);
   color: var(--text-2);
-}
-.stat-value {
-  font-size: 34px;
-}
-.stat-suffix {
-  font-size: var(--size-s);
-  color: var(--text-2);
-}
-.metric-value {
-  font-size: 44px;
-  line-height: var(--leading-number);
 }
 
 .button {
   font: inherit;
-  font-size: var(--size-s);
+  font-size: var(--type-15);
   font-weight: 500;
   /* Spec 35 P10: a text button; only the screen's one main action is filled (.button-primary). */
   color: var(--accent-link);
@@ -371,38 +155,6 @@ h3 {
 .table {
   overflow-x: auto;
 }
-.table-inner {
-  min-width: 640px;
-}
-.table-head,
-.table-row {
-  display: grid;
-  grid-template-columns:
-    minmax(72px, 100px) minmax(140px, 1.5fr) minmax(140px, 1.5fr) minmax(72px, 96px)
-    minmax(64px, 86px) minmax(48px, 60px);
-  gap: var(--space-3);
-  align-items: center;
-  /* Spec 35 D16: room on the right for the arrow of a row, the head aligned with it. */
-  padding: var(--space-2) var(--space-8) var(--space-2) var(--space-5);
-}
-.table-head {
-  font-size: var(--size-xs);
-  color: var(--text-3);
-}
-.table-row {
-  padding: var(--space-3) var(--space-5);
-  border-radius: var(--radius-row);
-  color: var(--text);
-  background: none;
-  border: none;
-  font: inherit;
-  text-align: left;
-  width: 100%;
-  cursor: pointer;
-}
-.table-row:hover {
-  background: var(--card-bg-hover);
-}
 .right {
   text-align: right;
 }
@@ -413,8 +165,7 @@ h3 {
   min-width: 0;
 }
 
-.vehicle-image,
-.map-image {
+.vehicle-image {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -424,19 +175,14 @@ h3 {
   background: var(--control-bg);
   overflow: hidden;
 }
-.vehicle-image img,
-.map-image img {
+.vehicle-image img {
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
-.vehicle-image[data-loaded="true"],
-.map-image[data-loaded="true"] {
+.vehicle-image[data-loaded="true"] {
   border-style: solid;
   border-color: var(--card-border);
-}
-.map-image {
-  background: var(--card-bg);
 }
 
 .state {
@@ -474,51 +220,6 @@ h3 {
   height: 100%;
   background: var(--accent);
 }
-/* Spec 33 §3: a goal's bar runs from steel to ember, warmer the closer the goal is. */
-.ember-track > div {
-  background: linear-gradient(
-    in oklch 90deg,
-    var(--steel-line),
-    color-mix(in oklch, var(--ember-hot) calc(var(--progress, 0) * 100%), var(--steel-line))
-  );
-}
-
-.split {
-  display: flex;
-  gap: var(--space-6);
-  align-items: flex-start;
-}
-/* Spec 35 D17: the tank combobox above the list of tanks, in one column. */
-.side-column {
-  flex: 0 0 260px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: 36px 0 0 var(--space-6);
-}
-.side-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.side-item {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-row);
-  background: none;
-  border: 1px solid transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  min-height: var(--target-min);
-  cursor: pointer;
-}
-.side-item[aria-current="true"] {
-  border-color: var(--accent-border);
-  background: var(--accent-bg);
-}
 
 .teams {
   display: grid;
@@ -526,31 +227,11 @@ h3 {
   gap: var(--space-3) var(--space-4);
   align-items: center;
 }
-.team-bar {
-  display: flex;
-  height: 10px;
-  border-radius: 5px;
-  overflow: hidden;
-  background: var(--track);
-}
-.team-own {
-  background: var(--accent);
-}
-.team-enemy {
-  background: var(--team-enemy);
-}
-
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: end;
-}
 label.field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  font-size: var(--size-s);
+  font-size: var(--type-13);
   color: var(--text-2);
 }
 /* Spec 35 D17: the tank filter, a field with a list under it. */
@@ -592,9 +273,9 @@ label.field {
   list-style: none;
   max-height: 320px;
   overflow-y: auto;
-  background: var(--surface);
-  border: 1px solid var(--control-border);
+  background: var(--popup);
   border-radius: var(--radius-small);
+  box-shadow: 0 24px 60px var(--popup-shadow);
 }
 .combobox-list[data-side="above"] {
   top: auto;
@@ -605,10 +286,15 @@ label.field {
 .combobox-empty {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-in-small);
-  font-size: var(--size-s);
+  font-size: var(--type-13);
   line-height: var(--leading-label);
 }
 .combobox-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--target-min);
   cursor: pointer;
   color: var(--text);
 }
@@ -619,7 +305,8 @@ label.field {
 .combobox-option[data-chosen="true"] {
   color: var(--accent-link);
 }
-.combobox-empty {
+.combobox-empty,
+.combobox-note {
   color: var(--text-2);
 }
 select,
@@ -656,22 +343,6 @@ input[type="number"] {
   justify-content: flex-end;
 }
 
-.app-footer {
-  padding: var(--space-3) var(--space-8);
-  font-size: var(--size-xs);
-  color: var(--text-3);
-  border-top: 1px solid var(--line);
-}
-
-.progress {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-.progress .track {
-  flex: 1 1 auto;
-}
-
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -698,7 +369,7 @@ input[type="number"] {
 }
 .segment {
   font: inherit;
-  font-size: var(--size-s);
+  font-size: var(--type-13);
   font-weight: 500;
   color: var(--text-2);
   background: none;
@@ -755,28 +426,28 @@ input[type="number"] {
   min-width: 0;
 }
 .funnel-value {
-  font-size: 44px;
+  font-size: var(--type-44);
   line-height: var(--leading-number);
   color: var(--text-strong);
 }
 .funnel-label {
-  font-size: var(--size-s);
+  font-size: var(--type-13);
   color: var(--text-2);
 }
 .funnel-rate {
   align-self: center;
   text-align: center;
-  font-size: var(--size-s);
+  font-size: var(--type-13);
   color: var(--accent-soft);
   white-space: nowrap;
 }
 .funnel-rate .subtle {
-  font-size: var(--size-xs);
+  font-size: var(--type-13);
 }
 .conversion-facts,
 .conversion-coverage {
   margin: 0;
-  font-size: var(--size-s);
+  font-size: var(--type-13);
 }
 .how-list,
 .how-reasons {
@@ -799,7 +470,7 @@ input[type="number"] {
 }
 .how-reasons {
   padding-left: var(--space-4);
-  font-size: var(--size-s);
+  font-size: var(--type-13);
   color: var(--text-2);
 }
 
@@ -839,7 +510,7 @@ input[type="number"] {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-5);
-  font-size: var(--size-s);
+  font-size: var(--type-13);
   color: var(--text-2);
 }
 .pace-legend li {
@@ -849,55 +520,12 @@ input[type="number"] {
 }
 .pace-legend .num {
   color: var(--text);
-  font-size: var(--size-m);
+  font-size: var(--type-15);
 }
 .pace-swatch {
   width: 12px;
   height: 12px;
   border-radius: 3px;
-}
-
-.insight-list {
-  display: grid;
-  gap: var(--space-3);
-}
-
-/* Damage chart (mockup Czolgi.dc.html): value axis and the player's average, dashed. Author,
-   22.11: the average is named in a legend above the chart (a sample of the dashed line and the
-   text); the chart is read with the pointer or the keyboard in a tip inside the plot. */
-.chart-figure {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.chart-legend {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--size-xs);
-  color: var(--text-2);
-}
-.chart-legend-sample {
-  width: 28px;
-  height: 8px;
-  flex: none;
-}
-.chart-legend-dash,
-.chart-average line {
-  stroke: var(--text-3);
-  stroke-width: 1.5;
-  stroke-dasharray: 5 6;
-}
-.chart-plot {
-  position: relative;
-  border-radius: var(--radius-small);
-  /* Spec 35 D4: the drawing's proportion (DamageChart WIDTH × HEIGHT) from the first frame. */
-  aspect-ratio: 640 / 200;
-}
-.chart-plot:focus-visible {
-  outline: 2px solid var(--accent-link);
-  outline-offset: 4px;
 }
 .chart {
   width: 100%;
@@ -907,95 +535,8 @@ input[type="number"] {
 .chart text {
   fill: var(--text-3);
   font-family: var(--font-text);
-  font-size: 13px;
+  font-size: var(--type-13);
 }
-.chart-tick line {
-  stroke: var(--line);
-}
-.chart-cursor {
-  stroke: var(--text-3);
-  stroke-width: 1;
-}
-.chart-point {
-  fill: var(--accent-link);
-  stroke: var(--bg);
-  stroke-width: 2;
-}
-.chart-tip {
-  position: absolute;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-small);
-  border: 1px solid var(--line);
-  background: var(--bg-deep);
-  box-shadow: 0 6px 20px var(--text-shadow);
-  font-size: var(--size-xs);
-  line-height: var(--leading-label);
-  color: var(--text-body);
-  white-space: nowrap;
-  pointer-events: none;
-}
-.chart-tip-head {
-  color: var(--text-strong);
-  font-weight: 600;
-}
-.chart-tip-in {
-  animation: popup-in var(--motion-fast) var(--ease-out) both;
-}
-.chart-line {
-  fill: none;
-  stroke: var(--accent-link);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-/* Spec 33 §3: above the own average the line glows ember, below it stays steel. */
-.chart-heat-warm {
-  stop-color: var(--ember-hot);
-}
-.chart-heat-steel {
-  stop-color: var(--steel-line);
-}
-/* Spec 33 §3: the temperature of a tank in the list (last 10 battles against its average). */
-/* Spec 35 D4: the place of the dot, kept also before the temperatures arrive. */
-.tank-dot-slot {
-  flex: none;
-  display: inline-flex;
-  width: 8px;
-  height: 8px;
-}
-.tank-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-.chart-dot {
-  fill: var(--accent-link);
-}
-
-/* Clickable rows (E5-ui §6): no text selection, pointer, visible keyboard focus. */
-.table-row,
-.side-item {
-  user-select: none;
-  cursor: pointer;
-}
-.table-row:focus-visible,
-.side-item:focus-visible {
-  outline: 2px solid var(--accent-link);
-  outline-offset: -2px;
-  background: var(--card-bg-hover);
-}
-.table-no-tank .table-head,
-.table-no-tank .table-row {
-  grid-template-columns:
-    minmax(72px, 100px) minmax(160px, 2fr) minmax(72px, 96px) minmax(64px, 86px)
-    minmax(48px, 60px);
-}
-
 /* Names never wrap (E5-ui §2): one line, ellipsis, the full name in the title. */
 .truncate {
   display: block;
@@ -1004,311 +545,7 @@ input[type="number"] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nowrap {
-  white-space: nowrap;
-}
-.side-item .cell {
-  flex: 1 1 auto;
-}
-
-/* Responsive grid (E5-ui §1). Up to 1440 px one column as before; wider screens get up to
-   1840 px, centred next to the rail, and two-column layouts. Spacing tokens are unchanged. */
-.page {
-  width: 100%;
-  min-width: 0;
-}
-.session-layout,
-.session-main,
-.session-side,
-.tank-layout,
-.tank-main,
-.tank-side,
-.battle-layout {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-7);
-  min-width: 0;
-}
-.session-hero-row {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-}
-.session-extra {
-  display: grid;
-  gap: var(--space-4);
-  align-items: start;
-}
-.sparkline {
-  display: block;
-  width: 100%;
-  height: 72px;
-  margin-top: var(--space-5);
-}
-.spark-bar {
-  fill: var(--accent-link);
-}
-.spark-below {
-  fill: var(--accent-bg);
-  stroke: var(--accent-border);
-}
-.spark-average {
-  stroke: var(--text-2);
-  stroke-width: 1.5;
-  stroke-dasharray: 5 6;
-  vector-effect: non-scaling-stroke;
-}
-.col-extra {
-  display: none;
-}
-@media (max-width: 760px) {
-  .session-hero-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.tank-main .grid {
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-}
-@media (min-width: 1441px) {
-  .battle-layout > .grid {
-    grid-template-columns: minmax(0, 1.3fr) minmax(260px, 1fr);
-    align-items: start;
-  }
-  .battle-layout .grid-wide {
-    grid-column: auto;
-  }
-  .page {
-    max-width: 1840px;
-    margin-inline: auto;
-  }
-  .session-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(660px, 1.1fr);
-    align-items: start;
-  }
-  .session-extra {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
-  }
-  .battle-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-  .col-extra {
-    display: block;
-  }
-  .table-extended .table-head,
-  .table-extended .table-row {
-    grid-template-columns:
-      minmax(72px, 100px) minmax(140px, 1.5fr) minmax(140px, 1.5fr) minmax(72px, 96px)
-      minmax(64px, 86px) minmax(64px, 96px) minmax(72px, 110px) minmax(48px, 60px);
-  }
-}
 @media (min-width: 1920px) {
-  .tank-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    align-items: start;
-  }
-}
-
-/* Battle header over the map image (mockup Bitwa.dc.html), the full width of the page. */
-.battle-hero {
-  --battle-hero-shade: linear-gradient(
-    90deg,
-    var(--battle-shade-strong) 0%,
-    var(--battle-shade-mid) 45%,
-    var(--battle-shade-weak) 100%
-  );
-  position: relative;
-  min-height: 180px;
-  border-radius: var(--radius-card);
-  overflow: hidden;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-7) 32px;
-  border: 1px dashed var(--placeholder-border);
-  background:
-    var(--battle-hero-shade),
-    linear-gradient(
-      135deg,
-      var(--map-placeholder-1),
-      var(--map-placeholder-2) 55%,
-      var(--map-placeholder-3)
-    );
-  background-size: cover;
-  background-position: center;
-}
-.battle-hero[data-loaded="true"] {
-  border-style: solid;
-  border-color: var(--card-border);
-}
-.battle-hero .muted {
-  color: var(--text-soft);
-}
-.battle-hero-source {
-  font-size: var(--size-xs);
-  color: var(--text-soft);
-}
-
-/* ===== E5-flare: map-led direction (docs/design/flare) ===== */
-.map-backdrop {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  --map-shade: linear-gradient(
-    90deg,
-    var(--battle-shade-strong) 0%,
-    var(--battle-shade-mid) 45%,
-    var(--battle-shade-weak) 100%
-  );
-}
-.map-backdrop-picture {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  background-image: var(--map-picture, linear-gradient(140deg, var(--ph-a), var(--ph-b)));
-  background-size: cover;
-  background-position: center;
-  transition: transform var(--motion-hover) var(--ease-out);
-}
-/* E5-maps-hd: a picture too small for its box is never stretched beyond 1.25×. The box gets a
-   blurred copy as atmosphere; the picture itself sits on the right at its own scale, fading
-   into the background towards the left. */
-.map-backdrop[data-fit="soft"] .map-backdrop-picture {
-  filter: blur(18px) saturate(0.8) brightness(0.75);
-  transform: scale(1.08);
-}
-/* Spec 29 §1: a picture that arrives after the tile is drawn fades in; the tile keeps its size. */
-@keyframes picture-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-.map-backdrop[data-loaded="true"] .map-backdrop-picture,
-.map-backdrop[data-loaded="true"] .map-backdrop-sharp {
-  animation: picture-in var(--motion-base) var(--ease-out) both;
-}
-.map-backdrop-sharp {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: -2;
-  width: min(100%, var(--map-picture-width, 100%));
-  background-image: var(--map-picture);
-  background-size: var(--map-picture-width, 100%) auto;
-  background-position: right center;
-  background-repeat: no-repeat;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, var(--mask-solid) 45%);
-  mask-image: linear-gradient(90deg, transparent 0%, var(--mask-solid) 45%);
-  pointer-events: none;
-}
-.map-backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  /* Żar (spec 33): the temperature glow of a card of numbers lies over the shade. */
-  background: var(--ember-tint, linear-gradient(transparent, transparent)), var(--map-shade);
-  pointer-events: none;
-}
-.map-ph-0 {
-  --ph-a: var(--map-ph-0a);
-  --ph-b: var(--map-ph-0b);
-}
-.map-ph-1 {
-  --ph-a: var(--map-ph-1a);
-  --ph-b: var(--map-ph-1b);
-}
-.map-ph-2 {
-  --ph-a: var(--map-ph-2a);
-  --ph-b: var(--map-ph-2b);
-}
-.map-ph-3 {
-  --ph-a: var(--map-ph-3a);
-  --ph-b: var(--map-ph-3b);
-}
-.map-ph-4 {
-  --ph-a: var(--map-ph-4a);
-  --ph-b: var(--map-ph-4b);
-}
-.map-ph-5 {
-  --ph-a: var(--map-ph-5a);
-  --ph-b: var(--map-ph-5b);
-}
-
-.flare-hero {
-  --map-shade: linear-gradient(
-    90deg,
-    var(--battle-shade-strong) 0%,
-    var(--battle-shade-mid) 45%,
-    var(--hero-shade-right) 100%
-  );
-  text-shadow: 0 1px 10px var(--text-shadow);
-  border-radius: var(--radius-card);
-  border: 1px solid var(--card-border);
-  min-height: 340px;
-  padding: var(--space-8) 56px 32px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: var(--space-6);
-}
-.flare-hero-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: 820px;
-}
-.flare-hero-meta p,
-.flare-hero-notes p {
-  margin: 0;
-  color: var(--text-soft);
-}
-.flare-headline {
-  font-family: var(--font-num);
-  font-weight: 500;
-  font-size: 60px;
-  line-height: var(--leading-number);
-  color: var(--text);
-}
-.flare-accent {
-  color: var(--accent-soft);
-}
-.flare-figures {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: last baseline;
-  gap: var(--space-8);
-}
-.flare-hero-action {
-  margin-left: auto;
-}
-.flare-hero-notes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--size-s);
-}
-.figure {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.figure-value {
-  position: relative;
-  display: inline-block;
-  font-size: 46px;
-  line-height: var(--leading-number);
-  font-variant-numeric: tabular-nums;
 }
 /* Spec 29 §6: a number that changed carries its direction color as an overlay of the same text
    for 1 s, then the overlay fades (opacity only); the text color itself never animates. */
@@ -1333,537 +570,14 @@ input[type="number"] {
     opacity: 0;
   }
 }
-.figure-main .figure-value {
-  font-size: 68px;
-  color: var(--text-strong);
-}
-.figure-label {
-  font-size: var(--size-s);
-  color: var(--text-soft);
-}
 
-.battle-strip {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 var(--space-2);
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 150px;
-  gap: var(--space-3);
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-}
-.strip-item {
-  scroll-snap-align: start;
-}
-.tile {
-  --map-shade: linear-gradient(
-    180deg,
-    var(--tile-shade-top) 0%,
-    var(--tile-shade-top) 35%,
-    var(--tile-shade-bottom) 100%
-  );
-  width: 100%;
-  min-height: 220px;
-  padding: var(--space-4);
-  border-radius: var(--radius-tile);
-  border: 1px solid var(--tile-border);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: stretch;
-  text-align: left;
-  font: inherit;
-  color: var(--text);
-  background: none;
-  cursor: pointer;
-  user-select: none;
-}
-.tile:hover {
-  border-color: var(--tile-border-hover);
-}
-.tile:hover .map-backdrop-picture {
-  transform: scale(1.03);
-}
-.tile-result {
-  font-size: var(--size-xs);
-  font-weight: 600;
-  text-shadow: 0 1px 6px var(--text-shadow);
-}
-.tile-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  text-shadow: 0 1px 8px var(--text-shadow);
-}
-.tile-damage {
-  font-size: 30px;
-  line-height: var(--leading-number);
-}
-.tile-line {
-  font-size: 12px;
-  color: var(--text-body);
-}
-.tile-tank {
-  color: var(--text-soft);
-}
-.tile-loss .map-backdrop-picture {
-  filter: saturate(0.35) brightness(0.72);
-}
-.tile-loss .tile-result {
-  color: var(--text-2);
-  font-weight: 500;
-}
-
-.moments {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: var(--space-4);
-}
-.moment {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-6);
-  font: inherit;
-  color: inherit;
-  text-align: left;
-}
-button.moment {
-  cursor: pointer;
-}
-.moment-map {
-  --map-shade: linear-gradient(90deg, var(--battle-shade-strong) 40%, var(--battle-shade-mid));
-}
-.moment-label {
-  font-size: var(--size-s);
-  color: var(--text-2);
-}
-.moment-value {
-  font-size: 38px;
-  line-height: var(--leading-number);
-}
-.moment-caption {
-  font-size: var(--size-s);
-  color: var(--text-soft);
-}
-
-.tank-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-7);
-}
-.tank-figures {
-  /* Spec 35 D7: the labels of the figures on one baseline. */
-  align-items: last baseline;
-  margin-left: auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 36px;
-}
-.tank-figures .figure-value {
-  font-size: 44px;
-}
-.tank-figures .figure-label {
-  color: var(--text-2);
-  font-size: var(--size-xs);
-}
-.map-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: var(--space-4);
-}
-.map-tile {
-  --map-shade: linear-gradient(
-    180deg,
-    var(--tile-shade-top) 0%,
-    var(--tile-shade-top) 30%,
-    var(--tile-shade-bottom) 100%
-  );
-  width: 100%;
-  min-height: 190px;
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-tile);
-  border: 1px solid var(--tile-border);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: stretch;
-  gap: var(--space-1);
-  text-align: left;
-  font: inherit;
-  color: var(--text);
-  background: none;
-  cursor: pointer;
-  user-select: none;
-  text-shadow: 0 1px 8px var(--text-shadow);
-}
-.map-tile:hover {
-  border-color: var(--tile-border-hover);
-}
-.map-tile:hover .map-backdrop-picture {
-  transform: scale(1.03);
-}
-.map-tag {
-  position: absolute;
-  left: 18px;
-  top: 16px;
-  font-size: var(--size-xs);
-  font-weight: 600;
-  color: var(--text-soft);
-}
-.map-tag-best {
-  color: var(--accent-soft);
-}
-.map-tile-name {
-  font-size: 16px;
-  font-weight: 600;
-}
-.map-tile-damage .num {
-  font-size: 36px;
-  line-height: var(--leading-number);
-}
-.map-tile-unit,
-.map-tile-meta {
-  font-size: var(--size-xs);
-  color: var(--text-body);
-}
-.map-tile-bar {
-  display: block;
-  height: 4px;
-  margin-top: var(--space-1);
-  border-radius: 3px;
-  background: var(--track);
-  overflow: hidden;
-}
-/* Spec 36 B7: the bars are steel on every tile; the one hot spot is the best map's number. */
-.map-tile-fill {
-  display: block;
-  height: 100%;
-  background: var(--steel-line);
-}
-
-.battle-flare-hero {
-  min-height: 440px;
-  padding: var(--space-7) 56px 36px;
-  justify-content: space-between;
-}
-.battle-hero-top {
-  display: flex;
-}
-.battle-hero-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 48px;
-}
-.battle-hero-meta {
-  margin: 0;
-  color: var(--text-soft);
-}
-.battle-headline {
-  font-weight: 600;
-  font-size: 76px;
-  line-height: var(--leading-number);
-}
-.battle-hero-tank {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--text-body);
-}
-.battle-hero-damage {
-  margin-left: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  text-align: right;
-}
-.battle-damage-value {
-  position: relative;
-  isolation: isolate;
-  font-size: 132px;
-  line-height: var(--leading-number);
-  color: var(--text-strong);
-}
-/* Spec 33 §3: the result as the hot spot when it is the best battle of its session. */
-.battle-hero-damage.ember-hot {
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-row);
-}
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-6) var(--space-5);
-}
-.stat-grid .figure-value {
-  font-size: 42px;
-}
-.stat-grid .figure-label {
-  color: var(--text-2);
-  font-size: var(--size-xs);
-}
-.map-record {
-  --map-shade: linear-gradient(90deg, var(--battle-shade-strong) 35%, var(--battle-shade-mid));
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 36px;
-}
-.map-record-title {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 240px;
-}
-.map-record .figure-value {
-  font-size: 40px;
-}
-
-.history-rows {
-  gap: var(--space-2);
-}
-.hrow-head,
-.hrow {
-  display: grid;
-  grid-template-columns:
-    minmax(80px, 110px) minmax(160px, 1.3fr) minmax(120px, 1fr) minmax(80px, 110px)
-    minmax(64px, 90px) minmax(88px, 100px) minmax(56px, 70px);
-  gap: var(--space-4);
-  align-items: center;
-}
-.hrow-head {
-  padding: 0 calc(var(--space-6) + 1px);
-  font-size: var(--size-xs);
-  color: var(--text-3);
-}
-.day-header {
-  margin: var(--space-2) 0 0;
-  font-size: var(--size-s);
-  font-weight: 600;
-  color: var(--text-soft);
-}
-.hrow-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.hrow {
-  text-shadow: 0 1px 6px var(--text-shadow);
-  --map-shade: linear-gradient(
-    90deg,
-    var(--row-bg) 0%,
-    var(--row-bg) 52%,
-    var(--row-bg-fade) 78%,
-    var(--row-bg-clear) 100%
-  );
-  width: 100%;
-  min-height: 64px;
-  padding: 0 var(--space-8) 0 var(--space-6);
-  border-radius: var(--radius-row);
-  border: 1px solid var(--line);
-  font: inherit;
-  color: var(--text);
-  text-align: left;
-  background: none;
-  cursor: pointer;
-  user-select: none;
-}
-.hrow:hover {
-  border-color: var(--tile-border-hover);
-}
-.hrow:focus-visible {
-  outline: 2px solid var(--accent-link);
-  outline-offset: -2px;
-}
-.hrow-loss {
-  opacity: 0.82;
-}
-.hrow-result {
-  font-weight: 600;
-}
-.hrow-result.subtle {
-  font-weight: 400;
-}
-.hrow-map,
-.hrow-assist,
-.hrow-survival,
-.hrow-time {
-  color: var(--text-body);
-}
-.hrow-damage {
-  font-size: 26px;
-}
-.hrow-assist {
-  font-size: 22px;
-}
-/* The thermogram of History: one cell per recent session, oldest on the left. */
-.thermogram-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.thermogram {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.thermogram-cell {
-  height: 26px;
-  border-radius: 4px;
-}
-.thermogram-cell:not([data-temp]) {
-  opacity: 0.4;
-}
-.thermogram-ends {
-  display: flex;
-  justify-content: space-between;
-  margin: 0;
-  font-size: var(--size-xs);
-  color: var(--text-2);
-}
-/* A history row's temperature against the own average on its tank. */
-.hrow-temp {
-  position: absolute;
-  left: var(--space-2);
-  top: var(--space-3);
-  bottom: var(--space-3);
-  width: 4px;
-  border-radius: 2px;
-}
-@media (min-width: 1441px) {
-  .hrow-head,
-  .hrow {
-    grid-template-columns:
-      minmax(80px, 110px) minmax(160px, 1.3fr) minmax(120px, 1fr) minmax(80px, 110px)
-      minmax(64px, 90px) minmax(64px, 90px) minmax(88px, 100px) minmax(56px, 70px);
-  }
-}
-.goal-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-/* ===== Settings (spec 31 §4): groups in the order of use, a list of links to them, and per
-   option a label, one sentence, its state and its control. ===== */
-.settings-layout {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-.settings-nav {
-  position: sticky;
-  top: var(--titlebar-height);
-  z-index: 2;
-  padding: var(--space-2) 0;
-  background: var(--bg);
-}
-.settings-nav ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.settings-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-small);
-  color: var(--text-2);
-  text-decoration: none;
-}
-.settings-nav a:hover {
-  color: var(--text);
-  background: var(--control-bg-hover);
-}
-/* The group in view (IntersectionObserver in SettingsPage). */
-.settings-nav a[aria-current="true"] {
-  color: var(--text);
-  background: var(--control-bg);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-.settings-groups {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  min-width: 0;
-}
-.settings-group {
-  scroll-margin-top: calc(var(--titlebar-height) + 64px);
-}
-@media (min-width: 1100px) {
-  .settings-layout {
-    display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
-    align-items: start;
-  }
-  .settings-nav {
-    top: calc(var(--titlebar-height) + var(--space-4));
-    background: transparent;
-  }
-  .settings-nav ul {
-    flex-direction: column;
-  }
-  .settings-group {
-    scroll-margin-top: calc(var(--titlebar-height) + var(--space-4));
-  }
-}
-.setting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-6);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--card-border);
-}
-.settings-group > h2 + .setting {
-  padding-top: 0;
-  border-top: 0;
-}
-.setting-text {
-  display: flex;
-  flex: 1 1 320px;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-.setting-label {
-  color: var(--text);
-  font-weight: 600;
-}
-.setting-desc,
-.setting-state {
-  margin: 0;
-  color: var(--text-2);
-}
-.setting-state {
-  font-size: var(--size-s);
-}
 /* Spec 36 A1, A2: what Diagnostics measured; a label, then numbers with their short labels. */
 .diagnostic-lines {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin-top: var(--gap-s);
-  font-size: var(--size-s);
+  padding-bottom: 16px;
+  font-size: var(--type-13);
 }
 .diagnostic-line {
   display: flex;
@@ -1875,43 +589,6 @@ button.moment {
 .diagnostic-label {
   flex: 0 0 11em;
   color: var(--text);
-}
-.setting-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding-left: 1.2em;
-}
-.setting-control {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-/* Deleting all data: only the button warns, in the warning colour (RC-Ustawienia). */
-.button-danger {
-  color: var(--danger);
-  border-color: var(--danger);
-}
-.setting-saved {
-  position: relative;
-  width: fit-content;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-small);
-  margin: 0;
-  color: var(--accent-link);
-  font-size: var(--size-s);
-  transition: opacity var(--motion-hover) var(--ease-out);
-}
-.setting-saved[data-shown="false"] {
-  opacity: 0;
-}
-/* Spec 33 §4: a "?" next to a title or a number leads to its entry of "Jak to działa". */
-.title-with-help {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
 }
 .help-link {
   position: relative;
@@ -1943,501 +620,30 @@ button.moment {
   color: var(--text);
   border-color: var(--steel-line);
 }
-.title-with-help .help-link {
-  margin-left: 0;
-}
-/* "Jak to działa" (spec 33 §4): short entries under "O aplikacji", opened by a click. */
-.how {
-  display: flex;
-  flex-direction: column;
-}
-.how-title {
-  margin: var(--space-4) 0 var(--space-2);
-  font-size: var(--size-m);
-  font-weight: 600;
-}
-.how-entry {
-  border-top: 1px solid var(--line);
-  scroll-margin-top: calc(var(--titlebar-height) + var(--space-6));
-}
-.how-heading {
-  margin: 0;
-  font-size: var(--size-m);
-  font-weight: 500;
-}
-.how-toggle {
-  width: 100%;
-  min-height: var(--target-min);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-2) 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.how-sign {
-  color: var(--text-2);
-}
-.how-body {
-  max-width: 720px;
-  color: var(--text-soft);
-  font-size: var(--size-s);
-  /* Spec 35 D18: opens and closes like the summary's rest, and can turn back half-way. */
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--motion-enter) var(--ease-out);
-}
-.how-body[data-open="true"] {
-  grid-template-rows: 1fr;
-}
-.how-body-inner {
-  min-height: 0;
-  overflow: hidden;
-  padding: 0 0 var(--space-3);
-}
-.how-body p {
-  margin: 0 0 var(--space-2);
-}
-/* A switch: the accent fill fades in (opacity), the knob slides (transform). */
-.switch {
-  appearance: none;
-  position: relative;
-  flex: none;
-  width: 44px;
-  height: 24px;
-  margin: 0;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  background: var(--control-bg);
-  cursor: pointer;
-}
-.switch::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  background: var(--accent);
-  opacity: 0;
-  transition: opacity var(--motion-hover) var(--ease-out);
-}
-.switch::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--text);
-  transition: transform var(--motion-hover) var(--ease-out);
-}
-.switch:checked::before {
-  opacity: 1;
-}
-.switch:checked::after {
-  transform: translateX(20px);
-}
-
-/* ===== A-1 on the Tank screen (spec 32 §3): the population's p25–p75, median and p90 on a
-   track, the player's median as a dot; static (no transition, no animation). ===== */
-.ref-rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-/* RC-Czolg: name and numbers | bar | percentile, one line per metric. */
-.ref-row {
-  display: grid;
-  grid-template-columns: minmax(180px, 1.3fr) minmax(160px, 2.4fr) minmax(96px, auto);
-  align-items: center;
-  column-gap: var(--space-6);
-}
-.ref-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.ref-label {
-  color: var(--text);
-  font-weight: 500;
-}
-.ref-values {
-  color: var(--text-2);
-  font-size: var(--size-s);
-}
-.ref-percentile,
-.ref-side {
-  justify-self: end;
-  white-space: nowrap;
-  text-align: right;
-}
-.ref-percentile-value {
-  font-family: var(--font-num);
-  font-weight: 300;
-  font-size: 30px;
-  line-height: var(--leading-number);
-  color: var(--text);
-}
-.ref-percentile-unit {
-  font-size: var(--size-xs);
-  color: var(--text-2);
-}
-.ref-side {
-  font-size: var(--size-s);
-}
-.ref-track {
-  position: relative;
-  height: 12px;
-  border-radius: 6px;
-  background: var(--control-bg);
-}
-.ref-range {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  border-radius: 4px;
-  background: var(--control-border);
-}
-.ref-median,
-.ref-p90 {
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--text);
-}
-.ref-p90 {
-  background: var(--text-2);
-}
-.ref-own {
-  position: absolute;
-  top: 50%;
-  width: 12px;
-  height: 12px;
-  transform: translate(-50%, -50%);
-  border: 2px solid var(--card-bg);
-  border-radius: 50%;
-  background: var(--accent);
-}
-.ref-num {
-  border-radius: 4px;
-  cursor: help;
-}
-.ref-num.is-active {
-  color: var(--text);
-}
-.ref-range.is-active,
-.ref-median.is-active,
-.ref-p90.is-active,
-.ref-own.is-active {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* ===== Overview (spec 32 §4, makieta RC-Przeglad): the last session on the whole width, then
-   two rows of two blocks of equal height (no holes); numbers never break inside. ===== */
-.overview-grid {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-l);
-}
-.overview-row {
-  display: grid;
-  gap: var(--space-6);
-  align-items: stretch;
-}
-@media (min-width: 1100px) {
-  .overview-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .overview-row-wide {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  }
-}
-.overview-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.overview-block p {
-  margin: 0;
-}
-.overview-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--gap-m);
-}
-.overview-head .section-title {
-  margin: 0;
-}
-.overview-note {
-  font-size: var(--size-s);
-}
-.overview-big {
-  font-family: var(--font-num);
-  font-weight: 300;
-  font-size: 34px;
-  line-height: var(--leading-number);
-  color: var(--text);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-/* The last session: the Session card's plate of steel, smaller and calmer (spec 36 B8). */
-.overview-session {
-  min-height: 0;
-  padding: var(--space-6) var(--space-7);
-  gap: var(--gap-m);
-}
-.overview-session-figures {
-  /* The wins carry a line of context under their label: the numbers share a line, not the
-     last lines. */
-  align-items: baseline;
-  gap: var(--gap-m) var(--space-7);
-}
-.overview-session-figures .overview-best {
-  align-self: flex-end;
-}
-.overview-session .figure-value {
-  white-space: nowrap;
-}
-.overview-session .figure-main .figure-value {
-  font-size: 56px;
-}
-/* Spec 33 §3: the session's best battle at the end of the card, the screen's hot spot. E14
-   polish: a small block, label / damage / map on the left; the body aligns its bottom with the
-   line of the figures' labels. */
-.overview-best {
-  margin: 0 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 12px 16px;
-  border-radius: var(--radius-row);
-  text-align: left;
-}
-.overview-best-label {
-  font-size: 13px;
-  line-height: var(--leading-label);
-  color: var(--text-2);
-}
-.overview-best-value {
-  font-size: 36px;
-  line-height: var(--leading-number);
-  color: var(--text-strong);
-  font-variant-numeric: tabular-nums;
-}
-.overview-best-map {
-  font-size: 13px;
-  line-height: var(--leading-label);
-  color: var(--text-soft);
-}
-/* On the plate every text is one of the two colours its contrast test counts with. */
-.steel-card .overview-best-label {
-  color: var(--text-soft);
-}
-
-/* Trends: three columns, each with a small line chart. */
-.overview-trends {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-5);
-}
-.overview-trend {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-.overview-trend-label {
-  color: var(--text-2);
-  font-size: var(--size-s);
-}
-.overview-trend-note {
-  color: var(--text-2);
-  font-size: var(--size-xs);
-}
-.overview-spark {
-  width: 100%;
-  height: 36px;
-  margin-top: var(--space-2);
-}
-.overview-spark polyline {
-  stroke: var(--accent-link);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-/* Goals: the count and a bar per goal. */
-.overview-goals-count {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-.overview-goal {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--size-s);
-}
-.overview-goal-bar {
-  display: block;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--track);
-  overflow: hidden;
-}
-.overview-goal-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--accent);
-}
-
-/* Tanks: the best three by percentile, the most played in one line. */
-.overview-tank {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-}
-.overview-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.overview-link {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.overview-link:hover {
-  background: var(--control-bg-hover);
-}
-.overview-link .muted {
-  font-size: var(--size-s);
-}
-.overview-percentile {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-
-/* A-1 grid: four columns; a collecting cell spans two and the last tile fills its row, so
-   there are no holes (the spans are set by the page). */
-.overview-cells {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-flow: dense;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.overview-cell {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: 84px;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-small);
-  background: var(--card-bg);
-}
-.overview-cell-name {
-  color: var(--text-2);
-  font-size: var(--size-s);
-}
-.overview-cell-progress {
-  border-style: dashed;
-  border-color: var(--placeholder-border);
-  font-size: var(--size-s);
-  color: var(--text-body);
-}
 
 /* ===== Motion (E5-flare §7a): only transform and opacity move, nothing loops. ===== */
 .button,
-.segment,
-.table-row,
-.side-item,
-.tile,
-.map-tile,
-.hrow,
-.damast-tile,
-button.moment,
-.recap-more,
-.overview-link {
+.segment {
   position: relative;
   transition: transform var(--motion-fast) var(--ease-out);
 }
 /* Spec 31 §2: a press shows at once (no transition on the way in, under 100 ms), the release
    eases back in the fast time. */
 .button:active,
-.segment:active,
-.tile:active,
-.map-tile:active,
-.hrow:active,
-.damast-tile:active,
-button.moment:active,
-.recap-more:active,
-.overview-link:active {
+.segment:active {
   transform: scale(0.98);
   transition-duration: var(--motion-instant);
-}
-.table-row:active,
-.side-item:active {
-  background: var(--control-bg-hover);
 }
 .rail-link:active .rail-icon {
   transform: scale(0.98);
 }
 /* Focus ring: fades in, disappears at once (the transition exists only while focused). */
 .button:focus-visible,
-.segment:focus-visible,
-.table-row:focus-visible,
-.side-item:focus-visible,
-.tile:focus-visible,
-.map-tile:focus-visible,
-.hrow:focus-visible,
-.damast-tile:focus-visible,
-button.moment:focus-visible {
+.segment:focus-visible {
   outline: none;
 }
 .button::before,
-.segment::before,
-.table-row::before,
-.side-item::before,
-.tile::before,
-.map-tile::before,
-.hrow::before,
-.damast-tile::before,
-button.moment::before {
+.segment::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -2448,14 +654,7 @@ button.moment::before {
   pointer-events: none;
 }
 .button:focus-visible::before,
-.segment:focus-visible::before,
-.table-row:focus-visible::before,
-.side-item:focus-visible::before,
-.tile:focus-visible::before,
-.map-tile:focus-visible::before,
-.hrow:focus-visible::before,
-.damast-tile:focus-visible::before,
-button.moment:focus-visible::before {
+.segment:focus-visible::before {
   opacity: 1;
   transition: opacity var(--motion-hover) var(--ease-out);
 }
@@ -2507,15 +706,6 @@ button.moment:focus-visible::before {
 .screen-still {
   animation: none;
 }
-/* A wrapper that only gives the page a handle on its rows; it adds no box. */
-.contents {
-  display: contents;
-}
-/* Spec 29 §1: rows of the first page wait hidden for the wave measurement (one frame after the
-   fonts), so they never show still before the cascade. */
-.wave-pending .hrow-list > li {
-  opacity: 0;
-}
 /* History rows (E5-flare-fix2): the first rows of the first page only, slower and softer. */
 @keyframes row-in {
   from {
@@ -2531,28 +721,7 @@ button.moment:focus-visible::before {
   animation: row-in var(--motion-row) var(--ease-out) both;
   animation-delay: var(--row-delay, var(--motion-instant));
 }
-/* Cards and tiles cascade in once, on the first visit of the screen. */
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.strip-item,
-.moments > * {
-  animation: rise-in var(--motion-enter) var(--ease-out) both;
-  animation-delay: calc(var(--stagger, 0) * var(--motion-stagger));
-}
-/* Spec 35 D14: the plates of History rise in like the session tiles, 30 ms apart, 8 at most. */
-.damast-tiles > li {
-  animation: rise-in var(--motion-enter) var(--ease-out) both;
-  animation-delay: calc(var(--stagger, 0) * var(--motion-stagger));
-}
-/* Bars, the funnel and the chart line draw once when they appear. */
+/* The bars of the pace and of the funnel draw once when they appear. */
 @keyframes draw-x {
   from {
     transform: scaleX(0);
@@ -2562,200 +731,30 @@ button.moment:focus-visible::before {
   }
 }
 .pace-bar,
-.team-bar,
-.funnel .track > div,
-.map-tile-fill,
-.chart-line {
+.funnel .track > div {
   transform-origin: left center;
   transform-box: fill-box;
   animation: draw-x var(--motion-enter) var(--ease-out) both;
 }
-/* Tanks (E8-ui-fix): the bars and the chart line draw only with the first entrance, at the
-   History tempo; choosing another tank shows them still. */
-.tank-main .map-tile-fill,
-.tank-main .chart-line {
-  animation: none;
-}
-.tank-enter .map-tile-fill,
-.tank-enter .chart-line {
-  animation: draw-x var(--motion-row) var(--ease-out) both;
-}
-/* A battle that just arrived slides onto the strip and flashes once. */
-@keyframes tile-arrive {
-  from {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes flash-once {
-  0% {
-    opacity: 0;
-  }
-  30% {
-    opacity: 0.45;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-.tile-new {
-  animation: tile-arrive var(--motion-enter) var(--ease-out) both;
-}
-.tile-flash {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background: var(--accent-bg);
-  opacity: 0;
-  pointer-events: none;
-  animation: flash-once var(--motion-count) var(--ease-out) var(--motion-enter) 1 both;
-}
-
 /* Żar (spec 33): one temperature scale against the player's own average, at most one hot spot
-   per screen, one sweep over each new thing. Only opacity and transform move, on layers of their
+   per screen. Only opacity and transform move, on layers of their
    own (span elements: the pseudo-elements already hold the focus ring and the map shade). */
 [data-temp="usual"] {
   --temp-color: var(--steel);
 }
 [data-temp="warmer"] {
   --temp-color: color-mix(
-    in oklch,
+    in oklab,
     var(--ember-hot) calc(55% + 45% * var(--heat, 0)),
     var(--steel)
   );
 }
 [data-temp="cooler"] {
-  --temp-color: color-mix(in oklch, var(--frost) calc(55% + 45% * var(--heat, 0)), var(--steel));
-}
-/* The ember (or frost) under a card of numbers: a still glow at the bottom, laid over the map
-   shade so the text stays on top. */
-.ember-tinted {
-  --ember-tint: radial-gradient(
-    760px 230px at 22% 110%,
-    color-mix(
-      in srgb,
-      var(--temp-color, transparent) calc(24% + 24% * var(--heat, 0)),
-      transparent
-    ),
-    transparent 70%
-  );
+  --temp-color: color-mix(in oklab, var(--frost) calc(55% + 45% * var(--heat, 0)), var(--steel));
 }
 /* A small mark of a temperature: a bar by a row, a cell of the thermogram, a dot by a tank. */
 .temp-mark {
   background: var(--temp-color, var(--steel));
-}
-/* The hot spot glows by its content (author, 22.11: no outline, no frame; a frame is only the
-   keyboard focus ring). A tile or a row gets a warm radial gradient from the bottom at a low
-   opacity, still: on a map backdrop it lies over the map shade (--ember-tint), elsewhere it is
-   the background image. Its main number (.ember-figure) is in ember core. */
-.ember-hot {
-  --ember-floor: radial-gradient(
-    120% 90% at 50% 125%,
-    color-mix(in srgb, var(--ember-hot) 22%, transparent),
-    transparent 70%
-  );
-  position: relative;
-  background-image: var(--ember-floor);
-}
-.map-backdrop.ember-hot {
-  --ember-tint: var(--ember-floor);
-}
-.card-hero.ember-hot {
-  background-image: var(--ember-floor);
-}
-.ember-figure {
-  position: relative;
-  isolation: isolate;
-  color: var(--ember-core);
-}
-@keyframes ember-breathe {
-  0%,
-  100% {
-    opacity: 0.3;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-/* The soft glow of the number, of the text's own shape: the same text (data-text) in a layer
-   behind the digits, transparent, with a glow; only the layer's opacity breathes. */
-.ember-breath {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  color: transparent;
-  text-shadow:
-    0 0 10px var(--ember-glow),
-    0 0 26px var(--ember-glow);
-  white-space: nowrap;
-  opacity: 0.3;
-  pointer-events: none;
-  user-select: none;
-  animation: ember-breathe var(--ember-breathe) var(--ease-in-out) infinite;
-}
-.ember-breath::after {
-  content: attr(data-text);
-}
-/* The game in front: the app window is in the background and nothing moves in it. */
-:root[data-window="background"] .ember-breath {
-  animation-play-state: paused;
-}
-/* A new thing: one pass of a bright band (transform) and an edge that cools (opacity). */
-@keyframes ember-sweep {
-  from {
-    opacity: 1;
-    transform: translateX(-100%);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(100%);
-  }
-}
-@keyframes ember-cool {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-.ember-swept {
-  position: relative;
-  overflow: hidden;
-}
-.ember-sweep,
-.ember-edge {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  pointer-events: none;
-}
-.ember-sweep {
-  background: linear-gradient(
-    100deg,
-    transparent 30%,
-    color-mix(in srgb, var(--ember-core) 45%, transparent) 50%,
-    transparent 70%
-  );
-  opacity: 0;
-  animation: ember-sweep var(--ember-sweep) var(--ease-out) both;
-}
-.ember-edge {
-  box-shadow:
-    inset 0 0 0 1px var(--ember-hot),
-    0 0 18px var(--ember-glow);
-  opacity: 0;
-  animation: ember-cool var(--ember-heat) var(--ease-out) both;
-}
-/* A changed number heats up and cools down after its count (behind the digits). */
-.figure-value {
-  isolation: isolate;
 }
 @keyframes ember-heat {
   0% {
@@ -2803,75 +802,6 @@ button.moment:focus-visible::before {
   pointer-events: none;
   animation: ember-flash var(--feedback-flash) var(--feedback-ease) both;
 }
-/* Spec 36 B8: the session card is a plate of brushed steel. Seven generated pictures lie over
-   each other; the state's one is shown, and a change of state cross-fades two of them. */
-.steel-card {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 248px;
-  padding: var(--space-7) var(--space-8);
-  border-radius: var(--radius-card);
-  border: 1px solid var(--card-border);
-  background: var(--steel-plate);
-  color: var(--text);
-}
-.steel-layers,
-.steel-layer,
-.steel-glints {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.steel-layers {
-  z-index: -1;
-}
-.steel-layer {
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  opacity: 0;
-  transition: opacity var(--steel-fade) var(--ease-in-out);
-}
-.steel-layer[data-on="true"] {
-  opacity: 1;
-}
-.steel-layer[data-layer="glowing"] {
-  background-image: url("../assets/steel/steel-glowing.png");
-}
-.steel-layer[data-layer="hot"] {
-  background-image: url("../assets/steel/steel-hot.png");
-}
-.steel-layer[data-layer="warm"] {
-  background-image: url("../assets/steel/steel-warm.png");
-}
-.steel-layer[data-layer="clean"] {
-  background-image: url("../assets/steel/steel-clean.png");
-}
-.steel-layer[data-layer="cool"] {
-  background-image: url("../assets/steel/steel-cool.png");
-}
-.steel-layer[data-layer="frosted"] {
-  background-image: url("../assets/steel/steel-frosted.png");
-}
-.steel-layer[data-layer="frozen"] {
-  background-image: url("../assets/steel/steel-frozen.png");
-}
-/* The card's text stays on the part of the plate that is dark in every state (the pictures'
-   contrast test counts with this width and these colours). */
-.steel-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-m);
-  max-width: 62%;
-}
-.steel-card-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-s);
-}
 /* Spec 36 B6: a session's facts are separate elements in a row (its hours, its battles, its
    temperature as a dot of colour and a word), never a sentence. */
 .facts {
@@ -2902,148 +832,6 @@ button.moment:focus-visible::before {
   font-family: inherit;
   font-variant-numeric: tabular-nums;
 }
-/* Spec 36 B6: what stands out on a tank is a number, a short label and the tank. */
-.signal {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--gap-s);
-  margin: 0;
-}
-.signal-value {
-  font-size: 24px;
-  line-height: var(--leading-number);
-  color: var(--text);
-}
-.signal-tank {
-  color: var(--text-2);
-}
-/* A number and its short label under the card's figures; the second one is quieter. */
-.card-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--gap-s);
-  margin: 0;
-  font-size: var(--size-s);
-  color: var(--text-soft);
-}
-.card-note-value {
-  color: var(--text);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.figure-note {
-  font-size: var(--size-xs);
-  color: var(--text-soft);
-}
-/* WN8 is off: a state and its one action, in a row. */
-.wn8-off {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-s) var(--gap-m);
-  margin: 0;
-  color: var(--text-2);
-}
-/* The session's action stands under the plate, at its right end. */
-.session-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-/* Spec 36 B7: a card that opens a screen. The button around its title covers the whole card;
-   controls inside the card lie above that area and stay their own targets. */
-.opens {
-  position: relative;
-  cursor: pointer;
-  transition:
-    transform var(--motion-hover) var(--ease-out),
-    opacity var(--motion-hover) var(--ease-out);
-}
-.opens:hover {
-  transform: translateY(-2px);
-  background-color: var(--card-bg-hover);
-}
-.card-open {
-  appearance: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: inherit;
-  cursor: pointer;
-}
-.card-open::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-.card-open:focus-visible {
-  outline: none;
-}
-.card-open:focus-visible::after {
-  outline: 2px solid var(--accent-link);
-  outline-offset: 2px;
-}
-.opens :is(button, a, input, select, [tabindex]):not(.card-open) {
-  position: relative;
-  z-index: 1;
-}
-/* A hot plate: a soft glow at the right end whose opacity rises and falls. It stays in place. */
-@keyframes steel-pulse {
-  0%,
-  100% {
-    opacity: 0.15;
-  }
-  50% {
-    opacity: 0.6;
-  }
-}
-.steel-pulse {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 34%;
-  background: radial-gradient(ellipse 100% 72% at 100% 50%, var(--ember-glow), transparent 72%);
-  opacity: 0.4;
-  animation: steel-pulse var(--steel-pulse) var(--ease-in-out) infinite;
-}
-.steel-card[data-steel="glowing"] .steel-pulse {
-  width: 46%;
-}
-/* A frosted plate: single crystals glint one after another, each in its own place. */
-@keyframes steel-glint {
-  0%,
-  14%,
-  100% {
-    opacity: 0;
-    transform: scale(0.5);
-  }
-  6% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-.steel-glint {
-  position: absolute;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--frost-glint);
-  box-shadow: 0 0 6px var(--frost-glint);
-  opacity: 0;
-  animation: steel-glint var(--steel-glint) var(--ease-in-out) infinite;
-  animation-delay: calc(var(--glint-index, 0) * var(--steel-glint-gap));
-}
-/* The card moves while the window is visible, also without the focus; it pauses when the
-   window is minimised or hidden. */
-:root[data-hidden="true"] .steel-pulse,
-:root[data-hidden="true"] .steel-glint {
-  animation-play-state: paused;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -3051,29 +839,9 @@ button.moment:focus-visible::before {
     animation: none !important;
     transition-property: opacity !important;
   }
-  /* Spec 36 B8: the plate shows its final state at once, without glints. */
-  .steel-layer {
-    transition-duration: var(--motion-instant) !important;
-  }
-  .steel-glints {
-    display: none;
-  }
-  /* The hot spot's glow stands still, half lit. */
-  .ember-breath {
-    opacity: 0.6;
-  }
   .button:active,
   .segment:active,
-  .tile:active,
-  .map-tile:active,
-  button.moment:active,
-  .hrow:active,
-  .damast-tile:active,
-  .recap-more:active,
-  .overview-link:active,
-  .rail-link:active .rail-icon,
-  .tile:hover .map-backdrop-picture,
-  .map-tile:hover .map-backdrop-picture {
+  .rail-link:active .rail-icon {
     transform: none;
   }
 }
@@ -3119,138 +887,6 @@ button.moment:focus-visible::before {
   transition: opacity var(--motion-base) var(--ease-out);
 }
 
-/* Narrow layout: the rail sits above the content as a row and is not sticky. */
-@media (max-width: 760px) {
-  .shell {
-    flex-direction: column;
-  }
-  .rail {
-    position: static;
-    height: auto;
-    overflow-y: visible;
-    align-self: stretch;
-    flex: none;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: center;
-    padding: var(--space-3);
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
-  .rail-spacer {
-    display: none;
-  }
-  .rail-logo {
-    margin-bottom: 0;
-  }
-}
-
-/* Weekly report (E7, mockup Cele.dc.html in direction C). */
-.weekly-goals {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--space-4);
-}
-.weekly-goal-value {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-.weekly-goal-value .num {
-  font-size: 44px;
-  line-height: var(--leading-number);
-}
-.weekly-goal[data-state="achieved"] {
-  border-color: var(--accent-border);
-}
-.weekly-rows {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--space-4);
-}
-.weekly-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.weekly-value {
-  font-size: 40px;
-  line-height: var(--leading-number);
-}
-
-/* Template summary card (spec 30 §8): sentences with references F1, F2, …
-   Spec 31 §3: the first sentence under the title, "Pokaż więcej (N)" beside it; the rest opens
-   downwards (grid rows 0fr → 1fr), so nothing above the card moves. */
-.recap-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.recap-lead {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.recap-first {
-  margin: 0;
-  color: var(--text-body);
-  line-height: var(--leading-text);
-}
-.recap-more {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
-  color: var(--accent-link);
-  font: inherit;
-  font-size: var(--size-s);
-  font-weight: 600;
-  cursor: pointer;
-}
-.recap-more:hover {
-  color: var(--accent-link-hover);
-}
-.recap-more svg {
-  transition: transform var(--motion-enter) var(--ease-out);
-}
-.recap-more[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
-.recap-rest {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--motion-enter) var(--ease-out);
-}
-.recap-rest[data-open="true"] {
-  grid-template-rows: 1fr;
-}
-.recap-rest-inner {
-  min-height: 0;
-  overflow: hidden;
-}
-.recap-list {
-  margin: var(--space-2) 0 0;
-  list-style: none;
-  padding-left: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  color: var(--text-body);
-  line-height: var(--leading-text);
-}
-.recap-note {
-  margin-top: var(--space-3);
-  font-size: var(--size-s);
-}
-
 /* Spec 32 §5.2, makieta RC-Aktualizacja: the found update, top right, above the screen. */
 .update-notice {
   position: fixed;
@@ -3269,7 +905,7 @@ button.moment:focus-visible::before {
 }
 .update-notice-title {
   margin: 0;
-  font-size: var(--size-m);
+  font-size: var(--type-15);
   font-weight: 600;
   color: var(--text);
 }
@@ -3282,7 +918,7 @@ button.moment:focus-visible::before {
 }
 .update-notice-hint {
   margin: 0;
-  font-size: var(--size-xs);
+  font-size: var(--type-13);
   color: var(--text-2);
 }
 .update-notice .actions {
@@ -3291,182 +927,8 @@ button.moment:focus-visible::before {
 .update-ask {
   margin-bottom: var(--space-5);
 }
-.setting-url {
-  overflow-wrap: anywhere;
-  user-select: text;
-}
 
-/* ===== First start (makieta RC-Start): one card in the middle, no navigation. ===== */
-.welcome {
-  min-height: calc(100vh - var(--space-8));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-8) var(--space-4);
-}
-.welcome-inner {
-  width: min(680px, 100%);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-.welcome-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-.welcome-title {
-  margin: 0;
-  font-family: var(--font-num);
-  font-weight: 500;
-  font-size: 44px;
-  line-height: var(--leading-number);
-  color: var(--text);
-}
-.welcome-lead {
-  margin: var(--space-2) 0 0;
-  color: var(--text-2);
-  font-size: var(--size-s);
-}
-.welcome-card {
-  padding: var(--space-1) var(--space-7);
-}
-.welcome-step {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  column-gap: var(--space-4);
-  padding: var(--space-5) 0;
-}
-.welcome-step + .welcome-step {
-  border-top: 1px solid var(--line);
-}
-.welcome-step-body {
-  grid-column: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-.welcome-step:has(> .welcome-step-body:only-child) {
-  grid-template-columns: minmax(0, 1fr);
-}
-.welcome-step-body:only-child {
-  grid-column: 1;
-}
-.welcome-dot {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--size-s);
-  font-weight: 600;
-  background: var(--control-bg);
-  color: var(--text-soft);
-}
-.welcome-dot-done {
-  background: var(--accent-bg);
-  color: var(--accent-soft);
-}
-.welcome-question {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--text);
-}
-.welcome-text {
-  margin: 0;
-  font-size: var(--size-s);
-  line-height: var(--leading-text);
-}
-.welcome-step .actions,
-.welcome-step .segmented {
-  margin-top: var(--space-1);
-}
-.welcome-choice {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  margin-top: var(--space-1);
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  background: var(--control-bg);
-}
-.welcome-choice-option {
-  font: inherit;
-  font-size: var(--size-s);
-  font-weight: 500;
-  min-height: var(--target-min);
-  min-width: var(--target-min);
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.welcome-choice-option:hover {
-  color: var(--text);
-}
-.welcome-choice-option[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--text-on-accent);
-}
-.welcome-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-/* RC-Czolg: the legend of the A-1 bars, the same marks as on the track. */
-.ref-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--size-xs);
-  color: var(--text-2);
-}
-.ref-legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.ref-legend-range {
-  width: 22px;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--control-border);
-}
-.ref-legend-median,
-.ref-legend-p90 {
-  width: 2px;
-  height: 14px;
-  background: var(--text);
-}
-.ref-legend-p90 {
-  background: var(--text-2);
-}
-.ref-legend-own {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-/* Damast (spec 34): the plate of an ended session, its battle bar, and the plates of History.
-   The plate is a canvas drawn by WebGL2 or the worker; nothing here animates. */
-/* Session (author, 22.11): the plate on the full width, 360 px tall (its height set by the
-   component), the battle bar under it, then one row: numbers on the left, actions right. */
-.damast-card {
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-5);
-}
-.damast-plate,
-.damast-tile-image {
+.damast-plate {
   display: block;
   width: 100%;
   aspect-ratio: 940 / 440;
@@ -3476,374 +938,43 @@ button.moment:focus-visible::before {
 }
 .damast-plate {
   position: relative;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-small);
+  background-position: center top;
+  background-size: cover;
+}
+/* Before the first drawing the canvas would be black: the plate's ground shows instead. */
+.damast-plate[data-state="waiting"] canvas {
+  visibility: hidden;
 }
 .damast-plate canvas {
   display: block;
   width: 100%;
   height: 100%;
 }
-.damast-strip {
-  list-style: none;
-  margin: var(--gap-s) 0 0;
-  padding: 0;
-  display: flex;
-}
-.damast-dot {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) 0;
-  border-radius: var(--radius-small);
-}
-.damast-pip {
-  position: relative;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--text-soft);
-}
-.damast-win .damast-pip {
-  background: var(--text-soft);
-}
-.damast-tier {
-  font-size: 11px;
-  line-height: var(--leading-label);
-  color: var(--text-2);
-}
-/* The spark of the best battle (E14 polish): a 9 px dot in ember with a still soft glow, full
-   for a win and a ring otherwise; the screen's hot spot, without a frame. */
-.damast-best .damast-pip {
-  width: 9px;
-  height: 9px;
-  box-shadow:
-    inset 0 0 0 1.5px var(--ember-hot),
-    0 0 8px var(--ember-glow);
-}
-.damast-best.damast-win .damast-pip {
-  background: var(--ember-hot);
-}
-.damast-best .damast-tier {
-  color: var(--ember-core);
-}
-/* The small dot gets no warm floor. */
-.damast-dot.ember-hot {
-  --ember-floor: none;
-  background-image: none;
-}
-/* The spark breathes like every hot spot (author, after E14 polish): the shared breath layer
-   (opacity only, still with reduced motion) inside the round dot, its glow sized for 9 px. */
-.damast-pip .ember-breath {
-  z-index: 1;
-  box-shadow: 0 0 10px var(--ember-glow);
-}
-/* The heading with its ⓘ "Jak czytać tę płytkę" (author, 22.11): a 32 px button, no border at
-   rest, the focus ring only from the keyboard; the popover opens next to it, not modal. */
-.damast-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.damast-info {
-  position: relative;
-  display: inline-flex;
-}
-.damast-info-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.damast-info-button:hover,
-.damast-info-button[aria-expanded="true"] {
-  color: var(--text);
-}
-.damast-info-button:focus-visible {
-  outline: 2px solid var(--accent-link);
-  outline-offset: 2px;
-}
-.damast-info-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: var(--info-shift, 0px);
-  z-index: 20;
-  width: min(380px, calc(100vw - 32px));
-  padding: var(--space-4);
-  border-radius: var(--radius-small);
-  border: 1px solid var(--line);
-  background: var(--bg-deep);
-  box-shadow: 0 10px 30px var(--text-shadow);
-  font-size: var(--size-s);
-  line-height: var(--leading-text);
-  color: var(--text-body);
-}
-.damast-info-panel[data-side="above"] {
-  top: auto;
-  bottom: calc(100% + 6px);
-}
-.damast-info-in {
-  animation: popup-in var(--motion-base) var(--ease-out) both;
-}
-.damast-guide {
-  list-style: none;
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.damast-guide li {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: var(--space-2);
-  align-items: start;
-}
-.damast-legend-mark {
-  margin-top: 4px;
-  overflow: visible;
-}
-.damast-legend-mark .mark-line {
-  fill: none;
-  stroke: var(--text-2);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.damast-legend-mark .mark-warm {
-  fill: var(--ember-hot);
-}
-.damast-legend-mark .mark-cool {
-  fill: var(--frost);
-}
-.damast-legend-mark .mark-spark {
-  fill: var(--ember-hot);
-  filter: drop-shadow(0 0 2px var(--ember-glow));
-}
-.damast-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: var(--gap-m) var(--gap-l);
-  margin-top: var(--gap-l);
-}
-.damast-summary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-s);
-  min-width: 0;
-}
-.damast-title {
-  margin: 0;
-  font-size: var(--size-s);
-  line-height: var(--leading-label);
-  color: var(--text-2);
-}
-.damast-numbers {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: last baseline;
-  gap: var(--gap-s) var(--gap-l);
-}
-.damast-headline,
-.damast-figure {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-width: 0;
-}
-.damast-headline-value {
-  font-size: 56px;
-  line-height: var(--leading-number);
-  color: var(--text-strong);
-  font-variant-numeric: tabular-nums;
-}
-.damast-headline-label,
-.damast-figure-label {
-  font-size: var(--size-s);
-  color: var(--text-soft);
-}
-.damast-figures {
-  /* Spec 35 D7: the labels of the figures on one baseline. */
-  align-items: last baseline;
-  display: flex;
-  gap: var(--gap-m);
-}
-.damast-figure-value {
-  font-size: 32px;
-  line-height: var(--leading-number);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.damast-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--gap-s);
-  margin: 0;
-}
-.damast-saved {
-  /* The flash of the confirmation (spec 35 P20) lies over the message. */
-  position: relative;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-small);
-  font-size: var(--size-s);
-  color: var(--text-2);
-}
-.damast-tiles {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: var(--space-4);
-}
-.damast-tile {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  font: inherit;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.damast-tile-image {
-  border-radius: var(--radius-tile);
-  object-fit: cover;
-}
-.damast-tile .damast-strip {
-  margin: 0;
-}
-/* The caption (author, 25.11): on the left the date and the battles, then the temperature as a
-   second line, whole; on the right WN8 with its label, on the first line's baseline. */
-.damast-tile-caption {
-  display: flex;
-  align-items: first baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 0 var(--space-1);
-}
-.damast-tile-facts {
-  min-width: 0;
-}
-.damast-tile-when {
-  display: block;
-}
-.damast-tile-temp {
-  display: block;
-  white-space: nowrap;
-}
-.damast-tile-wn8 {
-  flex: none;
-  white-space: nowrap;
-  text-align: right;
-}
-.damast-tile-caption .num {
-  font-size: var(--size-l);
-}
 
-/* Spec 35 D12: summaries and tips wrap without leaving one word alone on the last line. */
-.recap,
-.chart-tip,
-.damast-info-panel,
-.how-body,
-.weekly-rows {
+/* Spec 35 D12: explanations wrap without leaving one word alone on the last line. */
+.how-body {
   text-wrap: pretty;
-}
-
-/* Spec 35 D16: a card, tile or row that opens something says so. On hover it rises 2 px and
-   gets lighter (the rise is a transform, the fill changes at once), with the pointer; the arrow
-   (and on larger cards the word "Otwórz") sits in its bottom right corner, on rows at the right
-   end. A plain card has no hover at all. */
-.clickable {
-  cursor: pointer;
-}
-.clickable:hover {
-  transform: translateY(-2px);
-  background-color: var(--card-bg-hover);
-}
-.open-hint {
-  position: absolute;
-  right: var(--space-3);
-  bottom: var(--space-3);
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--size-xs);
-  line-height: var(--leading-label);
-  color: var(--text-2);
-  pointer-events: none;
-}
-.clickable:hover .open-hint {
-  color: var(--text);
-}
-.table-row .open-hint,
-.hrow .open-hint,
-.overview-link .open-hint {
-  top: 50%;
-  bottom: auto;
-  transform: translateY(-50%);
-}
-.overview-link {
-  padding-right: var(--space-8);
-}
-@media (prefers-reduced-motion: reduce) {
-  .clickable:hover,
-  .opens:hover {
-    transform: none;
-  }
 }
 
 /* Spec 35 D10: a popup (the chart's reading, the Damast guide, the tank list) grows from the
    point it opens at: the page sets --popup-origin from the trigger's position. */
-.chart-tip,
-.damast-info-panel,
 .combobox-list {
   transform-origin: var(--popup-origin, 50% 0);
 }
-@keyframes popup-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-.popup-in {
-  animation: popup-in var(--motion-fast) var(--ease-out) both;
-}
 
-/* Spec 35 D15: running text (summaries, "Jak to działa", notes, empty states, the Damast guide)
+/* Spec 35 D15: running text ("Jak to działa", notes, empty states, the Damast guide)
    stays at 65 characters a line at most; labels and numbers are not limited. */
-.recap-first,
-.recap-list,
-.recap-note,
 .how-body p,
 .state p,
-p.muted,
-.damast-guide {
+p.muted {
   max-width: 65ch;
 }
 
 /* Spec 35 D2 / P17: text in a pill or a circle sits in the optical middle: its box is trimmed to
    the capitals and the baseline, so equal padding above and below looks equal. */
 .button,
-.segment,
-.welcome-dot {
+.segment {
   text-box: trim-both cap alphabetic;
 }
 
@@ -3857,7 +988,6 @@ p.muted,
     transform var(--motion-fast) var(--ease-out),
     display var(--motion-fast) allow-discrete;
 }
-.damast-info-panel[hidden],
 .combobox-list[hidden] {
   display: none;
   opacity: 0;
@@ -3869,20 +999,60 @@ p.muted,
     transform: scale(0.96);
   }
 }
-
-/* Spec 35 D20: the plate of History turns into the plate of Session (View Transitions; the page
-   names the clicked plate, this names the Session plate). Reduced motion: the page skips it. */
-.damast-card > .damast-plate {
-  view-transition-name: damast-plate;
-  /* Spec 35 P14: inside the card, its radius minus the padding. */
-  border-radius: var(--radius-in-card);
+/* Spec 38, 4C: the number and the plate that travel (lib/viewTransition names them). The rest of
+   the page does not cross-fade: the old screen goes at once, the new one is live underneath. The
+   number is always the picture of the large one, the plate that of the small one until it is
+   there. Nothing of it takes the pointer. */
+::view-transition {
+  pointer-events: none;
 }
-.card .chart-plot {
-  border-radius: var(--radius-in-card);
+::view-transition-old(root) {
+  display: none;
 }
-::view-transition-group(damast-plate) {
-  animation-duration: var(--motion-enter);
-  animation-timing-function: var(--ease-out);
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(liczba),
+::view-transition-group(plyta) {
+  animation-duration: var(--motion-travel);
+  animation-timing-function: var(--ease-travel);
+}
+::view-transition-old(liczba),
+::view-transition-new(liczba) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: left center;
+  animation: none;
+  mix-blend-mode: normal;
+}
+[data-travel="there"]::view-transition-old(liczba),
+[data-travel="back"]::view-transition-new(liczba),
+::view-transition-old(plyta):only-child {
+  display: none;
+}
+::view-transition-old(plyta),
+::view-transition-new(plyta) {
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  object-fit: cover;
+  object-position: center top;
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* The large plate takes over at the end of the way. */
+@keyframes plate-arrives {
+  0%,
+  60% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+::view-transition-new(plyta) {
+  animation: plate-arrives var(--motion-travel) var(--ease-linear);
 }
 
 /* Spec 35 P12: one icon set; the line stays 1.8 px whatever grid an icon is drawn on. */
@@ -3899,10 +1069,7 @@ h2,
 h3,
 h4,
 .page-title,
-.section-title,
-.flare-headline,
-.damast-title,
-.welcome-title {
+.section-title {
   text-wrap: balance;
 }
 
@@ -3912,14 +1079,6 @@ h4,
 .skeleton-area {
   background: var(--card-bg);
   animation: skeleton-in var(--motion-fast) var(--ease-out) var(--motion-skeleton-delay) both;
-}
-.skeleton-maps {
-  min-height: 190px;
-  border-radius: var(--radius-tile);
-}
-.skeleton-chart {
-  aspect-ratio: 640 / 200;
-  border-radius: var(--radius-card);
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton,

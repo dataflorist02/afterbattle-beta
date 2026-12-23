@@ -57,15 +57,20 @@ export interface GlPlate {
   dispose(): void;
 }
 
-function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
+function compile(
+  gl: WebGL2RenderingContext,
+  type: number,
+  source: string,
+  name: string,
+): WebGLShader {
   const shader = gl.createShader(type);
-  if (!shader) throw new Error("damast: no shader");
+  if (!shader) throw new Error(`${name}: no shader`);
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
     const log = gl.getShaderInfoLog(shader);
     gl.deleteShader(shader);
-    throw new Error(`damast: shader does not compile: ${log ?? ""}`);
+    throw new Error(`${name}: shader does not compile: ${log ?? ""}`);
   }
   return shader;
 }
@@ -89,6 +94,34 @@ function floatTexture(
 }
 
 /**
+ * A program that covers the whole canvas with `fragment` (the plate and, since spec 38, the live
+ * background). Throws when the GPU refuses it; `dispose` gives everything back.
+ */
+export function createProgram(
+  gl: WebGL2RenderingContext,
+  fragmentText: string,
+  name: string,
+): { program: WebGLProgram; dispose: () => void } {
+  const program = gl.createProgram();
+  if (!program) throw new Error(`${name}: no program`);
+  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX_SOURCE, name);
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentText, name);
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+    throw new Error(`${name}: program does not link: ${gl.getProgramInfoLog(program) ?? ""}`);
+  return {
+    program,
+    dispose() {
+      gl.deleteProgram(program);
+      gl.deleteShader(vertex);
+      gl.deleteShader(fragment);
+    },
+  };
+}
+
+/**
  * Prepares one plate of `width` × `height` device pixels: the program, the per-column texture
  * and the eyes. `fieldHeight` is the height of the pattern field it shows (pattern.ts), the
  * plate's 440 by default. Throws when the GPU refuses (the caller falls back to the worker).
@@ -101,15 +134,7 @@ export function createGlPlate(
   fieldHeight: number = PLATE_HEIGHT,
 ): GlPlate {
   const params = patternParams(plate);
-  const program = gl.createProgram();
-  if (!program) throw new Error("damast: no program");
-  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX_SOURCE);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS))
-    throw new Error(`damast: program does not link: ${gl.getProgramInfoLog(program) ?? ""}`);
+  const { program, dispose } = createProgram(gl, fragmentSource, "damast");
   gl.useProgram(program);
 
   const columns = columnParams(params, width);
@@ -162,9 +187,7 @@ export function createGlPlate(
     dispose() {
       for (const texture of textures) gl.deleteTexture(texture);
       gl.deleteVertexArray(vertexArray);
-      gl.deleteProgram(program);
-      gl.deleteShader(vertex);
-      gl.deleteShader(fragment);
+      dispose();
     },
   };
 }

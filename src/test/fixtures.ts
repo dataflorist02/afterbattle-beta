@@ -9,14 +9,24 @@ import type {
   ReferenceMetricKind,
   ReferenceTables,
   TankPosition,
+  TimelineTank,
   Battle,
   BattleDetailView,
+  BattleStateOdds,
+  BattleTimeline,
+  BattleHistoryItem,
   BattleHistoryPage,
+  BattleTotals,
   ChallengePresentation,
   DamastSession,
   DamastSessionPage,
+  HistoryTotals,
   MapRecord,
+  MoeBattle,
+  MoeOverview,
+  MoeTank,
   PerformanceTrendReport,
+  RecentTotals,
   Session,
   SessionBaselineComparison,
   SessionStory,
@@ -24,9 +34,11 @@ import type {
   SessionSummary,
   VehicleBaselinePresentation,
   VehicleHistoryOverview,
+  VehicleForm,
   VehicleHistoryReport,
   VehicleTemperature,
   WeeklyReport,
+  YearBlade,
 } from "../types";
 
 const HOUR = 3_600_000;
@@ -226,6 +238,19 @@ export function damastSession(
   };
 }
 
+/** `damastSession` with `count` battles: the nine repeated, each with its own id and time. */
+export function damastOf(id: string, count: number): DamastSession {
+  const plate = damastSession(id);
+  return {
+    ...plate,
+    battles: Array.from({ length: count }, (_, index) => ({
+      ...plate.battles[index % 9],
+      battleId: `battle-${index}`,
+      battleTime: plate.battles[0].battleTime + index * 600_000,
+    })),
+  };
+}
+
 /**
  * `damastSession` with its best battle (the highest r) at `index`: the numbers of the sixth
  * battle and of battle `index` swap places, the ids and times stay in order.
@@ -346,8 +371,87 @@ export function battleDetail(overrides: Partial<BattleDetailView> = {}): BattleD
     healthRemaining: 312,
     maxHealth: 1950,
     mostDamageInTeam: true,
+    wn8: {
+      battleId: "battle-4",
+      state: "available",
+      value: 2223,
+      exclusionReason: null,
+      formulaVersion: "synthetic",
+      snapshotSourceVersion: "synthetic",
+    },
+    previousBattleId: "battle-3",
+    nextBattleId: "battle-5",
     ...overrides,
   };
+}
+
+/**
+ * The timeline of a won battle of 7:10: the player falls at 4:26 after destroying two, the tank
+ * that did it at 4:49; the other team loses six tanks from 4:08 to 5:08.
+ */
+export function battleTimeline(overrides: Partial<BattleTimeline> = {}): BattleTimeline {
+  const tank = (
+    endSeconds: number,
+    index: number,
+    extra: Partial<TimelineTank> = {},
+  ): TimelineTank => ({
+    endSeconds,
+    survived: endSeconds === 430,
+    weight: (index % 3) + 1,
+    isPlayer: false,
+    destroyedByPlayer: false,
+    destroyedPlayer: false,
+    vehicleClass: null,
+    tier: null,
+    ...extra,
+  });
+  const own = [87, 141, 177, 251, 266, 291, 292, 293, 300, 331, 388, 430, 430, 430, 430];
+  const enemy = [430, 308, 301, 289, 280, 272, 271, 261, 248, 247, 227, 189, 115, 101, 81];
+  return {
+    durationSeconds: 430,
+    own: own.map((end, index) =>
+      tank(end, index, end === 266 ? { isPlayer: true, weight: 3 } : {}),
+    ),
+    enemy: enemy.map((end, index) => {
+      const known = { vehicleClass: "heavy_tank", tier: 10 } as const;
+      if (end === 289) return tank(end, index, { destroyedPlayer: true, ...known });
+      if (end === 261 || end === 115)
+        return tank(end, index, { destroyedByPlayer: true, ...known });
+      // The last tank of the lost side falls at the end.
+      return tank(end, index, end === 430 ? { survived: false } : {});
+    }),
+    turningPoint: { fromSeconds: 248, toSeconds: 308 },
+    loss: { ownAlive: 10, enemyAlive: 7, order: 5, revengeSeconds: 23 },
+    victimsKnown: true,
+    ...overrides,
+  };
+}
+
+/** Every state `timeline` comes through, each from `battles` own battles. */
+export function stateOdds(
+  timeline: BattleTimeline = battleTimeline(),
+  battles = 154,
+): BattleStateOdds {
+  const seconds = [...timeline.own, ...timeline.enemy]
+    .filter((tank) => !tank.survived)
+    .map((tank) => tank.endSeconds);
+  const alive = (tanks: TimelineTank[], at: number) =>
+    tanks.filter((tank) => tank.survived || tank.endSeconds > at).length;
+  const states = [...new Set([0, ...seconds])]
+    .sort((a, b) => a - b)
+    .map((at) => {
+      const ownAlive = alive(timeline.own, at);
+      const enemyAlive = alive(timeline.enemy, at);
+      const share = Math.min(98, Math.max(2, 52 + (ownAlive - enemyAlive) * 9));
+      return {
+        ownAlive,
+        enemyAlive,
+        battles,
+        wins: Math.round((battles * share) / 100),
+        winShare: battles >= 10 ? share : null,
+      };
+    });
+  return { states, lossPoints: battles >= 10 ? 5 : null };
 }
 
 export function overview(count = 3, tier: number | null = 10): VehicleHistoryOverview {
@@ -367,24 +471,14 @@ export function overview(count = 3, tier: number | null = 10): VehicleHistoryOve
   } as unknown as VehicleHistoryOverview;
 }
 
-/** One dot of the tank list (`get_vehicle_temperatures`): last 10 against last 100 damage. */
+/** One tank of `get_vehicle_temperatures`: the last 20 battles against the own average. */
 export function vehicleTemperature(
   vehicleId: number,
   recent: number,
   battles = 100,
   average = 2702,
 ): VehicleTemperature {
-  const metric = (value: number, eligible: number) => ({
-    value,
-    eligibleBattles: eligible,
-    candidateBattles: eligible,
-  });
-  return {
-    vehicleId,
-    recentDamage: metric(recent, Math.min(10, battles)),
-    averageDamage: metric(average, battles),
-    averageBattles: battles,
-  };
+  return { vehicleId, recentDamage: recent, averageDamage: average, averageBattles: battles };
 }
 
 export function vehicleBaseline(eligible = 100): VehicleBaselinePresentation {
@@ -413,26 +507,138 @@ export function vehicleBaseline(eligible = 100): VehicleBaselinePresentation {
   } as unknown as VehicleBaselinePresentation;
 }
 
-export function vehicleReport(): VehicleHistoryReport {
+/**
+ * The last battles of a tank (`get_vehicle_form`) after `count` counted ones: a wave of damage
+ * around `average`, every other a win; the numbers of the head are those of the last 20.
+ */
+export function vehicleForm(count = 200, average = 2_702): VehicleForm {
+  const battles = Array.from({ length: Math.min(60, count) }, (_, index) => ({
+    battleId: `battle-${index + 1}`,
+    battleTime: NOW - (Math.min(60, count) - index) * HOUR,
+    mapName: index % 3 ? "Synthetic Hills" : "Test Valley",
+    outcome: index % 2 ? ("victory" as const) : ("defeat" as const),
+    damage: 1_500 + ((index * 337) % 2_400),
+  }));
+  const last = battles.slice(-20);
+  const damage = last.reduce((sum, battle) => sum + battle.damage, 0) / last.length;
+  return {
+    recent:
+      last.length === 0
+        ? {
+            battles: 0,
+            winRate: null,
+            averageDamage: null,
+            averageAssist: null,
+            survivalRate: null,
+          }
+        : {
+            battles: last.length,
+            winRate: 50,
+            averageDamage: damage,
+            averageAssist: 579,
+            survivalRate: 45,
+          },
+    averageDamage: count === 0 ? null : average,
+    averageBattles: Math.min(100, count),
+    battles,
+  };
+}
+
+/** Marks of Excellence: Charlie is the closest to its next one, Delta has all three. */
+export function moe(): MoeOverview {
+  const tank = (
+    vehicleId: number,
+    tankName: string,
+    values: Partial<MoeTank> & Pick<MoeTank, "percent" | "marks" | "average">,
+  ): MoeTank => ({
+    vehicleId,
+    vehicleKey: `synth-s0${vehicleId - 100}_tank`,
+    tankName,
+    averageChange: null,
+    changeThirty: null,
+    next: null,
+    neededAverage: null,
+    battlesToNext: null,
+    ...values,
+  });
+  return {
+    ready: true,
+    tanks: [
+      tank(103, "Charlie", {
+        percent: 84,
+        marks: 1,
+        average: 2_629,
+        averageChange: 12,
+        changeThirty: 1,
+        next: 85,
+        neededAverage: 2_650,
+        battlesToNext: 9,
+      }),
+      tank(101, "Alpha", {
+        percent: 79,
+        marks: 1,
+        average: 3_412,
+        averageChange: 31,
+        changeThirty: 2,
+        next: 85,
+        neededAverage: 3_720,
+      }),
+      tank(102, "Bravo", {
+        percent: 58,
+        marks: 0,
+        average: 3_214,
+        averageChange: -18,
+        changeThirty: -2,
+        next: 65,
+        neededAverage: 3_410,
+        battlesToNext: 41,
+      }),
+      tank(105, "Echo", { percent: 41, marks: 0, average: 1_902, changeThirty: -1 }),
+      tank(104, "Delta", { percent: 96, marks: 3, average: 2_980, averageChange: 4 }),
+    ],
+  };
+}
+
+/** The last battles of a tank with the state of its mark, up to `last` percent; whole numbers, as
+ * the game writes them. */
+export function moeBattles(count = 60, last = 79): MoeBattle[] {
+  return Array.from({ length: count }, (_, index) => {
+    const ago = count - 1 - index;
+    const result = 2_100 + ((index * 337) % 2_400);
+    return {
+      battleId: `battle-${index + 1}`,
+      battleTime: NOW - (count - index) * HOUR,
+      percent: Math.round(last - ago * 0.07 - Math.sin(ago * 0.7)),
+      averageChange: index === 0 ? null : Math.round(((result - 3_000) * 2) / 101),
+      result,
+    };
+  });
+}
+
+/** The maps of a tank, the best first: key, name, battles, average damage and survival. */
+const TANK_MAPS: [string, string, number, number, number][] = [
+  ["90_synthetic_hills", "Synthetic Hills", 31, 3_480, 41],
+  ["92_example_port", "Example Port", 19, 2_729, 30],
+  ["93_sample_dunes", "Sample Dunes", 22, 2_607, 30],
+  ["94_mock_river", "Mock River", 16, 2_346, 30],
+  ["91_test_valley", "Test Valley", 24, 2_150, 18],
+  ["95_dummy_steppe", "Dummy Steppe", 9, 1_920, 12],
+];
+
+/** `maps`: how many maps the tank has at least four battles on. */
+export function vehicleReport(maps = 6): VehicleHistoryReport {
   return {
     summary: overview(1).vehicles[0],
     sessions: [],
-    maps: [
-      {
-        mapKey: "90_synthetic_hills",
-        mapName: "Synthetic Hills",
-        battles: 31,
-        averageDamage: 3480,
-        survivalRate: 41,
-      },
-      {
-        mapKey: "91_test_valley",
-        mapName: "Test Valley",
-        battles: 24,
-        averageDamage: 2150,
-        survivalRate: 18,
-      },
-    ],
+    maps: TANK_MAPS.slice(0, maps).map(
+      ([mapKey, mapName, battles, averageDamage, survivalRate]) => ({
+        mapKey,
+        mapName,
+        battles,
+        averageDamage,
+        survivalRate,
+      }),
+    ),
   };
 }
 
@@ -482,6 +688,7 @@ export function historyPage(count = 12): BattleHistoryPage {
         frags: value.frags,
         xp: value.xp,
         survived: value.survived,
+        lifeTimeSeconds: value.survived ? value.durationSeconds : 300 + index * 7,
         dataQuality: value.dataQuality,
         wn8: {} as never,
       };
@@ -489,6 +696,136 @@ export function historyPage(count = 12): BattleHistoryPage {
     nextCursor: null,
   };
 }
+
+function battleTotals(battles: number, overrides: Partial<BattleTotals> = {}): BattleTotals {
+  const some = battles > 0;
+  return {
+    battles,
+    countedBattles: battles,
+    sessions: Math.ceil(battles / 9),
+    firstBattleAt: some ? NOW - 11 * 24 * HOUR : null,
+    winRate: some ? 54 : null,
+    averageDamage: some ? 2_702 : null,
+    averageAssist: some ? 659 : null,
+    wn8: some ? 2_218 : null,
+    ...overrides,
+  };
+}
+
+/** `battles` battles behind Overview, compared with as many before when there are 100. */
+export function recentTotals(battles = 100, wn8 = true): RecentTotals {
+  const without = wn8 ? {} : { wn8: null };
+  return {
+    current: battleTotals(battles, without),
+    previous: battleTotals(battles === 100 ? 100 : 0, {
+      ...(battles === 100 ? { averageDamage: 2_456 } : {}),
+      ...without,
+    }),
+    tanks: overview(battles > 0 ? 3 : 0).vehicles.map((tank, index) => ({
+      vehicleId: tank.vehicleId,
+      vehicleKey: tank.vehicleKey,
+      tankName: tank.tankName,
+      battles: Math.max(1, Math.round(battles * [0.38, 0.3, 0.12][index])),
+      averageDamage: 3_114 - index * 400,
+    })),
+  };
+}
+
+/** History's numbers over the battles listed; the days and the maps are those of the list. */
+export function historyTotals(
+  items: readonly BattleHistoryItem[] = historyPage().items,
+  wn8 = true,
+  battles = items.length,
+): HistoryTotals {
+  const days = new Map<string, number[]>();
+  const maps = new Map<string, string | null>();
+  for (const item of items) {
+    const at = new Date(item.battleTime);
+    const two = (value: number) => String(value).padStart(2, "0");
+    const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+    days.set(day, [...(days.get(day) ?? []), item.damage ?? 0]);
+    if (item.mapKey) maps.set(item.mapKey, item.mapName);
+  }
+  return {
+    totals: battleTotals(battles, wn8 ? {} : { wn8: null }),
+    highestDamage: items.length > 0 ? Math.max(...items.map((item) => item.damage ?? 0)) : null,
+    days: [...days].map(([day, damage]) => ({
+      day,
+      battles: damage.length,
+      averageDamage: damage.reduce((sum, value) => sum + value, 0) / damage.length,
+    })),
+    maps: [...maps].map(([mapKey, mapName]) => ({ mapKey, mapName })),
+  };
+}
+
+/** The weeks of a calendar year from Mondays, the first one from 1 January. */
+const yearWeeks = (year: number) =>
+  Math.floor((dayOfYear(year, 11, 31) + ((new Date(year, 0, 1).getDay() + 6) % 7)) / 7) + 1;
+const dayOfYear = (year: number, month: number, day: number) =>
+  Math.round((Date.UTC(year, month, day) - Date.UTC(year, 0, 1)) / (24 * HOUR));
+
+/**
+ * The blade of a year: `begun` weeks (all of an older year, up to NOW of this one), two of them
+ * without battles, the best battle in September or in the last week.
+ */
+export function yearBlade(year: number, begun?: number): YearBlade {
+  const all = yearWeeks(year);
+  const now = new Date(NOW);
+  const running = year === now.getFullYear();
+  const first = (new Date(year, 0, 1).getDay() + 6) % 7;
+  const begunWeeks =
+    begun ??
+    (running ? Math.floor((dayOfYear(year, now.getMonth(), now.getDate()) + first) / 7) + 1 : all);
+  const months = Array.from({ length: 12 }, () => 0);
+  const weeks = Array.from({ length: begunWeeks }, (_, week) => {
+    const start = new Date(year, 0, week === 0 ? 1 : 1 + week * 7 - first);
+    const battles = 2 + ((week * 7) % 25);
+    return {
+      week,
+      startsAt: start.getTime(),
+      battles,
+      countedBattles: battles,
+      wins: Math.round(battles * (week % 3 === 0 ? 0.4 : 0.56)),
+      result: 1 + 0.32 * Math.sin(week * 0.9) * Math.cos(week * 0.23),
+      damageRatio: 1 + 0.3 * Math.sin(week * 0.7),
+      tier: 8 + (week % 5) / 2,
+      averageDamage: 2_000 + ((week * 131) % 700),
+    };
+  }).filter((item) => item.week !== 7 && item.week !== 20);
+  for (const item of weeks) months[new Date(item.startsAt).getMonth()] += item.battles;
+  const battles = weeks.reduce((sum, item) => sum + item.battles, 0);
+  const best = weeks.find((item) => item.week === 36) ?? weeks[weeks.length - 1];
+  return {
+    year,
+    yearWeeks: all,
+    begunWeeks,
+    weeks,
+    months: months as YearBlade["months"],
+    totals: battleTotals(battles, { sessions: 151 }),
+    lastBattleAt: running ? NOW - HOUR : new Date(year, 11, 30, 21).getTime(),
+    lifeSeconds: 116 * 3_600 + 900,
+    best: { battleTime: best.startsAt + 5 * 24 * HOUR + 20 * HOUR, damage: 6_303 },
+    mostPlayed: {
+      vehicleId: 101,
+      vehicleKey: "synth-alpha",
+      tankName: "Alpha",
+      battles: 306,
+      averageDamage: 2_410,
+    },
+    secondHalf: begunWeeks > 28 ? 1.2 : null,
+  };
+}
+
+const challengeBattle = (ordinal: number, damage: number, mapName: string, success: boolean) => ({
+  ordinal,
+  battleTime: NOW - (3 - ordinal) * HOUR,
+  metricValue: damage,
+  contributionValue: null,
+  survived: null,
+  success,
+  damage,
+  mapName,
+});
 
 export function activeChallenge(): ChallengePresentation {
   return {
@@ -504,7 +841,10 @@ export function activeChallenge(): ChallengePresentation {
     contributionFloor: null,
     completedBattles: 2,
     successfulBattles: 1,
-    battles: [],
+    battles: [
+      challengeBattle(1, 1_620, "Test Valley", false),
+      challengeBattle(2, 2_480, "Synthetic Hills", true),
+    ],
   } as unknown as ChallengePresentation;
 }
 

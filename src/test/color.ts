@@ -54,6 +54,46 @@ export function parseColor(value: string): Rgba {
   throw new Error(`not a color: ${value}`);
 }
 
+function toOklab({ r, g, b }: Rgba): [number, number, number] {
+  const [lr, lg, lb] = [r, g, b].map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+/** Lightness, chroma and hue (0–360°) of a color in OKLCH. */
+export function oklchOf(color: Rgba): { l: number; c: number; h: number } {
+  const [l, a, b] = toOklab(color);
+  return { l, c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 };
+}
+
+/**
+ * `color-mix(in oklab | oklch, first share, second)` of two opaque colors, `share` 0–1. In OKLCH
+ * the hue takes the shorter way round, as browsers do (spec 37 point 10: that way led from ember
+ * to steel through pink).
+ */
+export function mix(first: Rgba, second: Rgba, share: number, space: "oklab" | "oklch"): Rgba {
+  const of = (x: number, y: number) => x * share + y * (1 - share);
+  if (space === "oklab") {
+    const [p, q] = [toOklab(first), toOklab(second)];
+    const [l, a, b] = [of(p[0], q[0]), of(p[1], q[1]), of(p[2], q[2])];
+    const [r, g, blue] = oklchToRgb(l, Math.hypot(a, b), (Math.atan2(b, a) * 180) / Math.PI);
+    return { r, g, b: blue, a: 1 };
+  }
+  const [p, q] = [oklchOf(first), oklchOf(second)];
+  const turn = ((q.h - p.h + 540) % 360) - 180;
+  const [r, g, b] = oklchToRgb(of(p.l, q.l), of(p.c, q.c), p.h + turn * (1 - share));
+  return { r, g, b, a: 1 };
+}
+
 /** The color laid over an opaque background (alpha blending in sRGB, as browsers paint). */
 export function over(top: Rgba, bottom: Rgba): Rgba {
   const mix = (front: number, back: number) => front * top.a + back * (1 - top.a);

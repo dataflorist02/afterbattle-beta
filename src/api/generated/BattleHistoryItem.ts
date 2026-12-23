@@ -4,4 +4,8 @@ import type { BattlePaceRecord } from "./BattlePaceRecord";
 import type { BattleWn8Presentation } from "./BattleWn8Presentation";
 import type { DataQuality } from "./DataQuality";
 
-export type BattleHistoryItem = { battleId: string, sessionId: string | null, sessionStartedAt: number | null, sessionStatus: string | null, vehicleId: number | null, vehicleKey: string | null, tankName: string | null, mapName: string | null, mapKey: string | null, battleTime: number, outcome: BattleOutcome, battlePace: BattlePaceRecord, durationSeconds: number | null, damage: number | null, assist: number | null, frags: number | null, xp: number | null, survived: boolean | null, dataQuality: DataQuality, wn8: BattleWn8Presentation, };
+export type BattleHistoryItem = { battleId: string, sessionId: string | null, sessionStartedAt: number | null, sessionStatus: string | null, vehicleId: number | null, vehicleKey: string | null, tankName: string | null, mapName: string | null, mapKey: string | null, battleTime: number, outcome: BattleOutcome, battlePace: BattlePaceRecord, durationSeconds: number | null, damage: number | null, assist: number | null, frags: number | null, xp: number | null, survived: boolean | null, 
+/**
+ * How long the player's tank stood, in seconds; `None` when the replay does not say.
+ */
+lifeTimeSeconds: number | null, dataQuality: DataQuality, wn8: BattleWn8Presentation, };

@@ -14,12 +14,10 @@ import {
   WN8_WEIGHT,
 } from "../features/damast/stats";
 import { formatTier } from "./format";
-import {
-  DAMAGE_THRESHOLD_PERCENT,
-  MIN_BASELINE_BATTLES,
-  MIN_SESSION_BATTLES,
-} from "./sessionReference";
-import { MIN_TANK_BATTLES } from "../pages/TanksPage";
+import { MARK_AVERAGE_BATTLES, MARK_FIRST_TIER } from "./moe";
+import { MIN_BASELINE_BATTLES, MIN_SESSION_BATTLES } from "./sessionReference";
+import { MIN_TANK_BATTLES } from "./tankHeat";
+import { MIN_STATE_BATTLES, TURN_SECONDS } from "./timeline";
 
 /** A-1 limits of `src-tauri/src/reference.rs` (MIN_ROWS, MIN_ROWS_APPROXIMATE, MIN_OWN_BATTLES). */
 export const A1_MIN_ROWS = 200;
@@ -28,7 +26,16 @@ export const A1_MIN_OWN_BATTLES = 10;
 export const A1_MIN_TIER = 6;
 
 export type HowId =
-  "battles" | "average" | "wn8" | "players" | "summaries" | "temperature" | "damast" | "privacy";
+  | "battles"
+  | "average"
+  | "wn8"
+  | "players"
+  | "summaries"
+  | "timeline"
+  | "marks"
+  | "temperature"
+  | "damast"
+  | "privacy";
 
 export interface HowEntry {
   id: HowId;
@@ -54,7 +61,6 @@ export function howItWorks(minutes: number): HowEntry[] {
           params: {
             session: MIN_SESSION_BATTLES,
             baseline: MIN_BASELINE_BATTLES,
-            threshold: DAMAGE_THRESHOLD_PERCENT,
           },
         },
         { key: "howAverageTank", params: { tank: MIN_TANK_BATTLES } },
@@ -80,6 +86,29 @@ export function howItWorks(minutes: number): HowEntry[] {
         },
         { key: "howPlayersPercentile" },
         { key: "howPlayersLegend" },
+      ],
+    },
+    {
+      id: "timeline",
+      title: "howTimelineTitle",
+      paragraphs: [
+        { key: "howTimelineText", params: { turn: TURN_SECONDS } },
+        { key: "howTimelineOdds", params: { battles: MIN_STATE_BATTLES } },
+      ],
+    },
+    {
+      id: "marks",
+      title: "howMarksTitle",
+      paragraphs: [
+        {
+          key: "howMarksText",
+          params: {
+            battles: MARK_AVERAGE_BATTLES,
+            tier: formatTier(MARK_FIRST_TIER) ?? String(MARK_FIRST_TIER),
+          },
+        },
+        { key: "howMarksEstimate" },
+        { key: "howMarksFall" },
       ],
     },
     // The summaries (spec 30) are not on any screen since rc.5 (author, 2026-12-03), so their
@@ -117,6 +146,7 @@ export function howItWorks(minutes: number): HowEntry[] {
           },
         },
         { key: "howDamastForge", params: { width: CARD_WIDTH, height: CARD_HEIGHT } },
+        { key: "howDamastBlade" },
       ],
     },
     {

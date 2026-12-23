@@ -13,8 +13,9 @@ use crate::{
 pub(crate) const TEAM_RELATIVE_RESULTS_CONTRACT_VERSION: &str = "team-relative-results-v1";
 /// Parser versions whose team-relative facts follow fact schema 1 (contract amendment A1).
 /// Version 8 (spec 20, E1) only changes how the battle mode is read; version 9 (E2) only adds the
-/// v10 foundations stored next to the facts. The facts are the same as in version 7.
-const CURRENT_PARSER_VERSIONS: [i64; 3] = [7, 8, 9];
+/// v10 foundations stored next to the facts; versions 10 and 11 (spec 38, stage 6) only change
+/// what is read of the marks. The facts are the same as in version 7.
+const CURRENT_PARSER_VERSIONS: [i64; 5] = [7, 8, 9, 10, 11];
 const CURRENT_FEATURE_SCHEMA_VERSION: i64 = 3;
 const CURRENT_FACT_SCHEMA_VERSION: i64 = 1;
 const TEAM_SIZE: i64 = 15;
@@ -1120,8 +1121,8 @@ mod tests {
     }
 
     #[test]
-    fn contract_amendment_a1_accepts_parsers_seven_eight_and_nine_as_current() {
-        for version in [7, 8, 9] {
+    fn contract_amendment_a1_accepts_parsers_seven_to_eleven_as_current() {
+        for version in [7, 8, 9, 10, 11] {
             let mut full = full_row("full");
             full.parser_version = Some(version);
             let mut partial = partial_row("partial");
@@ -1207,9 +1208,9 @@ mod tests {
         fact_two.fact_schema_version = Some(2);
         cases.push(fact_two);
 
-        let mut parser_ten = partial_row("parser-ten");
-        parser_ten.parser_version = Some(10);
-        cases.push(parser_ten);
+        let mut parser_twelve = partial_row("parser-twelve");
+        parser_twelve.parser_version = Some(12);
+        cases.push(parser_twelve);
 
         for case in cases {
             let id = case.battle_key.clone();

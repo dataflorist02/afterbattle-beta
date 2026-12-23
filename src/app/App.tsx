@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { LoadingScreen } from "../components/LoadingScreen";
 import { VehicleNamesProvider } from "../components/TankName";
-import { Async } from "../components/ui";
+import { ErrorNote, HeadOutline, Screen, ScreenHead } from "../components/layout";
 import { UpdateNotice, UpdatesProvider, useUpdates } from "../components/Updates";
 import { UpdateWelcome, Welcome } from "../components/Welcome";
 import { useAsync } from "../hooks/useAsync";
-import { useLanguage } from "../i18n/language";
+import { NBSP } from "../lib/format";
 import { LOADING_DELAY_MS, hasSessions, importFraction, loadingNeeded } from "../lib/loading";
 import { noteDataChanged, noteSnapshot } from "../lib/refreshLog";
 import { startPage } from "../lib/start";
+import { settleTravel, travel } from "../lib/viewTransition";
 import { BattlePage } from "../pages/BattlePage";
 import { GoalsPage } from "../pages/GoalsPage";
 import { HistoryPage } from "../pages/HistoryPage";
@@ -17,41 +18,42 @@ import { OverviewPage } from "../pages/OverviewPage";
 import { SessionPage } from "../pages/SessionPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { TanksPage } from "../pages/TanksPage";
-import { APP_VERSION } from "../release";
 import type { AppSnapshot, ImportProgressEvent } from "../types";
 import { HowItWorksContext } from "../components/HelpLink";
 import { useWindowBackground } from "../components/Ember";
+import { LiveBackground } from "../features/live/LiveBackground";
+import { LiveContext, LiveStore } from "../features/live/store";
 import type { HowId } from "../lib/howItWorks";
 import { isPublicBuild } from "./buildFlags";
 import { DataVersionContext } from "./dataVersion";
 import { Navigation, type Page } from "./Navigation";
 import { TitleBar } from "./TitleBar";
+import {
+  finishEntrances,
+  hasNumber,
+  screenHero,
+  screenPlate,
+  sharedNumber,
+  sharedPlate,
+} from "./travellers";
 
 export interface Route {
+  /** The screen; with `battleId` the one the battle was opened from, kept behind it. */
   page: Page;
   battleId?: string;
   sessionId?: string;
   vehicleId?: number;
+  /** Tanks opened on the mark of the tank (spec 38, stage 6). */
+  view?: "mark";
   /** History opened with a map filter (from a Battle or Tank screen). */
   mapKey?: string;
   mapName?: string;
   /** "back": returning to a screen (from Battle); it reappears without entry motion. */
   entry?: "back";
+  /** One visit of a screen: it stays the same while a battle is open over it. */
+  visit?: number;
   /** Settings opened from a "?" (spec 33 §4): the "Jak to działa" entry to open. */
   how?: HowId;
-  /** History opened on its Sessions tab ("Do historii" under a Damast plate, spec 34 §3). */
-  historyTab?: "battles" | "sessions";
-}
-
-function Footer({ snapshot }: { snapshot: AppSnapshot | null }) {
-  const { tr } = useLanguage();
-  const version = snapshot?.wn8Presentation.expectedValues.sourceVersion;
-  return (
-    <footer className="app-footer">
-      {tr("footerVersion", { version: APP_VERSION })} · {tr("footerWn8")}:{" "}
-      {version ? `XVM · ${version}` : tr("footerWn8Off")}
-    </footer>
-  );
 }
 
 /** The first-start card (RC-Start) or the update question for players from a beta. */
@@ -70,7 +72,6 @@ function AppContent() {
   // after any choice in the navigation) the route is the one set here.
   const [chosen, setRoute] = useState<Route | null>(null);
   const [importProgress, setImportProgress] = useState<ImportProgressEvent | null>(null);
-  const [endedSessionId, setEndedSessionId] = useState<string | null>(null);
   const { state, reload } = useAsync(() => api.snapshot(), []);
   // Spec 33 §1: with the window in the background (the game in front) the hot spot stands still.
   useWindowBackground();
@@ -81,26 +82,31 @@ function AppContent() {
         if (event.name === "import-progress") {
           setImportProgress(event.payload.finished ? null : event.payload);
           if (event.payload.finished) reload();
-        } else if (event.name === "session-ended") {
-          // A6: the backend says which session ended; no local timers or refs.
-          setEndedSessionId(event.payload.sessionId);
-          reload();
         } else {
           // Spec 36 A2: Diagnostics times the refresh from this event.
-          noteDataChanged();
+          if (event.name === "data-changed") noteDataChanged();
           reload();
         }
       }),
     [reload],
   );
 
-  const navigate = useCallback((next: Route) => {
-    setRoute(next);
+  const visits = useRef(0);
+  const visit = useCallback((next: Route) => {
+    setRoute({ ...next, visit: ++visits.current });
     window.scrollTo?.(0, 0);
   }, []);
+  const navigate = useCallback(
+    (next: Route) => {
+      settleTravel();
+      visit(next);
+    },
+    [visit],
+  );
   const openHow = useCallback((how: HowId) => navigate({ page: "settings", how }), [navigate]);
-  const openMap = (mapKey: string, mapName: string | null) =>
-    navigate({ page: "history", mapKey, mapName: mapName ?? undefined });
+  /** History with its battles filtered by a tank, a map or both. */
+  const openBattles = (filter: { vehicleId?: number; mapKey?: string; mapName?: string }) =>
+    navigate({ page: "history", ...filter });
   const snapshot = state.status === "ready" ? state.data : null;
   // RC-Start (fixup after STOP 2): decided once per start. Without a game folder the welcome
   // card; a player coming from a beta (folder set, update question never answered) gets the
@@ -126,6 +132,77 @@ function AppContent() {
   useEffect(() => {
     if (snapshot) noteSnapshot();
   }, [snapshot]);
+  // Spec 38, 2B: a new battle of the running session speeds the background up, on any screen.
+  const [live] = useState(() => new LiveStore());
+  const running = useRef<{ id: string; battles: number } | null>(null);
+  useEffect(() => {
+    if (!snapshot) return;
+    const session = snapshot.activeSession;
+    const next = session && { id: session.id, battles: session.battleCount };
+    const last = running.current;
+    running.current = next;
+    if (last && next && last.id === next.id && next.battles > last.battles) live.push();
+  }, [snapshot, live]);
+  // Spec 38, 4C: the battle opened over a screen, and the way back to the same place of it.
+  const shown = useRef(route);
+  shown.current = route;
+  const origin = useRef<{ element: Element | null; battleId: string; scroll: number } | null>(null);
+  const showBattle = (battleId: string) => {
+    setRoute({ ...shown.current, battleId, entry: undefined });
+    window.scrollTo?.(0, 0);
+  };
+  /** `sessionId`: the session the screen shows, so the way back leads to it, not to a newer one. */
+  const openBattle = (battleId: string, sessionId?: string) => {
+    origin.current = { element: document.activeElement, battleId, scroll: window.scrollY };
+    settleTravel();
+    travel({
+      from: { number: sharedNumber(battleId) },
+      update: () => {
+        if (sessionId) shown.current = { ...shown.current, sessionId };
+        showBattle(battleId);
+      },
+      to: () => ({ number: screenHero("battle") }),
+    });
+  };
+  const openNeighbour = (battleId: string) => {
+    settleTravel();
+    showBattle(battleId);
+  };
+  const closeBattle = () => {
+    settleTravel();
+    const { battleId } = shown.current;
+    if (!battleId) return;
+    travel({
+      from: { number: hasNumber(battleId) ? screenHero("battle") : null },
+      update: () => setRoute({ ...shown.current, battleId: undefined, entry: "back" }),
+      to: () => ({ number: sharedNumber(battleId) }),
+      back: true,
+    });
+  };
+  const openSession = (sessionId: string) => navigate({ page: "session", sessionId });
+  /** From the plate of an ended session; one that was never forged is forged on its screen. */
+  const openPlate = (sessionId: string) => {
+    settleTravel();
+    travel({
+      from: { number: sharedNumber(sessionId), plate: sharedPlate(sessionId) },
+      update: () => visit({ page: "session", sessionId }),
+      to: () => ({ number: screenHero("list"), plate: screenPlate() }),
+    });
+  };
+  const lastBattle = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const left = lastBattle.current;
+    lastBattle.current = route.battleId;
+    const from = origin.current;
+    if (route.battleId || route.entry !== "back" || !from || !left) return;
+    origin.current = null;
+    finishEntrances();
+    window.scrollTo?.(0, from.scroll);
+    // After "Poprzednia" or "Następna" the battle now left, when it has a place in the list.
+    const row = left === from.battleId ? null : sharedNumber(left)?.closest("button");
+    const element = row ?? from.element;
+    if (element instanceof HTMLElement) element.focus({ preventScroll: true });
+  }, [route.battleId, route.entry]);
   const progress =
     importProgress ??
     (snapshot?.sourceStatus.importProgress
@@ -168,40 +245,32 @@ function AppContent() {
   const renderPage = (data: AppSnapshot) => {
     switch (route.page) {
       case "tanks":
-        return route.battleId ? (
-          <BattlePage
-            battleId={route.battleId}
-            onBack={() => navigate({ page: "tanks", vehicleId: route.vehicleId, entry: "back" })}
-            onOpenMap={openMap}
-          />
-        ) : (
+        return (
           <TanksPage
             initialVehicleId={route.vehicleId}
-            onOpenBattle={(battleId, vehicleId) => navigate({ page: "tanks", battleId, vehicleId })}
-            onOpenMap={(mapKey) => openMap(mapKey, null)}
+            initialView={route.view}
+            reading={{ enabled: data.sourceStatus.configured, progress }}
+            onOpenBattle={(battleId) => openBattle(battleId)}
+            onOpenBattles={openBattles}
             entranceMotion={route.entry !== "back"}
           />
         );
       case "goals":
         return <GoalsPage snapshot={data} onChanged={reload} />;
       case "history":
-        return route.battleId ? (
-          <BattlePage
-            battleId={route.battleId}
-            onBack={() => navigate({ page: "history", entry: "back" })}
-            onOpenMap={openMap}
-          />
-        ) : (
+        return (
           <HistoryPage
-            key={route.mapKey ?? "all"}
             entranceMotion={route.entry !== "back"}
+            initialVehicleId={route.vehicleId ?? null}
             initialMapKey={route.mapKey ?? null}
             initialMapName={route.mapName ?? null}
-            initialTab={route.historyTab ?? "battles"}
+            initialTab={route.vehicleId || route.mapKey ? "battles" : "sessions"}
             snapshot={data}
             progress={progress}
-            onOpenBattle={(battleId) => navigate({ page: "history", battleId })}
-            onOpenSession={(sessionId) => navigate({ page: "session", sessionId })}
+            onOpenBattle={(battleId) => openBattle(battleId)}
+            onOpenPlate={openPlate}
+            onOpenSession={openSession}
+            onOpenSettings={() => navigate({ page: "settings" })}
           />
         );
       case "settings":
@@ -210,32 +279,25 @@ function AppContent() {
         return (
           <OverviewPage
             snapshot={data}
-            onOpenSession={(sessionId) => navigate({ page: "session", sessionId })}
+            onOpenPlate={openPlate}
+            onOpenSession={openSession}
             onOpenTank={(vehicleId) => navigate({ page: "tanks", vehicleId })}
             onOpenGoals={() => navigate({ page: "goals" })}
-            onOpenHistory={() => navigate({ page: "history" })}
             onOpenTanks={() => navigate({ page: "tanks" })}
+            onOpenBattle={(battleId) => openBattle(battleId)}
+            onOpenSettings={() => navigate({ page: "settings" })}
           />
         );
       default:
-        return route.battleId ? (
-          <BattlePage
-            battleId={route.battleId}
-            onBack={() => navigate({ page: "session", sessionId: route.sessionId, entry: "back" })}
-            onOpenMap={openMap}
-          />
-        ) : (
+        return (
           <SessionPage
             snapshot={data}
             sessionId={route.sessionId ?? null}
-            endedSessionId={endedSessionId}
             progress={progress}
+            enter={route.entry !== "back"}
             onChanged={reload}
-            onOpenBattle={(battleId, sessionId) =>
-              navigate({ page: "session", battleId, sessionId })
-            }
-            onOpenHistory={() => navigate({ page: "history" })}
-            onOpenHistorySessions={() => navigate({ page: "history", historyTab: "sessions" })}
+            onOpenBattle={openBattle}
+            onOpenMark={(vehicleId) => navigate({ page: "tanks", vehicleId, view: "mark" })}
             onOpenSettings={() => navigate({ page: "settings" })}
           />
         );
@@ -244,54 +306,84 @@ function AppContent() {
 
   if (gate && snapshot)
     return (
-      <VehicleNamesProvider refreshKey={snapshot}>
+      <LiveContext.Provider value={live}>
         <TitleBar />
         {gate === "welcome" ? (
           <Welcome snapshot={snapshot} onChanged={reload} onDone={() => setGate(null)} />
         ) : (
           <UpdateWelcome onDone={() => setGate(null)} />
         )}
-      </VehicleNamesProvider>
+      </LiveContext.Provider>
     );
 
   return (
     <DataVersionContext.Provider value={version.value}>
-      <HowItWorksContext.Provider value={openHow}>
-        <VehicleNamesProvider refreshKey={snapshot}>
-          <TitleBar />
-          <LoadingScreen needed={loading} fraction={importFraction(progress)} />
-          <div className="shell">
-            <Navigation
-              page={route.page}
-              onNavigate={(page) => navigate({ page })}
-              publicBuild={isPublicBuild()}
-              sessionRunning={Boolean(snapshot?.activeSession)}
-            />
-            <div className="workspace">
-              <main className="page">
-                <Async state={state} onRetry={reload}>
-                  {(data) => (
-                    <div
-                      className={
-                        route.entry === "back" ||
-                        ((route.page === "history" || route.page === "tanks") && !route.battleId)
-                          ? "screen screen-still"
-                          : "screen"
-                      }
-                      key={[route.page, route.battleId, route.sessionId, route.mapKey].join("|")}
-                    >
-                      {renderPage(data)}
-                    </div>
+      <LiveContext.Provider value={live}>
+        <HowItWorksContext.Provider value={openHow}>
+          <VehicleNamesProvider refreshKey={snapshot}>
+            <TitleBar />
+            <LoadingScreen needed={loading} fraction={importFraction(progress)} />
+            <div className="shell">
+              <Navigation
+                page={route.page}
+                onNavigate={(page) => navigate({ page })}
+                publicBuild={isPublicBuild()}
+                sessionRunning={Boolean(snapshot?.activeSession)}
+              />
+              <div className="workspace">
+                <LiveBackground off={route.page === "settings"} />
+                <main className="page">
+                  {state.status === "loading" ? (
+                    <Screen enter={false}>
+                      <HeadOutline title={NBSP} />
+                    </Screen>
+                  ) : state.status === "error" ? (
+                    <Screen>
+                      <ScreenHead title="Afterbattle" />
+                      <ErrorNote code={state.code} onRetry={reload} />
+                    </Screen>
+                  ) : (
+                    <>
+                      {route.battleId && (
+                        <div className="screen" data-screen="battle" key={route.battleId}>
+                          <BattlePage
+                            battleId={route.battleId}
+                            onBack={closeBattle}
+                            onOpenBattle={openNeighbour}
+                            onOpenMap={(mapKey, mapName) =>
+                              openBattles({ mapKey, mapName: mapName ?? undefined })
+                            }
+                          />
+                        </div>
+                      )}
+                      {/* The screen under a battle keeps its place, filters and loaded rows, and
+                          does nothing meanwhile. */}
+                      <Activity
+                        mode={route.battleId ? "hidden" : "visible"}
+                        key={`${route.page}|${route.visit ?? 0}`}
+                      >
+                        <div
+                          className={
+                            route.entry === "back" ||
+                            route.page === "history" ||
+                            route.page === "tanks"
+                              ? "screen screen-still"
+                              : "screen"
+                          }
+                          data-screen="list"
+                        >
+                          {renderPage(state.data)}
+                        </div>
+                      </Activity>
+                    </>
                   )}
-                </Async>
-              </main>
-              {/* Settings show the version in "O aplikacji" and WN8 in "Dane": no repeat below. */}
-              {route.page !== "settings" && <Footer snapshot={snapshot} />}
-              <UpdateNotice />
+                </main>
+                <UpdateNotice />
+              </div>
             </div>
-          </div>
-        </VehicleNamesProvider>
-      </HowItWorksContext.Provider>
+          </VehicleNamesProvider>
+        </HowItWorksContext.Provider>
+      </LiveContext.Provider>
     </DataVersionContext.Provider>
   );
 }

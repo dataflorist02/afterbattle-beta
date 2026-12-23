@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BattlePaceSummaryPanel } from "../components/session/BattlePace";
-import { DamageChart, limitPoints, rollingAverage } from "../components/DamageChart";
 import { LanguageProvider } from "../i18n/language";
 import * as fx from "../test/fixtures";
 import { expectNoGluedNumbers } from "../test/glued";
@@ -116,30 +115,6 @@ describe("build flag for Maps (D18)", () => {
     );
     const nav = screen.getByRole("navigation");
     expect(within(nav).queryByRole("button", { name: /Mapy/ }) !== null).toBe(visible);
-  });
-});
-
-describe("damage chart (old E6)", () => {
-  it("handles 0, 1 and 200 points and caps longer series at 200", () => {
-    for (const [count, rendered] of [
-      [0, false],
-      [1, false],
-      [200, true],
-    ] as const) {
-      cleanup();
-      render(
-        <LanguageProvider initial="en">
-          <DamageChart values={Array.from({ length: count }, (_, index) => 1000 + index)} />
-        </LanguageProvider>,
-      );
-      expect(screen.queryByRole("img") !== null, String(count)).toBe(rendered);
-    }
-    const long = Array.from({ length: 1000 }, (_, index) => index);
-    const limited = limitPoints(long);
-    expect(limited).toHaveLength(200);
-    expect(limited[0]).toBe(0);
-    expect(limited[199]).toBe(999);
-    expect(rollingAverage([10, 20, 30], 2)).toEqual([10, 15, 25]);
   });
 });
 

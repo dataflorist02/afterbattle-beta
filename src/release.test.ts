@@ -17,11 +17,13 @@ describe("release identity", () => {
     // Spec 32 §7 (author decision 2026-11-17): 1.0.0-rc.1, "Afterbattle 1.0 RC"; rc.2 (author,
     // 2026-11-18): security update of zip, the 1.0.0 clock runs on; rc.3 (author, 2026-11-22):
     // Żar and Damast; rc.4 (author, 2026-11-25): UX polish, plural forms, url; rc.5 (author,
-    // 2026-12-03, spec 36): the fixes after the rc.4 test, the last round before 1.0.0.
-    expect(cargoVersion()).toBe("1.0.0-rc.5");
+    // 2026-12-03, spec 36): the fixes after the rc.4 test; rc.6 (author, 2026-12-21, spec 37):
+    // the fixes after the rc.5 test, no new features; 1.1.0-rc.1 (author, 2026-12-21, spec 38):
+    // the new screens, waits for 1.0.0.
+    expect(cargoVersion()).toBe("1.1.0-rc.1");
     expect(APP_NAME).toBe("Afterbattle");
     expect(RELEASE_CHANNEL).toBe("Public beta");
-    expect(APP_DISPLAY_NAME).toBe("Afterbattle 1.0 RC 5");
+    expect(APP_DISPLAY_NAME).toBe("Afterbattle 1.1 RC");
     expect(tauriConfig.app.windows[0].title).toBe(APP_DISPLAY_NAME);
     expect(APP_VERSION).toBe(cargoVersion());
     expect(packageJson.version).toBe(cargoVersion());
@@ -88,6 +90,38 @@ describe("automatic updates (spec 32 §5.2)", () => {
     expect(script).toContain("latest.json");
   });
 
+  it("refuses a version whose notes are not dated yet, before anything is built (spec 37 p. 11)", () => {
+    const script = readFileSync("scripts/release.ps1", "utf8");
+    const pattern = /^\$undated\s*=\s*'([^']+)'\r?$/m.exec(script)?.[1];
+    expect(pattern).toBeDefined();
+    // PowerShell's -match ignores case.
+    const undated = new RegExp(pattern!, "iu");
+    for (const notes of [
+      "Nieopublikowane (Unreleased); data przy wydaniu. Szósta wersja.",
+      "Data przy wydaniu. Szósta wersja.",
+      "Unreleased; dated at release. Sixth build.",
+    ])
+      expect(undated.test(notes), notes).toBe(true);
+    expect(undated.test("3.12.2026. Piąta wersja kandydata. / 2026-12-03. Fifth build.")).toBe(
+      false,
+    );
+    const guard = script.search(/if \(\$notes -match \$undated\) \{\s*throw /);
+    expect(guard).toBeGreaterThan(script.indexOf("$notes = ($section"));
+    expect(guard).toBeLessThan(script.indexOf("Invoke-Step 'pnpm install'"));
+  });
+
+  it("the changelog has a date on every version but the one in work", () => {
+    const sections = readFileSync("CHANGELOG.md", "utf8").split(/^## /m).slice(1);
+    const undated = sections
+      .filter((section) => /unreleased|data przy wydaniu/iu.test(section.split("\n### ")[0]))
+      .map((section) => section.split("\n")[0].trim());
+    // The version in work gets its date in the commit that is built and released.
+    expect(undated.filter((version) => version !== cargoVersion())).toEqual([]);
+    expect(sections.find((section) => section.startsWith("1.0.0-rc.5"))).toMatch(
+      /^1\.0\.0-rc\.5\s+3\.12\.2026\. .* \/ 2026-12-03\. /,
+    );
+  });
+
   it("locks no zip below 9.0.5 (rc.2: RUSTSEC-2026-0367 … -0548 in the updater's zip 4.x)", () => {
     const lock = readFileSync("src-tauri/Cargo.lock", "utf8");
     const versions = [...lock.matchAll(/^name = "zip"\r?\nversion = "(\d+)\.(\d+)\.(\d+)"/gm)].map(
@@ -117,7 +151,9 @@ describe("display name (title bar and window title)", () => {
     expect(displayName("1.0.0-rc.3")).toBe("Afterbattle 1.0 RC 3");
     expect(displayName("1.0.0-rc.4")).toBe("Afterbattle 1.0 RC 4");
     expect(displayName("1.0.0-rc.5")).toBe("Afterbattle 1.0 RC 5");
+    expect(displayName("1.0.0-rc.6")).toBe("Afterbattle 1.0 RC 6");
     expect(displayName("1.1.0-rc")).toBe("Afterbattle 1.1 RC");
+    expect(displayName("1.1.0-rc.1")).toBe("Afterbattle 1.1 RC");
     expect(displayName("1.0.0-beta")).toBe("Afterbattle beta");
     expect(displayName("1.0.0")).toBe("Afterbattle 1.0.0");
     expect(displayName("2.10.3")).toBe("Afterbattle 2.10.3");

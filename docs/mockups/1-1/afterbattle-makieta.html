@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Afterbattle 1.1: działająca makieta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@300;500&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#0A101C}#app{height:100vh;min-width:960px}
+.ab{--bg:#0A101C;--t:#EEF1F6;--s:#C9D1DC;--m:#9AA6B8;--e:#F08A3C;--et:#F7B27A;--c:#8FB0E6;--ln:#C9D0D9;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--t);font:400 15px/1.45 Inter,system-ui,sans-serif;font-kerning:normal;-webkit-font-smoothing:antialiased}
+.ab *{box-sizing:border-box}
+.ab button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+.ab :focus-visible{outline:2px solid #F3A36B;outline-offset:3px;border-radius:6px}
+.ab h1,.ab h2,.ab p,.ab ul{margin:0;padding:0;font-size:inherit;font-weight:inherit;list-style:none}
+.ab .n{font-family:'Big Shoulders',Inter,sans-serif;font-weight:300;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ab .s{color:var(--s)}.ab .m{color:var(--m)}.ab .x{font-size:13px}.ab .q{font-size:18px;font-weight:600;line-height:1.25}
+.ab .n30{font-size:30px;line-height:1.05}.ab .n44{font-size:44px;line-height:1}.ab .n52{font-size:52px;line-height:.9}.ab .n164{font-size:164px;line-height:.8}.ab .n280{font-size:280px;line-height:.8}
+.win{position:relative;flex:1 1 auto;min-height:0;display:flex;overflow:hidden}
+.rail{flex:0 0 96px;border-right:1px solid rgba(255,255,255,.05);padding:26px 0;display:flex;flex-direction:column;align-items:center;gap:18px;overflow-y:auto;scrollbar-width:none}
+.rail svg.logo{margin-bottom:10px;flex:none}
+.ab .rl{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;line-height:1.2;color:var(--m);transition:color .16s;flex:none}
+.rl i{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);transition:background .16s,border-color .16s,color .16s}
+.ab .rl:hover{color:var(--t)}.rl:hover i{background:rgba(255,255,255,.09)}
+.ab .rl[aria-current]{color:var(--t)}.rl[aria-current] i{background:rgba(240,138,60,.16);border-color:rgba(240,138,60,.5);color:var(--et)}
+.rl.last{margin-top:auto}
+.stage{position:relative;flex:1 1 auto;min-width:0}
+.tb{position:absolute;inset:0 0 auto 0;height:36px;z-index:5;display:flex;align-items:center;justify-content:flex-end;gap:26px;padding:0 20px;font-size:13px;color:var(--s);transition:background .2s;pointer-events:none}
+.tb.solid{background:var(--bg)}
+.tb span{margin-right:auto;padding-left:28px;color:var(--m)}
+.scr{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+.bgc{position:absolute;left:0;top:0;width:100%;height:600px;display:block;transition:opacity .9s}
+.pg{position:relative;min-height:100%;max-width:1840px;padding:64px 48px 34px;display:flex;flex-direction:column}
+.hd{text-shadow:0 1px 14px rgba(10,16,28,.7)}
+.ttl{display:flex;align-items:baseline;flex-wrap:wrap;gap:10px 28px}
+.ab .h1{font-family:'Big Shoulders',Inter,sans-serif;font-weight:500;font-size:44px;line-height:1;white-space:nowrap}
+.tabs{display:flex;gap:30px}.ab .tabs button{color:#7F8CA1;transition:color .16s}.ab .tabs button:hover{color:var(--s)}.ab .tabs [aria-selected=true]{color:var(--t)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 24px;color:var(--s)}
+.tw{display:inline-flex;align-items:center;gap:8px}.dt{width:9px;height:9px;border-radius:50%;flex:none}
+.hero{display:flex;flex-direction:column;gap:14px;margin-top:36px}
+.nums{display:flex;flex-wrap:wrap;gap:20px 52px;margin-top:28px}.nums>div{display:flex;flex-direction:column;gap:8px}.nums .s{font-size:13px}
+.obj{margin-top:32px}
+.fx{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;flex:1 1 auto}
+.fc{border-top:2px solid var(--ln);padding-top:13px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.foot{margin-top:auto;padding-top:28px;display:flex;align-items:flex-end;gap:40px}
+.ab .cta{font-weight:600;color:#0A101C;background:var(--t);border-radius:24px;min-height:46px;padding:0 24px;white-space:nowrap;transition:background .16s,transform .16s}.ab .cta:hover{background:#fff;transform:translateY(-1px)}
+.ab .lk{color:#F3A36B;font-weight:500;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap;transition:color .16s}.ab .lk:hover{color:#FFC08F}
+.plate{display:block;width:100%;border-radius:6px;background:#151B25}
+.pw{position:relative;overflow:hidden;border-radius:6px}.pw .hot{position:absolute;inset:0 auto 0 0;width:150px;margin-left:-110px;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(240,110,30,.0) 10%,rgba(255,150,60,.75) 78%,rgba(255,226,170,.95) 94%,transparent);mix-blend-mode:screen;border-radius:6px}
+.bts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0 -12px}.bts.c{margin:0}
+.ab .bt{border-radius:10px;padding:13px 12px 11px;display:flex;flex-direction:column;gap:4px;min-width:0;transition:background .16s}.ab .bts.c .bt{align-items:center;border-radius:0 0 10px 10px}
+.ab .bt:hover{background:rgba(255,255,255,.06)}
+.bt>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wd{width:11px;height:11px;border-radius:50%;flex:none;border:2px solid var(--t)}.wd.w{background:var(--t)}.wd.h{border-color:var(--e);box-shadow:0 0 12px rgba(240,138,60,.9)}.wd.h.w{background:var(--e)}
+.ht{color:var(--et);text-shadow:0 0 18px rgba(240,138,60,.45)}
+.c3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}.c3 .fc{gap:0}
+.ab .rw{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 16px;width:calc(100% + 20px);margin:0 -10px;padding:4px 10px;min-height:44px;border-radius:8px;transition:background .16s}.ab .rw:hover{background:rgba(255,255,255,.055)}
+.br{height:6px;border-radius:2px;background:rgba(255,255,255,.09);overflow:hidden}.br b{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#8996AB,#C9D0D9)}
+.ab .slab{display:block;width:calc(100% + 24px);margin:0 -12px;padding:10px 12px 12px;border-radius:10px;transition:background .16s}.ab .slab:hover{background:rgba(255,255,255,.05)}
+.slab .plate{transition:filter .16s}
+.pgd{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 0;margin:0 -12px}.ab .pgd .slab{width:auto;margin:0}
+.ls{display:grid;grid-template-columns:22px minmax(180px,5fr) minmax(90px,1.4fr) minmax(110px,1.6fr) 80px 110px 60px;align-items:center;gap:16px}
+.ab .ls.r{width:calc(100% + 24px);margin:0 -12px;padding:0 12px;min-height:44px;border-radius:8px;transition:background .16s}.ab .ls.r:hover{background:rgba(255,255,255,.055)}
+.ls .e{text-align:right}
+.dm{display:flex;align-items:center;gap:14px}.dm b{height:14px;border-radius:2px;display:block}
+.cb{position:relative;display:inline-block}
+.ab .cbb{display:inline-flex;align-items:center;gap:10px;min-height:44px}.cbb svg{transition:transform .16s}.cbb[aria-expanded=true] svg{transform:rotate(180deg)}
+.pop{position:absolute;left:-14px;top:calc(100% + 6px);z-index:9;width:340px;max-height:380px;overflow:auto;background:#141C2B;border-radius:12px;box-shadow:0 24px 60px rgba(3,6,12,.7);padding:10px;transform-origin:20px 0;animation:pop .16s ease-out;text-shadow:none;font:400 15px/1.4 Inter,system-ui,sans-serif;white-space:normal}
+.pop input{width:100%;font:inherit;color:var(--t);background:rgba(255,255,255,.06);border:0;border-radius:8px;min-height:44px;padding:0 14px;margin-bottom:6px}.pop input::placeholder{color:var(--m)}
+.ab .op{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 14px;border-radius:8px;font:400 15px/1.3 Inter,sans-serif}.ab .op:hover,.ab .op[aria-selected=true]{background:rgba(255,255,255,.07)}.op .m{margin-left:auto}
+@keyframes pop{from{opacity:0;transform:scale(.96)}}
+.ing{position:relative;height:30px;border-radius:3px;background:rgba(255,255,255,.055);overflow:visible}.ing>b{position:absolute;inset:0 auto 0 0;border-radius:3px;overflow:hidden}.ing>b canvas{position:absolute;left:0;top:0;height:100%}
+.ing>u{position:absolute;top:-7px;bottom:-7px;width:2px;background:var(--t)}
+.ing.hot>b{box-shadow:0 0 26px rgba(240,138,60,.35)}.ing.hot>b:after{content:'';position:absolute;inset:0 0 0 auto;width:46%;background:linear-gradient(90deg,transparent,rgba(240,110,30,.55) 62%,rgba(255,176,90,.95) 95%,#FFE2B0)}
+.sl5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.sl5 .k{position:relative;height:64px;border-radius:4px;background:rgba(255,255,255,.05);overflow:hidden}.sl5 .k canvas{position:absolute;inset:0;width:100%;height:100%}.sl5 .no .k{background:repeating-linear-gradient(100deg,#1A2230 0 7px,#141B27 7px 15px)}
+.st{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 40px;align-items:center;max-width:920px;padding:16px 0}
+.st p{max-width:62ch}
+.ab .tg{width:52px;height:44px;display:flex;align-items:center;justify-content:flex-end;margin-left:auto}.tg i{width:48px;height:28px;border-radius:14px;background:#3A465C;position:relative;transition:background .16s}.tg i:after{content:'';position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:#EEF1F6;transition:transform .16s}.tg[aria-checked=true] i{background:var(--e)}.tg[aria-checked=true] i:after{transform:translateX(20px)}
+.sg{display:flex;gap:22px}.ab .sg button{min-height:44px;color:var(--m)}.ab .sg [aria-pressed=true]{color:var(--t);font-weight:600}
+.acc{max-width:920px}.ab .acc>button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:48px;font-weight:500}.acc>div{display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s ease-out}.acc>div>p{overflow:hidden;color:var(--s);max-width:65ch}.acc.o>div{grid-template-rows:1fr}.acc.o>div>p{padding-bottom:16px}.acc svg{transition:transform .2s}.acc.o svg{transform:rotate(45deg)}
+.tl{display:block;width:100%;overflow:visible}.tl .b{transform-origin:0 50%;animation:grow linear both}.tl .f{animation:fd .4s ease-out backwards}.tl .h{cursor:default}.tl .h:hover .b{filter:brightness(1.3)}
+@keyframes grow{from{transform:scaleX(0)}}@keyframes fd{from{opacity:0}}
+.bar{transition:opacity .12s}.chart:hover .bar{opacity:.55}.chart .hit:hover+.bar,.chart .bar.on{opacity:1}
+.ent>*{animation:ent .26s cubic-bezier(.2,.7,.2,1) backwards}.ent>*:nth-child(2){animation-delay:30ms}.ent>*:nth-child(3){animation-delay:60ms}.ent>*:nth-child(4){animation-delay:90ms}.ent>*:nth-child(5){animation-delay:120ms}.ent>*:nth-child(n+6){animation-delay:150ms}
+@keyframes ent{from{opacity:0;transform:translateY(10px)}}
+.arr{animation:arr .5s cubic-bezier(.2,.7,.2,1)}@keyframes arr{from{opacity:0;transform:translateX(28px)}}
+.sav{animation:fd .2s ease-out;color:var(--s)}
+.ctl{flex:0 0 72px;display:flex;align-items:center;gap:32px;padding:0 24px 0 28px;background:#1B2230;color:var(--s);font-size:15px}
+.ctl{white-space:nowrap}.ab .ctl button{min-height:44px;font-weight:500;color:var(--t);transition:color .16s}.ab .ctl button:hover{color:#FFC08F}.ab .ctl button:disabled{color:#6F7B90;cursor:default}
+.ctl label{display:flex;align-items:center;gap:14px;margin-left:auto}.ctl input{width:300px;min-width:90px;flex:0 1 300px;accent-color:#F08A3C;height:44px}.ctl output{min-width:52px;font-variant-numeric:tabular-nums;color:var(--t)}
+@media (max-width:1100px){.pgd{grid-template-columns:repeat(3,minmax(0,1fr))}.ls{grid-template-columns:22px minmax(150px,3fr) 1.3fr 1.5fr 70px 70px}.ls>:nth-child(6){display:none}.ab .n164{font-size:128px}.ab .n280{font-size:190px}.pg{padding-inline:32px}}
+@media (prefers-reduced-motion:reduce){.ab *,.ab *:before,.ab *:after{animation:none!important;transition:none!important}}
+.ttl{position:relative}.ab .bk{position:absolute;left:-46px;top:0;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;color:var(--s);transition:color .16s}.ab .bk:hover{color:#fff}
+.mo{display:grid;grid-template-columns:130px minmax(120px,1fr) 90px 90px 100px 130px;gap:24px;align-items:center}.mo .e{text-align:right}.ab .mo.r{width:calc(100% + 24px);margin:0 -12px;padding:0 12px;min-height:46px;border-radius:8px;transition:background .16s}.ab .mo.r:hover{background:rgba(255,255,255,.055)}.ab .mo.r[aria-current]{background:rgba(255,255,255,.04)}
+/* ---------- czas w Przebiegu i wędrująca liczba */
+.lv{display:grid!important;grid-template-columns:104px 116px 142px 92px max-content;gap:20px 40px!important}.lv [data-l=ch]{min-width:150px}
+.scrub{position:relative}.scrub svg{cursor:ew-resize;touch-action:pan-y}.scrub .b,.scrub .f{animation:none!important}.scrub [data-cur]{transition:opacity .2s;pointer-events:none}
+.scrub input{display:block;width:calc(91.35% + 16px);margin:2px 0 0 -8px;height:32px;accent-color:#C9D0D9}
+::view-transition-old(root){animation:none;opacity:0}::view-transition-new(root){animation:none}
+::view-transition-group(liczba),::view-transition-group(plyta){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.75,.2,1)}
+::view-transition-old(liczba){display:none}::view-transition-new(liczba){animation:none}
+.vt>.hd{animation:none!important}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const FRAG = `#version 300 es
+precision highp float;
+uniform vec2 uSize; uniform float uTime; uniform float uTemp; uniform float uFade; uniform float uText;
+out vec4 o;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+17.17));}
+float hi(vec2 i){uvec2 q=uvec2(ivec2(i))*uvec2(1597334673u,3812015801u);return float((q.x^q.y)*1597334673u)*2.3283064e-10;}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(hi(i),hi(i+vec2(1,0)),f.x),mix(hi(i+vec2(0,1)),hi(i+vec2(1,1)),f.x),f.y);}
+const mat2 R=mat2(.8,.6,-.6,.8);
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=R*p*2.03+7.1;a*=.5;}return s;}
+float fbm3(vec2 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*vn(p);p=R*p*2.03+7.1;a*=.5;}return s/.875;}
+vec3 heatRamp(float t){
+  vec3 c=vec3(.040,.063,.110);
+  c=mix(c,vec3(.150,.030,.022),smoothstep(.10,.30,t));
+  c=mix(c,vec3(.470,.075,.020),smoothstep(.26,.48,t));
+  c=mix(c,vec3(.890,.270,.040),smoothstep(.44,.66,t));
+  c=mix(c,vec3(1.00,.580,.180),smoothstep(.62,.84,t));
+  c=mix(c,vec3(1.00,.880,.620),smoothstep(.82,1.05,t));
+  return c;}
+vec3 coldRamp(float t){
+  vec3 c=vec3(.040,.063,.110);
+  c=mix(c,vec3(.055,.125,.230),smoothstep(.05,.30,t));
+  c=mix(c,vec3(.130,.290,.480),smoothstep(.25,.52,t));
+  c=mix(c,vec3(.420,.640,.830),smoothstep(.48,.78,t));
+  c=mix(c,vec3(.900,.960,1.00),smoothstep(.74,1.08,t));
+  return c;}
+void main(){
+  vec2 uv=gl_FragCoord.xy/uSize; uv.y=1.-uv.y; float asp=uSize.x/uSize.y; vec2 p=vec2(uv.x*asp,uv.y);
+  float T=clamp(uTemp,-1.,1.), h=max(T,0.), c=max(-T,0.), t=uTime;
+  vec3 base=vec3(.040,.063,.110);
+  float en=fbm3(p*vec2(1.5,1.1)+vec2(-t*.020,11.3))-.5;
+  float down=1.-smoothstep(uFade-.16+.62*en,1.-.10+.30*en,uv.y+.16*(1.-uv.x)); down*=1.-smoothstep(.90,1.,uv.y); float safe=mix(.24,1.,smoothstep(uText,uText+.36,uv.x)); float keep=down*safe;
+  // spokój: ciemna mgła o małym kontraście
+  float q=fbm3(p*1.1+vec2(t*.018,-t*.01)); vec3 col=base+vec3(.030,.042,.062)*smoothstep(.35,.85,q)*smoothstep(.1,.9,uv.x)*down;
+  float n=1.-smoothstep(.0,.22,max(h,c));
+  if(n>0.){
+    vec2 w=vec2(fbm3(p*vec2(1.0,2.0)+vec2(-t*.030,t*.012)),fbm3(p*vec2(1.0,2.0)+vec2(5.2-t*.021,1.3)));
+    float flow=fbm(p*vec2(.85,2.6)+2.1*(w-.5)+vec2(-t*.050,0.));
+    float g=smoothstep(.40,1.05,uv.x+.34*(w.x-.5)+.16*en);
+    col+=n*g*down*(vec3(.085,.105,.135)*smoothstep(.34,.72,flow)+vec3(.10,.12,.15)*smoothstep(.05,.0,abs(flow-.52)));
+  }
+  if(h>0.){
+    // drganie gorącego powietrza
+    p.y+=h*.010*sin(p.x*9.+t*1.3+4.*vn(vec2(p.x*3.,t*.5)));
+    vec2 w=vec2(fbm3(p*vec2(1.0,2.0)+vec2(-t*.050,t*.020)),fbm3(p*vec2(1.0,2.0)+vec2(5.2-t*.035,1.3)));
+    float flow=fbm(p*vec2(.85,2.6)+2.1*(w-.5)+vec2(-t*.085,0.));            // żar płynie wzdłuż bloku
+    float reach=mix(.98,.16,pow(h,.75));                                   // jak daleko w lewo sięga
+    float g=smoothstep(reach-.28,1.10,uv.x+.34*(w.x-.5)+.16*en);
+    float core=mix(.72,1.,pow(max(0.,sin(3.1416*clamp(uv.y*.92+.06+.25*en,0.,1.))),.7));
+    float H=g*core*(.46+.60*h)+(flow-.5)*(.62*g+.10*h);
+    // zgorzelina: ciemne płaty, które powoli pękają i odsłaniają żar
+    vec2 sp=p*vec2(2.3,4.6)+1.3*(w-.5)+vec2(-t*.040,t*.006);
+    float crust=fbm(sp+1.2*vec2(fbm3(sp*.7+3.),fbm3(sp*.7+9.)));
+    float edge=.53-.15*h*g; float pl=smoothstep(edge-.045,edge+.045,crust);
+    float rim=smoothstep(.09,.0,abs(crust-edge));
+    float br=.90+.10*sin(t*.55+6.*w.y);
+    float lit=H*mix(.60,1.,pl)+rim*.16*g*(.4+h);
+    lit*=br; lit=min(lit,.70)+max(lit-.70,0.)*.42;                            // bez białej plamy
+    vec3 hot=heatRamp(lit*mix(.12,1.,keep));
+    hot*=mix(.62+.30*vn(sp*6.),1.,max(pl,rim*.7));
+    hot+=vec3(.40,.12,.02)*pow(g,2.)*h*.16*keep;                                  // poświata
+    float a=smoothstep(.0,.16,h)*smoothstep(.02,.24,g+.18*h*flow);
+    col=mix(col,hot,a);
+  }
+  if(c>0.){
+    // ten sam materiał co żar, prawie zatrzymany, za szybą, którą coraz grubiej kryje szron
+    vec2 px=gl_FragCoord.xy; vec2 g1=h22(px+.5)-.5, g2=h22(floor(px/2.)+31.)-.5;
+    float reach=mix(.96,.08,pow(c,.72));
+    float n0=fbm(p*vec2(1.6,2.0)+vec2(-t*.008,t*.006));
+    float g=smoothstep(reach-.28,1.06,uv.x+.30*(n0-.5)+.12*en+.008*sin(t*.35));
+    float frost=smoothstep(.12,.95,g+.35*(n0-.5))*smoothstep(.18,.95,c);     // grubość szronu na szybie
+    vec2 s=p+(g1*.5+g2*.5)*.006*frost;
+    vec2 w=vec2(fbm3(s*vec2(1.0,2.0)+vec2(-t*.016,t*.008)),fbm3(s*vec2(1.0,2.0)+vec2(5.2-t*.011,1.3)));
+    float flow=fbm(s*vec2(.85,2.6)+2.1*(w-.5)+vec2(-t*.026,0.));
+    vec2 sp=s*vec2(2.0,4.2)+1.4*(w-.5)+vec2(-t*.013,t*.003);
+    float vein=fbm(sp+1.25*vec2(fbm3(sp*.7+3.),fbm3(sp*.7+9.)));
+    float edge=.52, soft=.035+.115*frost;                                     // szron zmiękcza krawędzie
+    float body=smoothstep(edge-soft,edge+soft,vein);
+    float rim=smoothstep(.045+.10*frost,.0,abs(vein-edge))*(1.-.45*frost);                            // jasne załamania lodu
+    float shine=.80+.20*sin(t*.25+7.*w.y);
+    float K=g*(.46+.30*c)*mix(.50,1.,body)+(flow-.5)*.80*g+rim*g*(.20+.14*c)*shine;
+    K+=frost*(.20+.26*flow);                                                 // mleczna biel szronu
+    K=min(K,.74)+max(K-.74,0.)*.40;
+    K+=(h21(px+.5)*.65+h21(floor(px/2.)+9.)*.35-.5)*(.010+.060*frost);         // drobne ziarno szkła
+    vec3 cold=coldRamp(K*mix(.12,1.,keep));
+    cold=mix(cold,dot(cold,vec3(.30,.55,.15))*vec3(.90,1.0,1.12),(.22+.20*frost)*smoothstep(.12,.45,K*keep));
+    vec2 cell=floor(px/34.); vec2 r2=h22(cell); vec2 d=px-(cell+.2+.6*r2)*34.;
+    float tw=pow(max(0.,sin(t*(.30+.4*r2.x)+r2.y*40.)),24.);
+    cold+=vec3(.85,.95,1.)*exp(-dot(d,d)/2.0)*tw*step(.80,r2.y)*frost*keep;
+    col=mix(col,cold,smoothstep(0.,.16,c)*smoothstep(.0,.16,g));
+  }
+  col=mix(base,col,mix(.55,1.,down)); col=mix(col,base,smoothstep(.93,1.,uv.y));
+  col+=(h21(gl_FragCoord.xy+fract(t))-.5)/255.;
+  o=vec4(col,1.);
+}
+`;
+const damast = (() => {
+const DAMAST_VERSION = "damast-1";
+const PLATE_WIDTH = 940;
+const PLATE_HEIGHT = 440;
+const TILE_WIDTH = 752;
+const TILE_HEIGHT = 352;
+const FORGE_MS = 4_200;
+const EMPTY_RGB = [22, 27, 35]         ;
+const WARM = [
+  [236, 205, 130],
+  [206, 150, 88],
+]         ;
+const COOL = [
+  [157, 182, 220],
+  [92, 124, 180],
+]         ;
+                                 
+function patternSeed(plate                                                )         {
+  return (
+    plate.reduce(
+      (sum, battle) => sum + Math.round(battle.damage ?? 0) + Math.round(battle.wn8 ?? 0),
+      0,
+    ) % 997
+  );
+}
+function patternParams(plate                        )                {
+  const n = plate.length;
+  const seed = patternSeed(plate);
+  const rnd = (i        ) => {
+    const x = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const zoneWidth = PLATE_WIDTH / Math.max(1, n);
+  const thicknesses                    = [];
+  for (let i = 0; i < 9; i++)
+    thicknesses.push([5 + rnd(100 + i) * 4, 1], [3 + rnd(200 + i) * 1.6, 0]);
+  const layers          = [];
+  let start = 0;
+  thicknesses.forEach(([thickness, light], j) => {
+    const value = light ? 0.7 + (0.1 * (j % 3)) / 2 : 0.13 + (0.05 * (j % 3)) / 2;
+    layers.push({ thickness, start, value, light });
+    start += thickness;
+  });
+  const eyes        = [];
+  plate.forEach((battle, i) => {
+    if (!battle.win) return;
+    eyes.push({
+      x: (i + 0.5) * zoneWidth + (rnd(10 + i) - 0.5) * zoneWidth * 0.5,
+      y: 80 + rnd(20 + i) * 280,
+      amplitude: (i % 2 ? 1 : -1) * (50 + 30 * Math.min(1.5, battle.r)),
+      size: 34 + 16 * rnd(30 + i),
+    });
+  });
+  return {
+    battles: plate.map(({ r, damageRatio, tier }) => ({ r, damageRatio, tier })),
+    seed,
+    phase1: seed * 0.0137,
+    phase2: seed * 0.0091,
+    zoneWidth,
+    layers,
+    cycle: start,
+    eyes,
+  };
+}
+const ease = (x        ) => {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+};
+function columnParams(params               , width        ) {
+  const { battles, zoneWidth } = params;
+  const sig = zoneWidth * 0.7;
+  const sig2 = zoneWidth * 1.0;
+  const amp = new Float32Array(width);
+  const density = new Float32Array(width);
+  const tint = new Float32Array(width);
+  for (let x = 0; x < width; x++) {
+    const X = (x * PLATE_WIDTH) / width;
+    let sw = 0;
+    let sw2 = 0;
+    let a = 0;
+    let dn = 0;
+    let tt = 0;
+    battles.forEach((battle, i) => {
+      const cx = (i + 0.5) * zoneWidth;
+      const w = Math.exp(-Math.pow(X - cx, 2) / (2 * sig * sig));
+      const w2 = Math.exp(-Math.pow(X - cx, 2) / (2 * sig2 * sig2));
+      sw += w;
+      sw2 += w2;
+      a += w * (0.45 + 0.9 * Math.min(1.6, battle.damageRatio));
+      dn += w * (0.8 + 0.12 * (battle.tier - 8));
+      tt += w2 * Math.max(-1, Math.min(1, (battle.r - 1) / 0.3));
+    });
+    amp[x] = sw > 0 ? a / sw : 0;
+    density[x] = sw > 0 ? dn / sw : 0.8;
+    tint[x] = sw2 > 0 ? tt / sw2 : 0;
+  }
+  return { amp, density, tint };
+}
+function columnProgress(X        , p        , n        ) {
+  const zone = X / (PLATE_WIDTH / Math.max(1, n));
+  const done = (p / 0.55) * n;
+  const visible = Math.max(0, Math.min(1, (done - zone) * 1.5 + 0.5));
+  const heat = Math.max(0, 1 - Math.max(0, done - zone) / (n * 0.55)) * (1 - ease((p - 0.6) / 0.4));
+  return { visible, heat };
+}
+function wave(params               , amplitude        , X        , Y        )         {
+  const { phase1: ph1, phase2: ph2 } = params;
+  let w =
+    amplitude *
+    (30 * Math.sin(X * 0.009 + ph1 + 1.5 * Math.sin(Y * 0.012 + ph2)) +
+      14 * Math.sin(X * 0.026 - Y * 0.01 + ph2) +
+      5 * Math.sin(X * 0.05 + Y * 0.031 + ph1));
+  for (const eye of params.eyes) {
+    const dx = X - eye.x;
+    if (dx > 4 * eye.size || dx < -4 * eye.size) continue;
+    const dy = (Y - eye.y) * 1.5;
+    w += eye.amplitude * Math.exp(-(dx * dx + dy * dy) / (2 * eye.size * eye.size));
+  }
+  return w;
+}
+function layerTable(params               ) {
+  const size = Math.ceil(params.cycle * 8);
+  const value = new Float32Array(size + 1);
+  const light = new Uint8Array(size + 1);
+  for (const layer of params.layers) {
+    const end = layer.start + layer.thickness;
+    for (let q = Math.floor(layer.start * 8); q < Math.min(size, Math.ceil(end * 8)); q++) {
+      value[q] = layer.value;
+      light[q] = layer.light;
+    }
+  }
+  return { size, value, light };
+}
+const smoothstep = (edge0        , edge1        , x        ) => ease((x - edge0) / (edge1 - edge0));
+function smoothLayer(layers                  , cycle        , t        , w        ) {
+  const last = layers[layers.length - 1];
+  let value = last.value;
+  let light         = last.light;
+  layers.forEach((layer, k) => {
+    const before = k === 0 ? last : layers[k - 1];
+    const step = smoothstep(-w, w, t - layer.start);
+    value += (layer.value - before.value) * step;
+    light += (layer.light - before.light) * step;
+  });
+  const wrap = smoothstep(-w, w, t - cycle);
+  value += (layers[0].value - last.value) * wrap;
+  light += (layers[0].light - last.light) * wrap;
+  return { value, light };
+}
+                                       
+function renderPattern(
+  plate                        ,
+  width        ,
+  height        ,
+  p        ,
+  { smooth = true, fieldHeight = PLATE_HEIGHT }                = {},
+)                    {
+  const params = patternParams(plate);
+  const n = Math.max(1, plate.length);
+  const { amp: colAmp, density: colDen, tint: colT } = columnParams(params, width);
+  const forged = ease((p - 0.45) / 0.35);
+  const tinted = ease((p - 0.8) / 0.2);
+  const visible = new Float32Array(width);
+  const heat = new Float32Array(width);
+  for (let x = 0; x < width; x++) {
+    const progress = columnProgress((x * PLATE_WIDTH) / width, p, n);
+    visible[x] = progress.visible;
+    heat[x] = progress.heat;
+  }
+  const underY = (height * fieldHeight) / height;
+  const rows = underY < PLATE_HEIGHT - 1e-9 ? height + 1 : height;
+  const v = new Float64Array(width * rows);
+  for (let y = 0; y < rows; y++) {
+    const Y = (y * fieldHeight) / height;
+    for (let x = 0; x < width; x++) {
+      const X = (x * PLATE_WIDTH) / width;
+      v[y * width + x] = Y * colDen[x] + forged * wave(params, colAmp[x], X, Y) + 600;
+    }
+  }
+  const table = smooth ? null : layerTable(params);
+  const out = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const Y = (y * fieldHeight) / height;
+    for (let x = 0; x < width; x++) {
+      const X = (x * PLATE_WIDTH) / width;
+      const o = (y * width + x) * 4;
+      if (visible[x] <= 0) {
+        out[o] = EMPTY_RGB[0];
+        out[o + 1] = EMPTY_RGB[1];
+        out[o + 2] = EMPTY_RGB[2];
+        out[o + 3] = 255;
+        continue;
+      }
+      const here = v[y * width + x];
+      let g        ;
+      let light        ;
+      if (table) {
+        let q = Math.floor((here % params.cycle) * 8);
+        if (q >= table.size) q = table.size - 1;
+        g = table.value[q];
+        light = table.light[q];
+      } else {
+        const across = x + 1 < width ? v[y * width + x + 1] - here : here - v[y * width + x - 1];
+        const nextY = ((y + 1) * fieldHeight) / height;
+        const down =
+          y + 1 < rows && nextY < PLATE_HEIGHT - 1e-9
+            ? v[(y + 1) * width + x] - here
+            : y > 0
+              ? here - v[(y - 1) * width + x]
+              : 0;
+        const w = Math.max(1e-4, 0.5 * (Math.abs(across) + Math.abs(down)));
+        ({ value: g, light } = smoothLayer(params.layers, params.cycle, here % params.cycle, w));
+      }
+      g *= 0.86 + 0.2 * (1 - Y / PLATE_HEIGHT);
+      g += 0.12 * Math.exp(-Math.pow(X - 280 - 0.55 * Y, 2) / (2 * 140 * 140));
+      g += ((Math.sin(X * 12.9898 + Y * 78.233) * 43758.5453) % 1) * 0.022;
+      let r = g * 236;
+      let gg = g * 240;
+      let bb = g * 247;
+      const t = colT[x] * tinted;
+      if (Math.abs(t) > 0.08) {
+        const palette = t > 0 ? WARM : COOL;
+        const f = Math.min(1, Y / PLATE_HEIGHT);
+        const a = Math.min(0.6, Math.abs(t) * 0.65);
+        const tone = [0, 1, 2].map((c) => palette[0][c] + (palette[1][c] - palette[0][c]) * f);
+        const overlay = (base        , top        ) => {
+          const A = base / 255;
+          const T = top / 255;
+          return 255 * (A < 0.5 ? 2 * A * T : 1 - 2 * (1 - A) * (1 - T));
+        };
+        r += (overlay(r, tone[0]) - r) * a;
+        gg += (overlay(gg, tone[1]) - gg) * a;
+        bb += (overlay(bb, tone[2]) - bb) * a;
+      }
+      const h = heat[x];
+      if (h > 0) {
+        const hh = h * (0.55 + 0.45 * Math.min(1, Y / PLATE_HEIGHT));
+        r += (190 + 65 * light - r) * hh;
+        gg += (74 + 126 * light - gg) * hh;
+        bb += (26 + 114 * light - bb) * hh;
+      }
+      const m = visible[x];
+      out[o] = EMPTY_RGB[0] + (r - EMPTY_RGB[0]) * m;
+      out[o + 1] = EMPTY_RGB[1] + (gg - EMPTY_RGB[1]) * m;
+      out[o + 2] = EMPTY_RGB[2] + (bb - EMPTY_RGB[2]) * m;
+      out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+function hashBytes(bytes                   )         {
+  const lanes = [0x811c9dc5, 0x01000193 ^ 0x9e3779b9, 0x85ebca6b, 0xc2b2ae35];
+  for (let i = 0; i < bytes.length; i++)
+    for (let lane = 0; lane < 4; lane++) {
+      lanes[lane] ^= (bytes[i] + lane * 31) & 0xff;
+      lanes[lane] = Math.imul(lanes[lane], 0x01000193 + lane * 2);
+    }
+  return lanes.map((lane) => (lane >>> 0).toString(16).padStart(8, "0")).join("");
+}
+function hashText(text        )         {
+  return hashBytes(new TextEncoder().encode(text));
+}
+function plateKey(plate                        , width        , height        )         {
+  return hashText(
+    JSON.stringify({
+      version: DAMAST_VERSION,
+      width,
+      height,
+      battles: plate.map((battle) => [
+        battle.r,
+        battle.damageRatio,
+        battle.tier,
+        battle.win,
+        battle.damage,
+        battle.wn8,
+      ]),
+    }),
+  );
+}
+return renderPattern;
+})();
+// ---------- dane syntetyczne: jeden zestaw dla wszystkich ekranów
+const NB = '\u00a0';
+const rngOf = (seed) => { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const gauss = (r) => Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.2831853 * r());
+const TANKS = {
+  'IS-4': { kind: 'ciężki X', group: 'ciężkie X', tier: 10, base: 2960, w: 5, moe: 78.4 },
+  'T49': { kind: 'lekki IX', group: 'lekkie IX', tier: 9, base: 2080, w: 3, moe: 84.1 },
+  'E 50': { kind: 'średni IX', group: 'średnie IX', tier: 9, base: 2460, w: 3, moe: 63.8 },
+  'Leopard 1': { kind: 'średni X', group: 'średnie X', tier: 10, base: 3050, w: 2, moe: 71.2 },
+  'Strv 103B': { kind: 'niszczyciel X', group: 'niszczyciele X', tier: 10, base: 2840, w: 2, moe: 58.9 },
+  'Progetto 46': { kind: 'średni VIII', group: 'średnie VIII', tier: 8, base: 1880, w: 2, moe: 82.6 }
+};
+const MAPS = ['Wydmy', 'Stary Port', 'Huta', 'Przełęcz', 'Dolina Rzeki', 'Klify', 'Kanał'];
+const MONTHS = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+const MSHORT = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+const TODAY = 352; // 19 grudnia 2026, sobota (dzień roku od 0)
+const dateOf = (d) => { const x = new Date(Date.UTC(2026, 0, 1 + d)); return { d: x.getUTCDate(), m: x.getUTCMonth() }; };
+const dayWord = (d) => d === TODAY ? 'dziś' : d === TODAY - 1 ? 'wczoraj' : d === TODAY - 2 ? 'przedwczoraj' : dateOf(d).d + NB + MONTHS[dateOf(d).m];
+const clock = (m) => { m = ((m % 1440) + 1440) % 1440; return Math.floor(m / 60) + ':' + String(Math.floor(m % 60)).padStart(2, '0'); };
+const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
+const nf = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, NB);
+const dec = (n, k = 1) => n.toFixed(k).replace('.', ',');
+const signed = (p) => { const v = Math.round(p); return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '%'; };
+const plural = (n, one, few, many) => n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14)) ? few : many;
+const battles = (n) => n + NB + plural(n, 'bitwa', 'bitwy', 'bitew');
+const mean = (a, f = (x) => x) => a.length ? a.reduce((s, x) => s + f(x), 0) / a.length : 0;
+
+const SESSIONS = []; const BATTLES = {};
+(() => {
+  const r = rngOf(3963); const names = Object.keys(TANKS); const bag = names.flatMap((n) => Array(TANKS[n].w).fill(n));
+  const monthW = [1, .8, 1.35, 1.15, .85, .6, 1.3, 1.6, 1, .9, 1.3, 1.1]; let id = 0;
+  const mk = (sid, day, t, tank, map, q, win) => {
+    const T = TANKS[tank]; const dmg = Math.max(0, Math.round(T.base * q)); const surv = r() < (win ? .5 : .12); const dur = Math.round(330 + r() * 420);
+    return { id: 'b' + (id++), sid, day, t, tank, map, dmg, win, surv, dur, life: surv ? dur : Math.round(dur * (.35 + r() * .55)), assist: Math.round(150 + r() * 1000), kills: Math.min(6, Math.floor(q * 1.1 + r() * 1.4)), xp: Math.round(380 + dmg * .22 + (win ? 260 : 0) + r() * 160), hit: Math.round(62 + r() * 24), pen: Math.round(66 + r() * 24), blow: r() < .22 };
+  };
+  const days = []; for (let d = 1; d < TODAY; d++) if (r() < .41 * monthW[dateOf(d).m]) days.push(d);
+  if (!days.includes(TODAY - 1)) days.push(TODAY - 1); if (!days.includes(TODAY - 2)) days.push(TODAY - 2); days.sort((a, b) => a - b);
+  days.forEach((day, i) => {
+    const sid = 's' + i; const heat = Math.max(-.42, Math.min(.44, gauss(r) * .15 + .04 * Math.sin(day / 23))); const n = 3 + Math.floor(r() * r() * 11 + r() * 3);
+    const fav = [bag[Math.floor(r() * bag.length)], bag[Math.floor(r() * bag.length)], bag[Math.floor(r() * bag.length)]];
+    let t = 60 * (17 + Math.floor(r() * 4)) + Math.floor(r() * 50); const start = t; const list = [];
+    for (let k = 0; k < n; k++) { const q = Math.min(2.02 + r() * .1, Math.max(.06, (1 + heat) * Math.exp(gauss(r) * .37 - .07))); const b = mk(sid, day, t, fav[Math.floor(r() * 3)], MAPS[Math.floor(r() * MAPS.length)], q, r() < .53); list.push(b); BATTLES[b.id] = b; t += Math.round(b.life / 60) + 3 + Math.floor(r() * 4); }
+    SESSIONS.push({ id: sid, day, start, end: t, list, ended: true });
+  });
+  const T0 = [[2140, 0, 'T49', 'Wydmy', 0, 1], [3310, 1, 'E 50', 'Stary Port', 0, 2], [1620, 0, 'IS-4', 'Huta', 0, 0], [3980, 1, 'IS-4', 'Przełęcz', 1, 2], [2890, 1, 'T49', 'Wydmy', 1, 2], [5210, 1, 'IS-4', 'Stary Port', 0, 3], [3460, 0, 'IS-4', 'Dolina Rzeki', 0, 1], [5006, 1, 'IS-4', 'Huta', 1, 4]];
+  let t = 19 * 60 + 10; const list = T0.map(([d, w, tank, map, s, k]) => { const b = mk('today', TODAY, t, tank, map, d / TANKS[tank].base, !!w); b.dmg = d; b.surv = !!s; b.kills = k; b.life = s ? b.dur : Math.round(b.dur * .68); BATTLES[b.id] = b; t += Math.round(b.life / 60) + 4; return b; });
+  SESSIONS.push({ id: 'today', day: TODAY, start: 19 * 60 + 10, end: t, full: list, list: list.slice(0, 6), ended: false });
+  const all = Object.values(BATTLES); for (const n of names) TANKS[n].avg = mean(all.filter((b) => b.tank === n && b.sid !== 'today'), (b) => b.dmg);
+  for (const b of all) { b.r = b.dmg / TANKS[b.tank].avg; b.change = (b.r - 1) * 100; b.wn8 = Math.round(2120 * Math.pow(b.r, .85)); }
+})();
+const today = SESSIONS[SESSIONS.length - 1];
+const allBattles = () => SESSIONS.flatMap((s) => s.list);
+const changeOf = (list) => list.length < 3 ? 0 : (mean(list, (b) => b.r) - 1) * 100;
+const bestOf = (list) => list.reduce((a, b) => !a || b.r > a.r ? b : a, null);
+const heatK = (change) => { const s = Math.abs(change); return s < 5 ? 0 : Math.sign(change) * Math.min(1, (s - 5) / 25); };
+const isUsual = (change) => Math.abs(change) < 5;
+const liveT = (change) => isUsual(change) ? 0 : Math.sign(change) * (.2 + .8 * Math.abs(heatK(change)));
+const tempWord = (c) => isUsual(c) ? 'jak zwykle' : c > 0 ? 'cieplej niż zwykle' : 'chłodniej niż zwykle';
+const tempColor = (c) => isUsual(c) ? '#8996AB' : `color-mix(in oklab, ${c > 0 ? '#F08A3C' : '#7FA6EA'} ${Math.round((c > 0 ? 66 : 50) + (c > 0 ? 34 : 50) * Math.abs(heatK(c)))}%, ${c > 0 ? '#D8B48A' : '#8996AB'})`;
+// rozgrzany (albo zmrożony) jest koniec słupka, reszta to stal
+const tempBar = (c) => `linear-gradient(90deg, #566379, ${isUsual(c) ? '#8996AB' : '#7C869A'} ${isUsual(c) ? 100 : Math.round(62 - 40 * Math.abs(heatK(c)))}%, ${tempColor(c)})`;
+const GRAD = [-1, -.6, -.2, 0, .2, .6, 1];
+const gradOf = (c) => isUsual(c) ? 3 : (() => { const k = Math.abs(heatK(c)); const i = k > .75 ? 3 : k > .33 ? 2 : 1; return 3 + Math.sign(c) * i; })();
+const gradDefs = (id, up) => '<defs>' + GRAD.map((k, i) => { const c = k ? Math.sign(k) * (5 + 25 * Math.abs(k)) : 0; const [a, b] = up(k); return `<linearGradient id="${id}${i}" x1="0" x2="0" y1="${a}" y2="${b}"><stop offset="0" stop-color="${tempColor(c)}"/><stop offset="${(.38 + .5 * Math.abs(k)).toFixed(2)}" stop-color="#6E7A90"/><stop offset="1" stop-color="#46526A"/></linearGradient>`; }).join('') + '</defs>';
+const sessionName = (s) => s.day === TODAY ? 'Dzisiejsza sesja' : s.day === TODAY - 1 ? 'Wczorajsza sesja' : 'Sesja z' + NB + dayWord(s.day);
+
+// ---------- przebieg jednej bitwy: 30 anonimowych czołgów
+const TLC = {};
+function timeline(b) {
+  if (TLC[b.id]) return TLC[b.id];
+  const r = rngOf(parseInt(b.id.slice(1), 10) * 7919 + 13); const D = b.dur; const kinds = ['lekki', 'średni', 'ciężki', 'niszczyciel', 'artyleria']; const tier = TANKS[b.tank].tier; const rom = { 7: 'VII', 8: 'VIII', 9: 'IX', 10: 'X', 11: 'XI' };
+  const mk = () => ({ kind: kinds[Math.floor(r() * 4.3)] + ' ' + rom[Math.min(11, Math.max(7, tier - 1 + Math.floor(r() * 3)))], w: 2 + r() * 7, life: D, dead: false });
+  const own = Array.from({ length: 15 }, mk), en = Array.from({ length: 15 }, mk);
+  const me = own[0]; me.me = true; me.kind = b.tank; me.w = Math.min(10, 4 + b.r * 3.6); me.life = b.life; me.dead = !b.surv;
+  const wd = 15, ld = b.blow ? 3 + Math.floor(r() * 3) : 6 + Math.floor(r() * 7);
+  const kill = (arr, n, last, p) => { const c = arr.filter((x) => !x.me).slice(0, n); const mid = .5 + r() * .22; c.forEach((x, i) => { const burst = r() < .24; x.life = Math.round(D * (burst ? mid + r() * .11 : Math.pow(r(), p) * .8 + .16)); x.dead = true; }); if (last && c.length) c[c.length - 1].life = D; };
+  if (b.win) { kill(en, wd, true, .75); kill(own, ld - (b.surv ? 0 : 1), false, .8); } else { kill(own, wd - 1, true, .75); kill(en, ld, false, .8); }
+  const before = en.filter((x) => x.dead && x.life <= me.life && x.life < D).sort((a, c) => a.life - c.life);
+  const mine = []; for (let i = 0; i < b.kills && before.length; i++) mine.push(before.splice(Math.floor(before.length * (.35 + r() * .6)), 1)[0]);
+  mine.forEach((x) => { x.mine = true; });
+  let killer = null; if (me.dead) { const alive = en.filter((x) => x.life > me.life); const later = alive.filter((x) => x.dead && x.life < D); killer = (later.length ? later : alive)[0] || null; if (killer) { killer.killer = true; killer.w = Math.max(6, killer.w); } }
+  own.sort((a, c) => a.life - c.life); en.sort((a, c) => c.life - a.life);
+  const side = (b.win ? en : own).filter((x) => x.dead).map((x) => x.life).sort((a, c) => a - c); let turn = null;
+  for (let i = 0; i < side.length; i++) for (let j = i + 2; j < side.length; j++) { const s = Math.max(1, side[j] - side[i]); const n = j - i + 1; if (s <= 60 && side[j] < D && (!turn || n > turn.n || (n === turn.n && s < turn.s))) turn = { n, s, a: side[i], z: side[j] }; }
+  const aliveAt = (arr, t) => arr.filter((x) => !(x.dead && x.life <= t)).length;
+  const ownDead = own.filter((x) => x.dead).length, enDead = en.filter((x) => x.dead).length;
+  return TLC[b.id] = { own, en, me, killer, turn, D, score: enDead + ' : ' + ownDead, at: me.dead ? aliveAt(own, me.life) + ' na ' + aliveAt(en, me.life) : null, left: 15 - ownDead, revenge: killer && killer.dead ? killer.life - me.life : null, order: own.filter((x) => x.dead && x.life < me.life).length + 1, kills: mine.length };
+}
+// ---------- oznaki na lufie: średnia krocząca obrażeń z asystą (k = 2/101) i procent, który podaje gra
+const MOE = {}; const KM = 2 / 101;
+const inOrder = () => SESSIONS.flatMap((s) => s.full || s.list);
+for (const n of Object.keys(TANKS)) {
+  const l = inOrder().filter((b) => b.tank === n); const comb = (b) => b.dmg + Math.round(b.assist * .75); const s = mean(l, comb) * .23; let e = mean(l.slice(0, 30), comb) * .97;
+  for (const b of l) { b.comb = comb(b); b.hold = e; e += KM * (b.comb - e); b.ema = e; }
+  const ref = l.filter((b) => b.sid !== 'today'); const p = TANKS[n].moe / 100, mid = ref[ref.length - 1].ema - s * Math.log(p / (1 - p)); const pct = (x) => 100 / (1 + Math.exp(-(x - mid) / s));
+  for (const b of l) { b.moe = pct(b.ema); b.moeD = b.moe - pct(b.hold); }
+  MOE[n] = { need: (q) => mid + s * Math.log(q / (100 - q)) };
+}
+const MARKS = [65, 85, 95];
+const moeOf = (n) => { const l = SESSIONS.flatMap((s) => s.list).filter((b) => b.tank === n), b = l[l.length - 1], now = b.moe, next = MARKS.find((m) => now < m) || null, L = mean(l.slice(-20), (x) => x.comb), T = next ? MOE[n].need(next) : 0; const bt = next && L > T * 1.005 ? Math.ceil(Math.log((L - T) / (L - b.ema)) / Math.log(1 - KM)) : null; return { n, l, b, now, next, marks: MARKS.filter((m) => now >= m).length, hold: b.ema, need: T, battles: bt, d30: now - l[Math.max(0, l.length - 31)].moe }; };
+const sd = (v, k = 2) => (v >= 0 ? '+' : '−') + dec(Math.abs(v), k);
+
+// ---------- na tle graczy
+const FIELD = {};
+for (const n of Object.keys(TANKS)) { const r = rngOf(n.length * 313 + n.charCodeAt(1)); FIELD[n] = [['Obrażenia', '', 1], ['Asysta', '', .3], ['Zniszczenia', '', 0], ['Zablokowane', '', .4], ['Czas w bitwie', '', 0]].map(([l]) => { const p = Math.round(42 + r() * 42); const lo = 22 + r() * 8, hi = 68 + r() * 8; return { l, p, lo, hi, md: (lo + hi) / 2 + (r() - .5) * 8 }; }); }
+// ---------- makieta: jeden stan, siedem ekranów, jedno żywe tło
+function mountAfterbattle(root) {
+  const I = (p) => `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const IC = {
+    przeglad: I('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'),
+    sesja: I('<polyline points="3 12 7 12 10 5 14 19 17 12 21 12"/>'),
+    czolgi: I('<rect x="3" y="14" width="18" height="5" rx="2.5"/><rect x="6" y="9" width="9" height="5" rx="1.5"/><line x1="15" y1="11.5" x2="21" y2="11.5"/>'),
+    cele: I('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>'),
+    historia: I('<circle cx="12" cy="12" r="8.5"/><polyline points="12 7.5 12 12 15 14"/>'),
+    ustawienia: I('<line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2.4" fill="#0A101C"/><circle cx="15" cy="16" r="2.4" fill="#0A101C"/>')
+  };
+  const CH = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+  const BK = '<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 5 8 12 15 19"/></svg>';
+  const PL = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+  const NAV = [['przeglad', 'Przegląd'], ['sesja', 'Sesja'], ['czolgi', 'Czołgi'], ['cele', 'Cele'], ['historia', 'Historia'], ['ustawienia', 'Ustawienia']];
+  const DM = .8; // ekrany inne niż trwająca sesja są spokojniejsze
+  const S0 = () => ({ screen: 'przeglad', sid: 'today', bid: null, from: 'sesja', tank: 'IS-4', tmode: 'dmg', hview: 'sesje', ftank: '', fmap: '', rows: 24, sect: 'Gra', acc: null, over: null, chal: 0, pop: null, saved: null, set: { rec: true, wn8: true, upd: false, lang: 'Polski' }, forge: 0 });
+  let S = S0();
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  root.innerHTML = `<div class="ab"><div class="win"><nav class="rail" aria-label="Główna nawigacja"><svg class="logo" aria-hidden="true" width="40" height="40" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#16223A"/><g transform="translate(5.12 5.4) scale(0.84)"><polygon points="32,9 53,55 43.5,55 32,29 20.5,55 11,55" fill="none" stroke="#C9D0D9" stroke-width="4.4"/><polyline points="24,47 32,40.5 40,47" fill="none" stroke="#F08A3C" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>${NAV.map(([k, l], i) => `<button type="button" class="rl${i === 5 ? ' last' : ''}" data-go="${k}"><i>${IC[k]}</i>${l}</button>`).join('')}</nav><div class="stage"><div class="scr"><canvas class="bgc" aria-hidden="true"></canvas><main class="pg"></main></div><div class="tb"><span></span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" fill="none"><path d="M1 6h10"/></svg><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" fill="none"><rect x="1.5" y="1.5" width="9" height="9"/></svg><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" fill="none"><path d="M1 1l10 10M11 1L1 11"/></svg></div></div></div>
+<div class="ctl"><span class="m">Sterowanie makietą</span><button type="button" data-act="battle">Nowa bitwa</button><button type="button" data-act="reset">Od początku</button><label>Temperatura tła<input type="range" min="-40" max="40" step="1" value="0" aria-label="Temperatura tła w procentach"><output></output></label><button type="button" data-act="auto">Z danych</button></div></div>`;
+  const $ = (q, r = root) => r.querySelector(q), $$ = (q, r = root) => [...r.querySelectorAll(q)];
+  const main = $('.pg'), scr = $('.scr'), bgc = $('.bgc'), slider = $('.ctl input'), out = $('.ctl output');
+
+  // ---------- płyty Damastu: prawdziwy wzór aplikacji, liczony w tle i pamiętany
+  const PC = new Map(); let queue = [];
+  const plateOf = (list) => list.map((b) => ({ battleId: b.id, r: b.r, damageRatio: b.r, tier: TANKS[b.tank].tier, win: b.win, damage: b.dmg, wn8: b.wn8 }));
+  const paint = (cv, list, key, W, H, p = 1) => { const k = key + W + 'x' + H + '|' + p; let im = PC.get(k); if (!im) { im = new ImageData(damast(plateOf(list), W, H, p, { fieldHeight: 940 * H / W }), W, H); if (p === 1) PC.set(k, im); } if (cv.width !== W) { cv.width = W; cv.height = H; } cv.getContext('2d').putImageData(im, 0, 0); };
+  const pump = () => { const j = queue.shift(); if (!j) return; if (j.cv.isConnected) paint(j.cv, j.list, j.key, j.W, j.H); setTimeout(pump, 0); };
+  const plates = () => { queue = []; $$('canvas[data-p]', main).forEach((cv) => { const [key, W, H] = cv.dataset.p.split(','); const s = SESSIONS.find((x) => x.id === key); const list = key === 'rok' ? weeks() : key === 'cel' ? SESSIONS[SESSIONS.length - 3].list.concat(SESSIONS[SESSIONS.length - 4].list) : s.list; const k0 = key + list.length; if (!PC.has(k0 + W + 'x' + H + '|1')) for (const [k, im] of PC) if (k.startsWith(k0) && /^\d+x\d+\|1$/.test(k.slice(k0.length))) { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').putImageData(im, 0, 0); cv.getContext('2d').drawImage(c, 0, 0, +W, +H); break; } queue.push({ cv, key: key + list.length, list, W: +W, H: +H }); }); setTimeout(pump, 30); };
+  const plate = (key, W, H, h, extra = '') => `<canvas class="plate" data-p="${key},${W},${H}" width="${W}" height="${H}" style="height:${h}px;object-fit:cover" ${extra}></canvas>`;
+  let WK = null;
+  const weeks = () => { if (WK) return WK; const by = {}; for (const b of allBattles()) (by[Math.floor(b.day / 7)] = by[Math.floor(b.day / 7)] || []).push(b); return WK = Object.keys(by).map(Number).sort((a, b) => a - b).map((w) => { const l = by[w]; return { id: 'w' + w, w, n: l.length, r: mean(l, (b) => b.r), tank: mean(l, (b) => TANKS[b.tank].tier) > 9.3 ? 'IS-4' : 'E 50', win: mean(l, (b) => b.win ? 1 : 0) >= .5, dmg: mean(l, (b) => b.dmg), wn8: mean(l, (b) => b.wn8) }; }); };
+
+  // ---------- wspólne części
+  const tw = (c) => `<span class="tw"><span class="dt" style="background:${tempColor(c)}"></span>${tempWord(c)}</span>`;
+  const head = (title, meta, big, label, nums, cls = 'n164', gap = 14) => `<header class="hd"><div class="ttl">${title}<div class="meta">${meta.map((x) => x.startsWith('<') ? x : `<span>${x}</span>`).join('')}</div></div><div class="hero" style="gap:${gap}px"><span class="n ${cls}" data-big>${big}</span><span class="s">${label}</span></div><div class="nums">${nums.map(([a, b]) => `<div><span class="n n52">${a}</span><span class="s">${b}</span></div>`).join('')}</div></header>`;
+  const h1 = (t) => `<h1 class="h1">${t}</h1>`;
+  const facts = (l) => `<div class="fx">${l.map(([a, b]) => `<div class="fc"><span class="n n44">${a}</span><span class="s x">${b}</span></div>`).join('')}</div>`;
+  const dot = (b, hot) => `<span class="wd${b.win ? ' w' : ''}${hot ? ' h' : ''}" role="img" aria-label="${b.win ? 'wygrana' : 'porażka'}"></span>`;
+  const row8 = (s, center, fresh, big) => { const best = s.list.length > 1 ? bestOf(s.list) : null; const cols = center ? s.list.length : Math.max(8, s.list.length); return `<div class="bts${center ? ' c' : ''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${s.list.map((b, i) => `<button type="button" class="bt${fresh && i === s.list.length - 1 ? ' arr' : ''}" data-battle="${b.id}">${dot(b, b === best)}<span class="n ${big ? 'n44' : 'n30'}${b === best ? ' ht' : ''}" style="margin-top:4px">${nf(b.dmg)}</span>${cols <= 10 ? `<span>${b.tank}</span><span class="m x">${b.map}</span>` : ''}</button>`).join('')}</div>`; };
+  const combo = (id, label, btn, opts, sel, search) => `<span class="cb"><button type="button" class="cbb" data-pop="${id}" aria-haspopup="listbox" aria-expanded="${S.pop === id}">${btn}${CH}</button>${S.pop === id ? `<div class="pop" role="listbox" aria-label="${label}">${search ? `<input type="text" placeholder="${search}" aria-label="${search}">` : ''}${opts.map(([v, l, m]) => `<button type="button" class="op" role="option" aria-selected="${v === sel}" data-pick="${id}" data-v="${v}">${l}<span class="m x">${m || ''}</span></button>`).join('')}</div>` : ''}</span>`;
+  const last = (n) => allBattles().slice(-n);
+
+  // ---------- ekrany
+  const V = {};
+  V.przeglad = () => {
+    const l = last(100), prev = allBattles().slice(-200, -100), s = SESSIONS[SESSIONS.length - 1], c = changeOf(s.list);
+    const d = (mean(l, (b) => b.dmg) / mean(prev, (b) => b.dmg) - 1) * 100;
+    const top = Object.keys(TANKS).map((n) => ({ n, l: l.filter((b) => b.tank === n) })).filter((x) => x.l.length > 4).sort((a, b) => b.l.length - a.l.length).slice(0, 3);
+    const G = goals(), done = G.filter((g) => g.k >= 1).length;
+    const fld = Object.keys(TANKS).map((n) => [n, FIELD[n][0].p]).sort((a, b) => b[1] - a[1]);
+    return { t: c, damp: DM, html: head(h1('Ostatnie 100 bitew'), [`od ${dayWord(l[0].day)}`, `${new Set(l.map((b) => b.sid)).size} sesji`], nf(mean(l, (b) => b.dmg)), 'średnie obrażenia', [[Math.round(mean(l, (b) => b.win ? 100 : 0)) + '%', 'wygranych'], [nf(mean(l, (b) => b.assist)), 'średnia asysta'], [nf(mean(l, (b) => b.wn8)), 'WN8'], [signed(d), 'wobec poprzednich 100']])
+      + `<section class="obj"><button type="button" class="slab" data-session="${s.id}"><span style="display:flex;align-items:baseline;gap:24px;margin-bottom:12px;flex-wrap:wrap"><span class="q">${sessionName(s)}</span><span class="s">${battles(s.list.length)}</span><span class="s">${nf(mean(s.list, (b) => b.dmg))} średnie obrażenia</span><span class="s">${tw(c)}</span>${s.ended ? '' : '<span class="s">trwa</span>'}</span>${s.ended ? plate(s.id, 1248, 150, 150) : ''}</button>${s.ended ? '' : row8(s)}</section>
+<div class="c3" style="margin-top:auto;padding-top:28px"><section class="fc"><h2 class="tw" style="align-items:baseline;gap:12px;margin-bottom:8px"><span class="n n44">${done} z ${G.length}</span><span class="s">celów tygodnia</span></h2>${G.map((g) => `<button type="button" class="rw" data-go="cele"><span>${g.t}</span><span class="n n30">${g.v}</span><span class="br" style="grid-column:1/-1"><b style="width:${Math.min(100, g.k * 100)}%"></b></span></button>`).join('')}</section>
+<section class="fc"><h2 class="tw" style="align-items:baseline;gap:12px;margin-bottom:8px"><span class="n n44">${top[0].n}</span><span class="s">${battles(top[0].l.length)} ze 100</span></h2>${top.map((x) => { const ch = changeOf(x.l.slice(-20)); return `<button type="button" class="rw" data-tank="${x.n}"><span class="tw"><span class="dt" style="background:${tempColor(ch)}"></span>${x.n}<span class="m x">${TANKS[x.n].kind}</span></span><span class="n n30">${nf(mean(x.l, (b) => b.dmg))}</span></button>`; }).join('')}</section>
+<section class="fc"><h2 class="tw" style="align-items:baseline;gap:12px;margin-bottom:8px"><span class="n n44">${fld[0][1]}.</span><span class="s">percentyl obrażeń w grupie</span></h2>${fld.slice(0, 3).map(([n, p]) => `<button type="button" class="rw" data-tank="${n}"><span class="tw">${TANKS[n].group}<span class="m x">${n}</span></span><span class="n n30">${p}.</span></button>`).join('')}</section></div>` };
+  };
+  const moeStrip = (b) => { const M = moeOf(b.tank); return `<section class="fc" style="margin-top:28px;gap:14px"><div style="display:flex;flex-wrap:wrap;gap:8px 52px">${[[dec(M.now, 2) + '%', 'oznaka ' + M.n + ', ' + M.marks + ' z 3'], [sd(M.b.moeD), 'po ostatniej bitwie'], [nf(M.hold), 'utrzymuje procent'], M.next ? [nf(M.need), `średnia do ${M.next}%`] : null].filter(Boolean).map(([p, q], i) => `<button type="button" data-moe="${M.n}" style="display:flex;flex-direction:column;gap:6px"><span class="n n44" ${i ? '' : 'data-moe-now'}>${p}</span><span class="s x">${q}</span></button>`).join('')}</div>${gauge(M)}</section>`; };
+  V.sesja = () => {
+    const s = SESSIONS.find((x) => x.id === S.sid) || today; const l = s.list, c = changeOf(l), few = l.length < 3;
+    const nums = [[l.filter((b) => b.win).length + ' z ' + l.length, 'wygranych'], [nf(mean(l, (b) => b.assist)), 'średnia asysta'], [nf(mean(l, (b) => b.wn8)), 'WN8 sesji'], [few ? '…' : signed(c), 'wobec średniej']];
+    const by = Object.keys(TANKS).map((n) => [n, l.filter((b) => b.tank === n)]).filter((x) => x[1].length > 1).map(([n, b]) => [n, (mean(b, (x) => x.r) - 1) * 100]).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]))[0];
+    const mv = Object.keys(TANKS).map((n) => ({ n, d: l.filter((b) => b.tank === n).reduce((x, b) => x + b.moeD, 0) })).filter((x) => x.d).sort((p, q) => Math.abs(q.d) - Math.abs(p.d))[0];
+    const f = [[Math.round(mean(l, (b) => b.hit)) + '%', 'trafia'], [Math.round(mean(l, (b) => b.pen)) + '%', 'przebija'], s.ended && mv ? [sd(mv.d), 'oznaka ' + mv.n] : by ? [signed(by[1]), 'obrażenia ' + by[0]] : [mmss(mean(l, (b) => b.life)), 'średni czas w bitwie'], [l.filter((b) => b.blow).length + ' z ' + l.length, 'jednostronne bitwy']];
+    const meta = [s.ended ? clock(s.start) + '–' + clock(s.end) : 'od ' + clock(s.start), battles(l.length) + ' losow' + (l.length === 1 ? 'a' : l.length % 10 >= 2 && l.length % 10 <= 4 && (l.length < 12 || l.length > 14) ? 'e' : 'ych')]; if (!few) meta.push(tw(c));
+    const btn = s.ended ? (S.saved === s.id ? '<span class="sav">Zapisano kartę</span>' : '') + `<button type="button" class="cta" data-act="save">Zapisz kartę</button>` : '<button type="button" class="cta" data-act="end">Zakończ sesję</button>';
+    return { t: c, damp: s.ended ? .6 : 1, html: head(h1(sessionName(s)), meta, nf(mean(l, (b) => b.dmg)), 'średnie obrażenia', nums, s.ended ? 'n164' : 'n280') + (s.ended ? `<section class="obj" style="margin-top:28px"><div class="pw">${plate(s.id, 1248, 290, 290, `role="img" aria-label="Płyta Damastu wykuta z sesji: ${battles(l.length)}"`)}</div>${row8(s, true)}</section>` : `<section style="margin-top:44px">${row8(s, false, S.fresh, true)}</section>${moeStrip(l[l.length - 1])}`) + `<footer class="foot">${facts(f)}<span style="display:flex;align-items:center;gap:18px">${btn}</span></footer>` };
+  };
+  // ---------- czas w Przebiegu: rząd liczb nad wykresem należy do wybranej chwili
+  // Stan to para: ilu żyje po obu stronach. Liczymy własne bitwy, które przez taki stan przeszły, i ile z nich wygrano. Bez modelu.
+  let ST = null; const states = (b) => { const T = timeline(b), ev = T.own.filter((x) => x.dead).map((x) => [x.life, 0]).concat(T.en.filter((x) => x.dead).map((x) => [x.life, 1])).sort((p, q) => p[0] - q[0]); let o = 15, e = 15; const r = ['15|15']; for (const [, k] of ev) { if (k) e--; else o--; r.push(o + '|' + e); } return r; };
+  const table = () => { if (ST) return ST; ST = {}; for (const b of allBattles()) for (const k of states(b)) { const c = ST[k] = ST[k] || [0, 0]; c[1]++; if (b.win) c[0]++; } return ST; };
+  const odds = (o, e, but) => { const M = table(), own = new Set(states(but)); let w = 0, n = 0; const add = (p, q) => { const k = p + '|' + q, c = M[k]; if (!c) return; const m = own.has(k) ? 1 : 0; w += c[0] - (m && but.win ? 1 : 0); n += c[1] - m; }; add(o, e); if (n < 10) { add(o + 1, e + 1); add(o - 1, e - 1); } return n < 10 ? null : { p: w / n, n }; };
+  const aliveAt = (T, t) => [T.own.filter((x) => !(x.dead && x.life <= t)).length, T.en.filter((x) => !(x.dead && x.life <= t)).length];
+  const loss = (b, T) => { if (b.surv) return ''; const [o, e] = aliveAt(T, b.life), p = odds(o + 1, e, b), q = odds(o, e, b); if (!p || !q) return ''; const d = Math.round((p.p - q.p) * 100); return d < 1 ? '' : ', −' + d + NB + 'pkt'; };
+  const TM = { t: 1, play: false, id: null, last: 0, k: '', raf: 0 }, RX = 1140;
+  V.bitwa = () => {
+    const b = BATTLES[S.bid]; const T = timeline(b); const s = SESSIONS.find((x) => x.id === b.sid); const i = s.list.indexOf(b);
+    const W = 1248, P = 11.9, gap = 32, top = 24, H = 15 * P, R = 1140, X = (t) => (t / T.D * R).toFixed(1), yo = (k) => top + k * P + P / 2, ye = (k) => top + H + gap + k * P + P / 2, run = 5, g = [];
+    const mi = T.own.indexOf(T.me), ki = T.killer ? T.en.indexOf(T.killer) : -1; const dly = (t) => `animation-delay:${(t / T.D * run).toFixed(2)}s`;
+    if (T.turn) g.push(`<g class="f" style="${dly(T.turn.z)}"><rect x="${X(T.turn.a)}" y="${top - 4}" width="${Math.max(3, X(T.turn.z) - X(T.turn.a))}" height="${2 * H + gap + 8}" fill="#fff" opacity=".07"/><text x="${X(T.turn.a)}" y="${top - 11}" font-size="13" fill="#EEF1F6">przełom ${mmss(T.turn.a)}</text></g>`);
+    const br = (x, y, col, me, i2) => `<g class="h" data-read="${x.me ? b.tank + ', Twój czołg' : x.kind}, ${x.dead ? mmss(x.life) : 'ocalał'}${x.mine ? ', zniszczony przez Ciebie' : x.killer ? ', zniszczył Twój czołg' : ''}"><rect x="0" y="${y - P / 2}" width="${R}" height="${P}" fill="transparent"/><rect class="b" x="0" y="${(y - Math.min(P - 2, x.w) / 2).toFixed(1)}" width="${X(x.life)}" height="${Math.min(P - 2, x.w).toFixed(1)}" rx="1.5" fill="${col}" style="animation-duration:${(x.life / T.D * run).toFixed(2)}s${me ? ';filter:drop-shadow(0 0 8px rgba(240,138,60,.65))' : ''}"/></g>`;
+    T.own.forEach((x, k) => { if (!x.me) g.push(br(x, yo(k), '#C9D0D9')); }); T.en.forEach((x, k) => g.push(br(x, ye(k), x.killer ? '#8FB0E6' : '#53627D')));
+    T.en.forEach((x, k) => { if (x.mine) g.push(`<g class="f" style="${dly(x.life)}"><line x1="${X(x.life)}" y1="${yo(mi) + 5}" x2="${X(x.life)}" y2="${ye(k)}" stroke="#F08A3C" stroke-width="1.5"/><circle cx="${X(x.life)}" cy="${ye(k)}" r="4.5" fill="#F08A3C"/></g>`); });
+    if (ki >= 0) g.push(`<g class="f" style="${dly(b.life)}"><line x1="${X(b.life)}" y1="${yo(mi)}" x2="${X(b.life)}" y2="${ye(ki) - 5}" stroke="#8FB0E6" stroke-width="1.5"/></g>`);
+    g.push(br(T.me, yo(mi), '#F08A3C', true)); const lab = b.surv ? '' : `<g class="f" style="${dly(b.life)}"><text x="${+X(b.life) + 12}" y="${yo(mi) + 4.5}" font-size="13" font-weight="600" fill="#F7B27A" stroke="#0A101C" stroke-width="4" paint-order="stroke">${b.tank} ${mmss(b.life)}${loss(b, T)}</text></g>`; g.push(lab);
+    for (let m = 0; m * 60 < T.D - 20; m++) g.push(`<text x="${X(m * 60)}" y="${top + H + gap / 2 + 4.5}" ${m ? 'text-anchor="middle"' : ''} font-size="13" fill="#9AA6B8">${m}:00</text>`);
+    if (T.left) g.push(`<text x="${R + 10}" y="${yo(14 - (T.left - 1) / 2) + 4.5}" font-size="13" fill="#EEF1F6">${T.left} ${plural(T.left, 'ocalał', 'ocalały', 'ocalało')}</text>`);
+    const live = [['time', mmss(T.D), 'z ' + mmss(T.D)], ['score', T.score, 'wynik'], ['alive', '15 na 15', 'żyje'], ['kills', b.kills, 'zniszczenia'], ['ch', '…', '']];
+    const f = [[signed(b.change), 'wobec średniej'], [nf(b.assist), 'asysta'], [nf(b.wn8), 'WN8'], [sd(b.moeD), 'oznaka ' + b.tank + ', ' + dec(b.moe, 1) + '%']];
+    const t2 = `<button type="button" data-act="back" aria-label="Wróć" class="bk">${BK}</button>` + h1((b.win ? 'Wygrana' : 'Porażka') + ' na mapie ' + b.map); const H2 = 2 * H + gap + top + 6, body = g.join('');
+    if (TM.id !== b.id) { TM.id = b.id; TM.t = still() ? 1 : 0; TM.play = !still(); } TM.k = '';
+    const hd = head(t2, [dayWord(b.day) + ' ' + clock(b.t), mmss(b.dur), b.tank, tw(b.change)], nf(b.dmg), 'obrażenia', []).replace('<div class="nums"></div>', `<div class="nums lv">${live.map(([k, a, w]) => `<div><span class="n n52" data-l="${k}">${a}</span><span class="s" data-l="${k}q">${w}</span></div>`).join('')}</div>`);
+    return { t: b.change, damp: DM, html: hd + `<section style="margin-top:22px"><div class="scrub"><svg class="tl" viewBox="0 0 ${W} ${H2}" font-family="Inter,sans-serif" role="img" aria-label="Czas życia 30 czołgów, wynik ${T.score}"><defs><clipPath id="teraz"><rect data-clip x="-4" y="-30" width="0" height="${H2 + 60}"/></clipPath></defs><g opacity=".2">${body}</g><g clip-path="url(#teraz)">${body}</g><g data-cur><line x1="0" x2="0" y1="12" y2="${H2}" stroke="#EEF1F6" stroke-width="2"/></g></svg><input type="range" min="0" max="1000" value="0" aria-label="Moment bitwy"></div><div class="m x" style="display:flex;gap:28px;align-items:center;min-height:32px"><span class="tw"><span style="width:22px;height:6px;background:#C9D0D9"></span>Twoja drużyna</span><span class="tw"><span style="width:22px;height:6px;background:#53627D"></span>przeciwnicy</span><span class="tw"><span style="width:22px;height:10px;background:#9AA6B8"></span>grubość to obrażenia</span><span data-readout style="margin-left:auto;color:#EEF1F6"></span></div></section><footer class="foot" style="padding-top:10px">${facts(f)}<span style="display:flex;gap:22px"><button type="button" class="lk" data-act="replay" style="min-width:76px">Odtwórz</button>${i > 0 ? `<button type="button" class="lk" data-battle="${s.list[i - 1].id}" data-keep>Poprzednia</button>` : ''}${i < s.list.length - 1 ? `<button type="button" class="lk" data-battle="${s.list[i + 1].id}" data-keep>Następna</button>` : ''}</span></footer>` };
+  };
+  const gauge = (M, h = 14) => `<span style="position:relative;display:block;height:${h}px;border-radius:2px;background:rgba(255,255,255,.07)"><span style="position:absolute;inset:0 auto 0 0;width:${M.now}%;border-radius:2px;background:linear-gradient(90deg,#566379,#8996AB 60%,#C9D0D9)"></span>${MARKS.map((m) => `<span style="position:absolute;top:-4px;bottom:-4px;left:${m}%;width:2px;background:${m === M.next ? '#EEF1F6' : 'rgba(238,241,246,.4)'}"></span>`).join('')}</span>`;
+  const moeList = (cur) => { const l = Object.keys(TANKS).map(moeOf).sort((p, q) => (p.next ? p.next - p.now : 99) - (q.next ? q.next - q.now : 99)), f = l[0]; return `<section class="fc" style="gap:0;margin-top:30px"><h2 class="tw" style="align-items:baseline;gap:12px;margin-bottom:10px"><span class="n n44">${f.n}</span><span class="s">najbliżej kolejnej oznaki, brakuje ${dec(f.next - f.now)} pkt</span></h2><div class="mo m x"><span>czołg</span><span></span><span class="e">oznaka</span><span class="e">30 bitew</span><span class="e">utrzymuje</span><span class="e">średnia do progu</span></div>${l.map((M) => `<button type="button" class="mo r" data-tank="${M.n}" ${M.n === cur ? 'aria-current="true"' : ''}><span>${M.n}</span>${gauge(M)}<span class="n n30 e">${dec(M.now, 1)}%</span><span class="n n30 e s">${sd(M.d30, 1)}</span><span class="n n30 e s">${nf(M.hold)}</span><span class="n n30 e">${M.next ? nf(M.need) : '…'}</span></button>`).join('')}</section>`; };
+  V.czolgi = () => {
+    const n = S.tank, A = TANKS[n], l = allBattles().filter((b) => b.tank === n), L = l.slice(-20), c = changeOf(L), q = l.slice(-60);
+    const title = `<h1 class="h1">${combo('tank', 'Czołg', n, Object.keys(TANKS).sort((a, b) => allBattles().filter((x) => x.tank === b).length - allBattles().filter((x) => x.tank === a).length).map((k) => [k, k, TANKS[k].kind]), n, 'Szukaj czołgu')}</h1>`;
+    const moe = S.tmode === 'moe', M = moeOf(n), mq = M.l.slice(-60), v = mq.map((b) => b.moe), z = v.length - 1, next = M.next, marks = M.marks;
+    const W = 1248, H = 290, g = [];
+    if (!moe) {
+      const mx = Math.max(...q.map((b) => b.dmg)) * 1.04, y = (d) => H - 26 - d / mx * (H - 52), st = (W - 0) / Math.max(q.length, 30), best = bestOf(q);
+      g.push(gradDefs('gt', () => [0, 1])); q.forEach((b, i) => { const hot = b === best; g.push(`<g class="hitg" data-battle="${b.id}" tabindex="-1" style="cursor:pointer" data-read="${dayWord(b.day)}, ${b.map}, ${nf(b.dmg)}, ${b.win ? 'wygrana' : 'porażka'}"><rect class="hit" x="${(i * st).toFixed(1)}" y="0" width="${st.toFixed(1)}" height="${H - 20}" fill="transparent"/><rect class="bar" x="${(i * st + st * .16).toFixed(1)}" y="${y(b.dmg).toFixed(1)}" width="${(st * .68).toFixed(1)}" height="${Math.max(2, H - 26 - y(b.dmg)).toFixed(1)}" rx="1.5" fill="url(#gt${gradOf(b.change)})" ${hot ? 'style="filter:drop-shadow(0 0 10px rgba(240,138,60,.8))"' : ''}/></g>`); });
+      g.push(`<line x1="0" x2="${W}" y1="${y(A.avg)}" y2="${y(A.avg)}" stroke="#EEF1F6" stroke-width="2"/><text x="0" y="${H - 4}" font-size="13" fill="#9AA6B8">${battles(q.length)} temu</text><text x="${(q.length * st).toFixed(0)}" y="${H - 4}" text-anchor="end" font-size="13" fill="#9AA6B8">ostatnia</text>`);
+    } else {
+      const lo = Math.max(0, Math.min(62, Math.min(...v) - 3)), y = (p) => H - 24 - (p - lo) / (98 - lo) * (H - 46), sx = 850 / Math.max(30, z), x = (i) => 60 + i * sx;
+      for (const [p, t] of [[65, '1 oznaka'], [85, '2 oznaki'], [95, '3 oznaki']]) if (p > lo) g.push(`<line x1="60" x2="${W}" y1="${y(p)}" y2="${y(p)}" stroke="#C9D0D9" stroke-opacity="${p === next ? .85 : .28}" stroke-width="${p === next ? 2 : 1.5}"/><text x="0" y="${y(p) + 5}" font-size="15" font-weight="600" fill="#EEF1F6">${p}%</text><text x="${W}" y="${y(p) - 9}" text-anchor="end" font-size="13" fill="#C9D1DC">${t}</text>`);
+      g.push(`<polyline points="${v.map((a, i) => x(i).toFixed(1) + ',' + y(a).toFixed(1)).join(' ')}" fill="none" stroke="#C9D0D9" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`);
+      if (next) { const tx = Math.min(W - 120, x(z) + 70 + (M.battles || 40) * 4); g.push(`<line x1="${x(z) + 12}" y1="${y(v[z]) - 2}" x2="${tx}" y2="${y(next)}" stroke="#F08A3C" stroke-width="2.5" stroke-dasharray="2 9" stroke-linecap="round"/><circle cx="${tx}" cy="${y(next)}" r="6" fill="#0A101C" stroke="#F08A3C" stroke-width="2.5"/><text x="${tx}" y="${y(next) + 27}" text-anchor="middle" font-size="13" font-weight="600" fill="#F7B27A">${M.battles ? `ok. ${M.battles} ${plural(M.battles, 'bitwa', 'bitwy', 'bitew')}` : `średnio ${nf(M.need)}`}</text>`); }
+      g.push(`<circle cx="${x(z)}" cy="${y(v[z])}" r="8" fill="#F08A3C" style="filter:drop-shadow(0 0 12px rgba(240,138,60,.9))"/><text x="${x(z)}" y="${y(v[z]) + 30}" text-anchor="middle" font-size="13" fill="#EEF1F6">teraz</text><text x="60" y="${H - 4}" font-size="13" fill="#9AA6B8">${battles(v.length)} temu</text>`);
+      mq.forEach((b, i) => g.push(`<rect data-battle="${b.id}" style="cursor:pointer" data-read="${dayWord(b.day)}, ${nf(b.comb)} z asystą, ${dec(b.moe, 2)}% (${sd(b.moeD)})" x="${x(i) - sx / 2}" y="0" width="${sx}" height="${H - 20}" fill="transparent"/>`));
+    }
+    const maps = MAPS.map((m) => [m, l.filter((b) => b.map === m)]).filter((x) => x[1].length > 1).map(([m, b]) => ({ m, n: b.length, d: mean(b, (x) => x.dmg), c: (mean(b, (x) => x.r) - 1) * 100 })).sort((a, b) => b.d - a.d).slice(0, 5); const mm = maps.length ? maps[0].d : 1;
+    const nums = moe ? [[nf(M.hold), 'utrzymuje procent'], [next ? nf(M.need) : '…', next ? `średnia do ${next}%` : 'najwyższa oznaka'], [sd(M.b.moeD), 'po ostatniej bitwie'], [sd(M.d30, 1), 'ostatnie 30 bitew']] : [[Math.round(mean(L, (b) => b.win ? 100 : 0)) + '%', 'wygranych'], [nf(mean(L, (b) => b.assist)), 'średnia asysta'], [Math.round(mean(L, (b) => b.surv ? 100 : 0)) + '%', 'przetrwanie'], [signed(c), 'wobec Twojej średniej']];
+    return { t: c, damp: DM, html: head(title, [A.kind, battles(l.length), 'ostatnia ' + dayWord(l[l.length - 1].day), tw(c)], moe ? dec(M.now, 2) + '%' : nf(mean(L, (b) => b.dmg)), moe ? `oznaka na lufie, ${marks} z 3` : 'średnie obrażenia z ostatnich 20', nums, 'n164', moe ? 30 : 14)
+      + `<section class="obj" style="margin-top:26px"><div style="display:flex;align-items:center;gap:28px"><div class="sg" role="group" aria-label="Wykres"><button type="button" class="q" data-tmode="dmg" aria-pressed="${!moe}">Obrażenia</button><button type="button" class="q" data-tmode="moe" aria-pressed="${moe}">Oznaka</button></div>${moe ? '' : `<span class="tw s"><span style="width:24px;height:2px;background:#EEF1F6"></span>Twoja średnia ${nf(A.avg)}</span>`}<span data-readout class="s" style="margin-left:auto"></span></div><svg class="tl chart" viewBox="0 0 ${W} ${H}" font-family="Inter,sans-serif" role="img" aria-label="${moe ? 'Procent oznaki w ostatnich 60 bitwach' : 'Obrażenia w kolejnych bitwach wobec Twojej średniej'}">${g.join('')}</svg></section>
+${moe ? moeList(n) : `<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px;margin-top:30px"><section class="fc" style="grid-column:span 7;gap:0"><h2 class="tw" style="align-items:baseline;gap:12px;margin-bottom:10px"><span class="n n44">${FIELD[n][0].p}.</span><span class="s">percentyl obrażeń, ${A.group}</span></h2>${FIELD[n].map((f, i) => `<div style="display:grid;grid-template-columns:130px 1fr 44px;gap:18px;align-items:center;min-height:40px"><span>${f.l}</span><span style="position:relative;height:12px;border-radius:2px;background:rgba(255,255,255,.06)"><span style="position:absolute;top:0;bottom:0;left:${f.lo}%;width:${f.hi - f.lo}%;background:#4A566B;border-radius:2px"></span><span style="position:absolute;top:-4px;bottom:-4px;left:${f.md}%;width:2px;background:#EEF1F6"></span><span style="position:absolute;top:-2px;left:${f.p}%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:${i ? '#C9D0D9' : '#F08A3C'};box-shadow:0 0 0 3px #0A101C"></span></span><span class="n n30" style="text-align:right">${f.p}.</span></div>`).join('')}<div class="m x" style="display:flex;gap:24px;margin-top:10px;flex-wrap:wrap"><span class="tw"><span style="width:11px;height:11px;border-radius:50%;background:#C9D0D9"></span>Ty</span><span class="tw"><span style="width:2px;height:14px;background:#EEF1F6"></span>mediana graczy</span><span class="tw"><span style="width:24px;height:10px;background:#4A566B;border-radius:2px"></span>środkowa połowa graczy</span></div></section>
+<section class="fc" style="grid-column:span 5;gap:0"><h2 class="tw" style="align-items:baseline;gap:12px;margin-bottom:10px"><span class="n n44">${maps[0] ? maps[0].m : ''}</span><span class="s">najwięcej obrażeń</span></h2>${maps.map((x) => `<button type="button" class="rw" data-map="${x.m}"><span class="tw">${x.m}<span class="m x">${battles(x.n)}</span></span><span class="n n30">${nf(x.d)}</span><span class="br" style="grid-column:1/-1"><b style="width:${x.d / mm * 100}%;background:${tempBar(x.c)}"></b></span></button>`).join('')}<button type="button" class="lk" data-act="tankbattles" style="margin-top:4px">Wszystkie bitwy na ${n}</button></section></div>`}` };
+  };
+  const wk = () => { const a = allBattles(), w = a.filter((b) => b.day > TODAY - 6), p = a.filter((b) => b.day <= TODAY - 6 && b.day > TODAY - 34); return { w, p }; };
+  const goals = () => { const { w } = wk(); const sv = mean(w, (b) => b.surv ? 100 : 0), t = w.filter((b) => b.tank === 'IS-4'), td = mean(t, (b) => b.dmg + b.assist), xp = mean(w, (b) => b.xp); return [{ t: 'Przeżyj co najmniej 35% bitew', v: Math.round(sv) + '%', k: sv / 35, of: '35%' }, { t: 'Na IS-4 średnio 3 900 obrażeń z asystą', v: nf(td), k: td / 3900, of: nf(3900) }, { t: 'Średnio co najmniej 1 150 XP', v: nf(xp), k: xp / 1150, of: nf(1150) }]; };
+  const CH3 = [['IS-4', 3000, 3], ['T49', 2000, 3], ['E 50', 2600, 2]];
+  V.cele = () => {
+    const G = goals(), { w, p } = wk(), done = G.filter((g) => g.k >= 1).length, rel = (f) => signed((mean(w, f) / mean(p, f) - 1) * 100), c = changeOf(w); const near = G.filter((g) => g.k < 1).sort((a, b) => b.k - a.k)[0];
+    const ch = S.chal === null ? null : CH3[S.chal]; const cb = []; if (ch) for (const b of today.list.filter((x) => x.tank === ch[0]).slice(0, 5)) { if (cb.filter((x) => x.dmg >= ch[1]).length >= ch[2]) break; cb.push(b); } const ok = ch ? cb.filter((b) => b.dmg >= ch[1]).length : 0;
+    return { t: c, damp: DM, html: head(h1('Cele na ten tydzień'), ['14–20' + NB + 'grudnia', battles(w.length), tw(c)], done + ' z ' + G.length, 'celów spełnionych', [[rel((b) => b.dmg + b.assist), 'obrażenia z asystą'], [rel((b) => b.surv ? 1 : 0), 'przetrwanie'], [rel((b) => b.xp), 'XP'], [Math.round(mean(w, (b) => b.win ? 100 : 0)) + '%', 'wygranych']]).replace('</div></header>', '<span class="s x" style="align-self:flex-end">wobec czterech poprzednich tygodni</span></div></header>')
+      + `<section style="margin-top:36px;display:flex;flex-direction:column;gap:20px">${G.map((g) => { const full = g.k >= 1, hot = g === near, sc = 1.12, wd = Math.min(100, g.k / sc * 100); return `<div><div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:9px"><h2 class="q">${g.t}</h2><span style="display:flex;align-items:baseline;gap:10px"><span class="n n44${hot ? ' ht' : ''}">${g.v}</span><span class="s">${full ? 'osiągnięty' : 'z ' + g.of}</span></span></div><div class="ing${hot ? ' hot' : ''}"><b style="width:${wd}%"><canvas data-p="cel,1248,30" width="1248" height="30" style="width:1248px"></canvas></b><u style="left:${100 / sc}%"></u></div></div>`; }).join('')}</section>
+<section class="fc" style="margin-top:38px;gap:0">${ch ? `<div style="display:flex;align-items:baseline;gap:16px;margin-bottom:14px;flex-wrap:wrap"><span class="n n44">${ok} z ${ch[2]}</span><h2 class="s">${ok >= ch[2] ? 'wyzwanie ukończone: ' : ''}na ${ch[0]} co najmniej ${nf(ch[1])} obrażeń w ${ch[2]} z 5 bitew</h2><button type="button" class="lk" data-act="drop" style="margin-left:auto">${ok >= ch[2] ? 'Nowe wyzwanie' : 'Porzuć wyzwanie'}</button></div><div class="sl5">${[0, 1, 2, 3, 4].map((i) => { const b = cb[i]; const y = b && b.dmg >= ch[1]; return `<div class="${b ? (y ? 'yes' : 'no') : ''}"><div class="k">${y ? `<canvas data-p="cel,${240 + i},64" width="${240 + i}" height="64"></canvas>` : ''}</div><div style="display:flex;align-items:baseline;gap:10px;min-height:38px;padding-top:6px">${b ? `<span class="n n30${y ? '' : ' m'}">${nf(b.dmg)}</span><span class="m x">${b.map}, ${y ? 'zaliczona' : 'niezaliczona'}</span>` : `<span class="m x">${i === cb.length && ok < ch[2] ? 'następna' : ''}</span>`}</div></div>`; }).join('')}</div>` : `<h2 class="q" style="margin-bottom:6px">Wybierz wyzwanie na 5 bitew</h2>${CH3.map((x, i) => `<button type="button" class="rw" data-chal="${i}"><span>Na ${x[0]} co najmniej ${nf(x[1])} obrażeń w ${x[2]} z 5 bitew</span><span class="m x">średnio ${nf(TANKS[x[0]].avg)}</span></button>`).join('')}`}</section>` };
+  };
+  V.historia = () => {
+    const a = allBattles(), tabs = `<h1 class="h1 tabs" role="tablist">${[['sesje', 'Sesje'], ['bitwy', 'Bitwy'], ['rok', 'Rok 2026']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.hview === k}" data-hview="${k}">${l}</button>`).join('')}</h1>`;
+    if (S.hview === 'sesje') {
+      const q = SESSIONS.slice(-60), ss = SESSIONS.filter((s) => s.ended).slice(-12).reverse(), rec = ss.reduce((x, s) => !x || changeOf(s.list) > changeOf(x.list) ? s : x, null), W = 1248, H = 150, st = W / 60; const wa = q.filter((s) => changeOf(s.list) >= 5).length;
+      const bars = q.map((s, i) => { const c = changeOf(s.list), h = Math.max(3, Math.min(64, Math.abs(c) * 1.5)); return `<g class="hitg" data-session="${s.id}" style="cursor:pointer" data-read="${dayWord(s.day)}, ${battles(s.list.length)}, ${tempWord(c)}, ${signed(c)}"><rect class="hit" x="${(i * st).toFixed(1)}" y="0" width="${st}" height="${H}" fill="transparent"/><rect class="bar" x="${(i * st + 2.5).toFixed(1)}" y="${(c >= 0 ? 68 - h : 70).toFixed(1)}" width="${(st - 5).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="url(#gs${gradOf(c)})"/></g>`; }).join('');
+      return { t: 0, damp: 1, html: head(tabs, [], nf(SESSIONS.length), 'sesji w tym roku', [[dec(a.length / SESSIONS.length), 'bitwy na sesję'], [nf(mean(a, (b) => b.dmg)), 'średnie obrażenia'], [wa + ' z 60', 'ostatnich cieplejszych']])
+        + `<section class="obj" style="margin-top:30px"><svg class="tl chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatura ostatnich 60 sesji">${gradDefs('gs', (k) => k < 0 ? [1, 0] : [0, 1])}${bars}<line x1="0" x2="${W}" y1="69" y2="69" stroke="#C9D0D9" stroke-width="1.5"/></svg><div class="m x" style="display:flex;justify-content:space-between;min-height:22px"><span>60 sesji temu</span><span data-readout style="color:#EEF1F6"></span><span>ostatnia</span></div></section><section class="pgd" style="margin-top:22px">${ss.map((s) => { const c = changeOf(s.list); return `<button type="button" class="slab" data-session="${s.id}">${plate(s.id, 420, 132, 126)}<span style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px"><span>${dayWord(s.day)}</span><span class="n n30${s === rec ? ' ht' : ''}">${nf(mean(s.list, (b) => b.dmg))}</span></span><span style="display:flex;justify-content:space-between" class="m x"><span>${battles(s.list.length)}</span><span class="tw"><span class="dt" style="background:${tempColor(c)}"></span>${tempWord(c).replace(' niż zwykle', '')}</span></span></button>`; }).join('')}</section>` };
+    }
+    if (S.hview === 'rok') {
+      const W = weeks(), bm = Array.from({ length: 12 }, (_, m) => a.filter((b) => dateOf(b.day).m === m).length), best = a.reduce((x, b) => b.dmg > x.dmg ? b : x), top = Object.keys(TANKS).map((n) => [n, a.filter((b) => b.tank === n).length]).sort((x, y) => y[1] - x[1])[0]; const mx = Math.max(...W.map((w) => w.n)); const h1a = a.filter((b) => b.day < 181), h2a = a.filter((b) => b.day >= 181);
+      const X = (i) => 118 + i * 1130 / W.length; const sm = W.map((w, i) => mean(W.slice(Math.max(0, i - 1), i + 2), (x) => x.r)); const ham = sm.map((r, i) => [118 + i * 1112 / (W.length - 1), 150 - (r - 1) * 95 - Math.max(0, i - W.length * .84) * 2.6]); const hp = ham.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L'); const bx = 118 + best.day / 365 * 1130;
+      return { t: 0, damp: 1, html: head(tabs, ['do ' + dateOf(TODAY).d + NB + 'grudnia'], nf(a.length), 'bitew', [[SESSIONS.length, 'sesji'], [Math.round(mean(a, (b) => b.win ? 100 : 0)) + '%', 'wygranych'], [nf(mean(a, (b) => b.wn8)), 'WN8'], [nf(a.reduce((s, b) => s + b.life, 0) / 3600) + NB + 'h', 'w bitwach']])
+        + `<section style="margin-top:30px;position:relative"><div style="position:relative;aspect-ratio:1248/220;filter:drop-shadow(0 26px 30px rgba(0,0,0,.6))"><svg width="0" height="0" style="position:absolute"><clipPath id="abk" clipPathUnits="objectBoundingBox"><path transform="scale(${1 / 1248} ${1 / 220})" d="M0 92 L112 88 L112 38 Q620 30 1040 46 Q1160 52 1248 112 Q1160 168 1040 174 Q620 184 112 178 L112 132 L0 128 Z"/></clipPath></svg><div style="position:absolute;inset:0;clip-path:url(#abk)"><canvas data-p="rok,1248,220" width="1248" height="220" style="width:100%;height:100%;display:block"></canvas><svg aria-hidden="true" viewBox="0 0 1248 220" style="position:absolute;inset:0;width:100%;height:100%"><defs><linearGradient id="abs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A101C" stop-opacity=".55"/><stop offset=".35" stop-color="#0A101C" stop-opacity="0"/></linearGradient><filter id="abb"><feGaussianBlur stdDeviation="3"/></filter></defs><rect width="1248" height="220" fill="url(#abs)"/><path d="M${hp} L1248 220 L118 220 Z" fill="#F4F7FC" opacity=".72" filter="url(#abb)"/><path d="M${hp}" fill="none" stroke="#fff" stroke-width="1.5" opacity=".9"/><path d="M112 100 Q640 94 1120 108" fill="none" stroke="#0A101C" stroke-width="2" opacity=".45"/><rect width="112" height="220" fill="#0A101C" opacity=".55"/></svg></div><span aria-hidden="true" style="position:absolute;left:${bx / 12.48}%;top:33%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#F08A3C;box-shadow:0 0 22px 6px rgba(240,138,60,.85)"></span></div><svg class="tl chart" viewBox="0 0 1248 118" style="margin-top:4px" role="img" aria-label="Bitwy w kolejnych tygodniach roku">${gradDefs('gw', () => [1, 0])}${W.map((w, i) => `<g data-read="${battles(w.n)} w tygodniu, ${tempWord((w.r - 1) * 100)}"><rect class="hit" x="${X(i).toFixed(1)}" y="0" width="${(1130 / W.length).toFixed(1)}" height="118" fill="transparent"/><rect class="bar" x="${(X(i) + 3).toFixed(1)}" y="0" width="${(1130 / W.length - 7).toFixed(1)}" height="${(w.n / mx * 108 + 4).toFixed(1)}" rx="1.5" fill="url(#gw${gradOf((w.r - 1) * 100)})"/></g>`).join('')}</svg><div style="display:grid;grid-template-columns:repeat(12,1fr);margin:8px 0 0 9.45%">${bm.map((n, m) => `<div style="display:flex;flex-direction:column"><span class="n n30">${n}</span><span class="m x">${MSHORT[m]}</span></div>`).join('')}</div><div class="s x" data-readout style="min-height:20px;text-align:right"></div></section><footer class="foot">${facts([[nf(best.dmg), 'najlepsza bitwa ' + dayWord(best.day)], [top[0], battles(top[1])], [signed((mean(h2a, (b) => b.r) / mean(h1a, (b) => b.r) - 1) * 100), 'drugie półrocze'], [Math.max(...bm) + '', 'bitew, najwięcej: ' + ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'][bm.indexOf(Math.max(...bm))]]])}<span style="display:flex;align-items:center;gap:18px">${S.saved === 'rok' ? '<span class="sav">Zapisano klingę</span>' : ''}<button type="button" class="cta" data-act="saveyear">Zapisz klingę</button></span></footer>` };
+    }
+    const f = a.filter((b) => (!S.ftank || b.tank === S.ftank) && (!S.fmap || b.map === S.fmap)).reverse(), rec = f.reduce((x, b) => !x || b.dmg > x.dmg ? b : x, null), mx = Math.max(1, ...f.map((b) => b.dmg)); let day = null; const L = f.slice(0, S.rows);
+    const list = L.map((b) => { let h = ''; if (b.day !== day) { day = b.day; const dd = f.filter((x) => x.day === day); h = `<div style="display:flex;align-items:baseline;gap:20px;padding:22px 0 6px"><h2 class="q">${dayWord(day)}</h2><span class="s">${battles(dd.length)}</span><span class="s">${nf(mean(dd, (x) => x.dmg))} średnio</span></div>`; } return h + `<button type="button" class="ls r" data-battle="${b.id}">${dot(b, b === rec)}<span class="dm"><b style="width:${(b.dmg / mx * 78).toFixed(1)}%;background:${tempBar(b.change)}"></b><span class="n n30${b === rec ? ' ht' : ''}">${nf(b.dmg)}</span></span><span>${b.tank}</span><span class="s">${b.map}</span><span class="n n30 e">${nf(b.assist)}</span><span class="s e">${b.surv ? 'ocalał' : mmss(b.life)}</span><span class="m e">${clock(b.t)}</span></button>`; }).join('');
+    return { t: 0, damp: 1, html: head(tabs, [], nf(f.length), plural(f.length, 'bitwa', 'bitwy', 'bitew') + (S.ftank || S.fmap ? ' po filtrach' : ' w tym roku'), [[Math.round(mean(f, (b) => b.win ? 100 : 0)) + '%', 'wygranych'], [nf(mean(f, (b) => b.dmg)), 'średnie obrażenia'], [nf(mean(f, (b) => b.assist)), 'średnia asysta'], [nf(mean(f, (b) => b.wn8)), 'WN8']])
+      + `<section class="obj"><div style="display:flex;gap:40px;align-items:center">${combo('ftank', 'Czołg', `<span class="m">Czołg</span> ${S.ftank || 'wszystkie'}`, [['', 'wszystkie', '']].concat(Object.keys(TANKS).map((k) => [k, k, TANKS[k].kind])), S.ftank, 'Szukaj czołgu')}${combo('fmap', 'Mapa', `<span class="m">Mapa</span> ${S.fmap || 'wszystkie'}`, [['', 'wszystkie', '']].concat(MAPS.map((k) => [k, k, ''])), S.fmap, 'Szukaj mapy')}</div><div class="ls m x" style="margin-top:12px"><span></span><span>obrażenia</span><span>czołg</span><span>mapa</span><span class="e">asysta</span><span class="e">czas życia</span><span class="e">godzina</span></div>${list}${f.length > S.rows ? `<button type="button" class="lk" data-act="more" style="margin-top:12px">Pokaż starsze</button>` : ''}${f.length ? '' : '<p class="s" style="padding:28px 0">Żadna bitwa nie pasuje do tych filtrów.</p>'}</section>` };
+  };
+  const HOW = [['Które bitwy się liczą', 'Bitwy losowe z pełnym wynikiem. Bez bitew treningowych i specjalnych.'], ['Twoja średnia', 'Średnie i temperatura porównują Cię tylko z Twoimi wcześniejszymi bitwami. Innych graczy pokazuje tylko percentyl na ekranie Czołgi.'], ['Temperatura', 'Do 5% różnicy jest „jak zwykle”. Od 30% kolor ma pełną siłę.'], ['Oznaki na lufie', 'Procent podaje gra po każdej bitwie losowej. Liczy się średnia z ok. 100 ostatnich bitew: obrażenia i większa z asyst. Średnia do kolejnej oznaki to szacunek z Twoich bitew.'], ['Damast', 'Każda bitwa sesji to jedna strefa płyty, od lewej. Oczko to wygrana, ciepła stal to wynik powyżej Twojej średniej.']];
+  V.ustawienia = () => {
+    const T = ['Gra', 'Ty', 'Dane', 'Prywatność', 'O aplikacji']; const tabs = `<h1 class="h1 tabs" role="tablist" style="flex-wrap:wrap">${T.map((k) => `<button type="button" role="tab" aria-selected="${S.sect === k}" data-sect="${k}">${k}</button>`).join('')}</h1>`;
+    const r = (n, d, c) => `<div class="st"><div><h2 class="q">${n}</h2><p class="s">${d}</p></div><div>${c}</div></div>`; const tg = (k, l) => `<button type="button" class="tg" role="switch" aria-checked="${S.set[k]}" aria-label="${l}" data-tg="${k}"><i></i></button>`; const lk = (t) => `<button type="button" class="lk" data-noop>${t}</button>`;
+    const C = {
+      'Gra': r('Folder gry', 'C:\\Games\\World_of_Tanks_EU', lk('Wskaż inny')) + r('Zapisywanie bitew', S.set.rec ? 'Nowe bitwy trafiają do bazy po zakończeniu.' : 'Wstrzymane do czasu wznowienia.', tg('rec', 'Zapisywanie bitew')),
+      'Ty': r('Język', 'Wszystkie ekrany', `<div class="sg" role="group" aria-label="Język">${['Polski', 'English'].map((x) => `<button type="button" aria-pressed="${S.set.lang === x}" data-lang="${x}">${x}</button>`).join('')}</div>`) + r('Koniec sesji', 'Po 60 minutach bez bitwy', lk('Zmień')),
+      'Dane': `<div class="nums" style="margin:6px 0 22px"><div><span class="n n52">${nf(allBattles().length)}</span><span class="s">bitew w bazie</span></div><div><span class="n n52">${SESSIONS.length}</span><span class="s">sesji</span></div><div><span class="n n52">24${NB}MB</span><span class="s">na dysku</span></div></div>` + r('Odczyt historii', 'Czyta od nowa wszystkie powtórki z folderu gry.', lk('Odczytaj wszystkie powtórki')) + r('Dane WN8', S.set.wn8 ? 'Wartości XVM z 18 grudnia. Raz na dobę pobiera publiczny plik, niczego nie wysyła.' : 'Wyłączone. WN8 nie pojawia się na ekranach.', tg('wn8', 'Dane WN8')),
+      'Prywatność': r('Wszystko zostaje na tym komputerze', 'Bez telemetrii. Skład bitwy jest zapisany anonimowo: bez nicków, ID i klanów.', '') + r('Sprawdzanie aktualizacji', 'Przy starcie pyta GitHuba o numer najnowszej wersji.', tg('upd', 'Sprawdzanie aktualizacji')) + r('Usuń wszystkie dane', 'Historia, sesje, cele, ustawienia i kopie zapasowe. Nie da się cofnąć.', '<button type="button" class="lk" data-noop style="color:#FF9C8F">Usuń dane</button>'),
+      'O aplikacji': r('Afterbattle 1.1', 'Nieoficjalne narzędzie, niezwiązane z Wargaming.', lk('Skopiuj raport diagnostyczny')) + `<h2 class="q" style="margin:26px 0 6px">Jak to działa</h2>` + HOW.map(([q, t], i) => `<div class="acc${S.acc === i ? ' o' : ''}"><button type="button" data-acc="${i}" aria-expanded="${S.acc === i}">${q}${PL}</button><div><p>${t}</p></div></div>`).join('')
+    };
+    return { t: 0, damp: 1, off: true, html: `<header class="ttl">${tabs}</header><section style="margin-top:44px">${C[S.sect]}</section>` };
+  };
+
+  const moment = () => {
+    const box = $('.scrub', main); if (!box || S.screen !== 'bitwa') return; const b = BATTLES[S.bid], T = timeline(b), t = TM.t * T.D, x = TM.t * RX; $('[data-clip]', box).setAttribute('width', TM.t >= 1 ? 1300 : x + 4); const cu = $('[data-cur]', box); cu.setAttribute('transform', `translate(${x.toFixed(1)} 0)`); cu.style.opacity = TM.t >= 1 ? 0 : 1; const r = $('input', box); if (+r.value !== Math.round(TM.t * 1000)) r.value = Math.round(TM.t * 1000);
+    const [o, e] = aliveAt(T, t), key = Math.floor(t) + '|' + o + '|' + e + '|' + TM.play; if (key === TM.k) return; TM.k = key; const c = odds(o, e, b), put = (k, v) => { const n = $(`[data-l="${k}"]`, main); if (n && n.textContent !== v) n.textContent = v; };
+    put('time', mmss(t)); put('score', (15 - e) + ' : ' + (15 - o)); { const k = T.en.filter((x) => x.mine && x.life <= t).length; put('kills', String(k)); put('killsq', plural(k, 'zniszczenie', 'zniszczenia', 'zniszczeń')); } put('alive', o + ' na ' + e); const done = TM.t >= 1; put('ch', done ? (b.win ? 'wygrana' : 'porażka') : c ? Math.round(c.p * 100) + '%' : '…'); put('chq', done ? 'koniec bitwy' : c ? `wygranych z takiego stanu, ${battles(c.n)}` : 'za mało takich bitew'); const pb = $('[data-act=replay]', main), pt = TM.play ? 'Zatrzymaj' : done || TM.t === 0 ? 'Odtwórz' : 'Dalej'; if (pb.textContent !== pt) pb.textContent = pt;
+  };
+  const tick = (n) => { TM.raf = requestAnimationFrame(tick); const dt = Math.min(.1, (n - TM.last) / 1000 || 0); TM.last = n; if (!TM.play || S.screen !== 'bitwa' || document.hidden) return; TM.t = Math.min(1, TM.t + dt / 6); if (TM.t >= 1) TM.play = false; moment(); };
+  const seek = (t) => { TM.t = Math.max(0, Math.min(1, t)); TM.play = false; moment(); };
+  // ta sama liczba (albo ta sama płyta) przechodzi z listy do nagłówka i z powrotem
+  const morph = (from, paint, back) => {
+    if (!document.startViewTransition || still()) return paint(); const src = from && from.isConnected ? from : null, pl = src && $('canvas.plate', src), num = src && (src.matches('.n') ? src : $('.n', src)); if (!num && !pl) return paint();
+    const clean = []; const mark = (el, n) => { if (el) { el.style.viewTransitionName = n; clean.push(el); } }; mark(num, 'liczba'); mark(pl, 'plyta'); main.classList.add('vt');
+    const v = document.startViewTransition(() => { clean.forEach((e) => { e.style.viewTransitionName = ''; }); paint(); const t = back ? back() : $('[data-big]', main); mark(t, 'liczba'); if (pl || (back && t)) mark(back ? $('canvas.plate', t.closest('[data-session]') || document.createElement('i')) : $('.pw canvas', main), 'plyta'); });
+    const end = () => { clean.forEach((e) => { e.style.viewTransitionName = ''; }); main.classList.remove('vt'); }; v.finished.then(end, end); v.ready.catch(() => {});
+  };
+
+  // ---------- żywe tło: jeden kontekst na całą aplikację
+  const B = { T: 0, goal: 0, t: 590, push: 0, last: 0, raf: 0, on: true, seen: true, gl: null, focus: true };
+  const BH = 600;
+  const initBg = () => {
+    const gl = bgc.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true }); if (!gl) return;
+    const mk = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x; };
+    const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, ['#version 300 es', 'void main(){vec2 k=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(k*2.-1.,0.,1.);}'].join(String.fromCharCode(10)))); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return;
+    gl.useProgram(p); B.gl = gl; B.u = {}; for (const n of ['uSize', 'uTime', 'uTemp', 'uFade', 'uText']) B.u[n] = gl.getUniformLocation(p, n); gl.uniform1f(B.u.uFade, .66); size();
+  };
+  const size = () => { const gl = B.gl; if (!gl) return; const w = Math.max(320, Math.round(scr.clientWidth * .6)), h = Math.round(BH * .6); if (bgc.width !== w || bgc.height !== h) { bgc.width = w; bgc.height = h; gl.viewport(0, 0, w, h); gl.uniform2f(B.u.uSize, w, h); } const box = scr.getBoundingClientRect(); const k = box.width / scr.clientWidth || 1; let right = 0; $$('.hd .nums>div,.hd .meta>span,.hd [data-big]', main).forEach((e) => { const r = e.getBoundingClientRect(); right = Math.max(right, (r.right - box.left) / k - (e.parentNode.className === 'meta' ? scr.clientWidth * .12 : 0)); }); gl.uniform1f(B.u.uText, Math.max(.3, Math.min(.8, right / scr.clientWidth))); };
+  const draw = () => { const gl = B.gl; if (!gl) return; gl.uniform1f(B.u.uTemp, B.T); gl.uniform1f(B.u.uTime, B.t); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  const loop = (now) => { B.raf = requestAnimationFrame(loop); if (!B.on || !B.seen || document.hidden || now - B.last < 32) return; const dt = Math.min(.1, (now - B.last) / 1000); B.last = now; if (still()) { if (B.T !== B.goal) { B.T = B.goal; draw(); } return; } B.push *= Math.exp(-dt * 1.1); B.t += dt * (1 + 5 * B.push); B.T += (B.goal - B.T) * (1 - Math.exp(-dt * 1.6)); draw(); };
+
+  // ---------- kucie płyty po zakończeniu sesji
+  const forge = (s) => { const cv = $('canvas[data-p]', main), w = $('.pw', main); if (!cv || still()) return; const t0 = performance.now() + 900, D = 4200, hot = document.createElement('span'); hot.className = 'hot'; hot.style.opacity = 0; w.appendChild(hot); queue = []; const tick = () => { if (!cv.isConnected) return; const p = Math.max(0, Math.min(1, (performance.now() - t0) / D)); if (p < 1) { paint(cv, s.list, s.id + s.list.length, 520, 121, p); const e = Math.min(1, p / .55); hot.style.left = e * 100 + '%'; hot.style.opacity = p <= 0 || e >= 1 ? 0 : 1; setTimeout(tick, 16); } else { hot.remove(); paint(cv, s.list, s.id + s.list.length, 1248, 290, 1); } }; tick(); };
+
+  let shown = null;
+  const render = (enter) => {
+    if (S.screen !== 'bitwa') { TM.id = null; TM.play = false; } const v = V[S.screen](); main.innerHTML = v.html; moment(); main.classList.toggle('ent', !!enter); if (enter) scr.scrollTop = 0;
+    $$('.rl').forEach((e) => { const on = e.dataset.go === (S.screen === 'bitwa' ? (S.from === 'historia' ? 'historia' : S.from === 'czolgi' ? 'czolgi' : 'sesja') : S.screen); if (on) e.setAttribute('aria-current', 'page'); else e.removeAttribute('aria-current'); });
+    const auto = liveT(v.t) * v.damp; B.goal = S.over === null ? auto : liveT(S.over); B.on = !v.off || S.over !== null; bgc.style.opacity = B.on ? 1 : 0;
+    slider.value = S.over === null ? Math.round(Math.max(-40, Math.min(40, v.t))) : S.over; out.textContent = S.over === null ? (v.off ? 'brak' : signed(v.t)) : signed(S.over); $('[data-act=auto]').disabled = S.over === null;
+    $('[data-act=battle]').disabled = today.ended || today.list.length >= today.full.length; $('.tb span').textContent = 'Afterbattle 1.1';
+    size(); plates(); shown = S.screen;
+  };
+  const go = (p) => { Object.assign(S, { pop: null, saved: null, fresh: false }, p); render(true); };
+  const count = (el, a, b) => { if (!el || still()) return; const t0 = performance.now(); const f = (n) => { const k = Math.min(1, (n - t0) / 600); el.textContent = nf(a + (b - a) * (1 - Math.pow(1 - k, 3))); if (k < 1 && el.isConnected) requestAnimationFrame(f); }; requestAnimationFrame(f); };
+  const act = {
+    battle() { if (today.ended || today.list.length >= today.full.length) return; const old = mean(today.list, (b) => b.dmg); today.list = today.full.slice(0, today.list.length + 1); WK = null; B.push = 1; S.fresh = true; if (S.screen === 'sesja' && S.sid === 'today') { render(); count($('[data-big]', main), old, mean(today.list, (b) => b.dmg)); } else render(); S.fresh = false; },
+    end() { today.ended = true; const l = today.list[today.list.length - 1]; today.end = l.t + Math.round(l.life / 60); render(); forge(today); },
+    reset() { today.ended = false; today.list = today.full.slice(0, 6); WK = null; const o = S0(); S = o; render(true); },
+    auto() { S.over = null; render(); }, back() { const id = S.bid; morph($('[data-big]', main), () => go({ screen: S.from }), () => $(`[data-battle="${id}"] .n`, main)); }, save() { S.saved = S.sid; render(); }, saveyear() { S.saved = 'rok'; render(); }, more() { S.rows += 24; render(); }, drop() { S.chal = null; render(); }, replay() { if (TM.play) TM.play = false; else { if (TM.t >= 1) TM.t = 0; if (still()) TM.t = 1; else TM.play = true; } TM.k = ''; moment(); }, tankbattles() { go({ screen: 'historia', hview: 'bitwy', ftank: S.tank, fmap: '', rows: 24 }); }
+  };
+  root.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-go],[data-battle],[data-session],[data-tank],[data-map],[data-act],[data-pop],[data-pick],[data-hview],[data-tmode],[data-sect],[data-tg],[data-lang],[data-acc],[data-chal],[data-moe]');
+    if (!t) { if (S.pop && !e.target.closest('.pop')) { S.pop = null; render(); } return; } const d = t.dataset;
+    if (d.act) return act[d.act](); if (d.moe) return go({ screen: 'czolgi', tank: d.moe, tmode: 'moe' }); if (d.go) return go(d.go === 'sesja' ? { screen: 'sesja', sid: 'today' } : { screen: d.go }); if (d.battle) return morph(d.keep === undefined && t.tagName === 'BUTTON' ? t : null, () => go({ screen: 'bitwa', bid: d.battle, from: S.screen === 'bitwa' ? S.from : S.screen })); if (d.session) return morph(t.tagName === 'BUTTON' && $('.n', t) ? t : null, () => go({ screen: 'sesja', sid: d.session })); if (d.tank) return go({ screen: 'czolgi', tank: d.tank }); if (d.map) return go({ screen: 'historia', hview: 'bitwy', fmap: d.map, ftank: S.tank, rows: 24 });
+    if (d.pop) { S.pop = S.pop === d.pop ? null : d.pop; render(); const i = $('.pop input', main); if (i) i.focus({ preventScroll: true }); return; }
+    if (d.pick) { const k = { tank: 'tank', ftank: 'ftank', fmap: 'fmap' }[d.pick]; S[k] = d.v; S.pop = null; S.rows = 24; render(); return; }
+    if (d.hview) return go({ hview: d.hview }); if (d.tmode) { S.tmode = d.tmode; return render(); } if (d.sect) return go({ sect: d.sect, acc: null }); if (d.tg) { S.set[d.tg] = !S.set[d.tg]; return render(); } if (d.lang) { S.set.lang = d.lang; return render(); }
+    if (d.acc) { const i = +d.acc; S.acc = S.acc === i ? null : i; $$('.acc', main).forEach((x, k) => { x.classList.toggle('o', k === S.acc); x.firstChild.setAttribute('aria-expanded', k === S.acc); }); return; }
+    if (d.chal) { S.chal = +d.chal; render(); }
+  });
+  root.addEventListener('input', (e) => { if (e.target === slider) { S.over = +slider.value; B.goal = liveT(S.over); B.on = true; bgc.style.opacity = 1; out.textContent = signed(S.over); $('[data-act=auto]').disabled = false; } else if (e.target.closest('.pop')) { const q = e.target.value.toLowerCase(); $$('.op', main).forEach((o) => { o.style.display = o.textContent.toLowerCase().includes(q) ? '' : 'none'; }); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (S.pop) { const id = S.pop; S.pop = null; render(); const b = $(`[data-pop="${id}"]`, main); if (b) b.focus(); } else if (S.screen === 'bitwa') act.back(); } if (S.screen === 'bitwa' && e.key === ' ' && !e.target.matches('button,input')) { e.preventDefault(); act.replay(); } if (S.pop && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); const o = $$('.op', main).filter((x) => x.style.display !== 'none'); const i = o.indexOf(document.activeElement); (o[(i + (e.key === 'ArrowDown' ? 1 : -1) + o.length) % o.length] || o[0]).focus(); } if (S.pop && e.key === 'Enter' && e.target.matches('.pop input')) { const o = $$('.op', main).find((x) => x.style.display !== 'none'); if (o) o.click(); } });
+  let dr = false; const tAt = (e) => { const r = $('.scrub svg', main).getBoundingClientRect(); return (e.clientX - r.left) / r.width * 1248 / RX; };
+  root.addEventListener('pointerdown', (e) => { const g = e.target.closest('.scrub svg'); if (!g) return; g.setPointerCapture(e.pointerId); dr = true; seek(tAt(e)); }); root.addEventListener('pointermove', (e) => { if (dr) seek(tAt(e)); }); for (const k of ['pointerup', 'pointercancel']) root.addEventListener(k, () => { dr = false; });
+  root.addEventListener('input', (e) => { if (e.target.matches('.scrub input')) seek(e.target.value / 1000); });
+  root.addEventListener('mouseover', (e) => { const r = $('[data-readout]', main); if (!r) return; const t = e.target.closest('[data-read]'); r.textContent = t ? t.dataset.read : ''; });
+  scr.addEventListener('scroll', () => { $('.tb').classList.toggle('solid', scr.scrollTop > 12); B.seen = scr.scrollTop < BH && B.vis !== false; }, { passive: true });
+  if (window.IntersectionObserver) new IntersectionObserver((x) => { B.vis = x[x.length - 1].isIntersecting; B.seen = B.vis && scr.scrollTop < BH; }).observe(root);
+  new ResizeObserver(() => { size(); if (still()) draw(); }).observe(scr);
+  setTimeout(table, 400); TM.raf = requestAnimationFrame(tick); initBg(); render(true); B.T = B.goal; draw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(size); B.raf = requestAnimationFrame(loop);
+  return { S: () => S, TM, seek, B, go, act, render, draw, stop: () => { cancelAnimationFrame(B.raf); cancelAnimationFrame(TM.raf); } };
+}
+
+window.AB = mountAfterbattle(document.getElementById("app"));
+</script>
+</body>
+</html>

@@ -136,6 +136,8 @@
   --card-border: rgba(255, 255, 255, 0.07);
   --line: rgba(255, 255, 255, 0.05);
   --control-bg: rgba(255, 255, 255, 0.05);
+  /* A switch that is off: the knob on it still reads (3:1 and more). */
+  --switch: #3a465c;
   --control-bg-hover: rgba(255, 255, 255, 0.09);
   --control-border: rgba(255, 255, 255, 0.14);
   --placeholder-border: rgba(255, 255, 255, 0.16);
@@ -154,6 +156,8 @@
      accent; the ember gradient only in the mark, the loading screen and progress. */
   --bg-deep: #070b14;
   --surface: #0d1422;
+  --popup: #141c2b;
+  --popup-shadow: rgba(3, 6, 12, 0.7);
   --navy: #16223a;
   --navy-hi: #1e3156;
   --steel-line: #8b97ab;
@@ -177,41 +181,10 @@
   --accent-link-hover: #ffc08f;
   /* Spec 35 P15: lifted from #6f87b8 to 4.5:1 also on the hover and accent fills. */
   --team-enemy: #758dbe;
-  --team-enemy-bg: rgba(111, 135, 184, 0.22);
   --danger: #ff8f86;
-  --battle-shade-strong: rgba(10, 16, 28, 0.96);
-  --battle-shade-mid: rgba(10, 16, 28, 0.7);
-  --battle-shade-weak: rgba(10, 16, 28, 0.15);
-  --map-placeholder-1: #2a3a55;
-  --map-placeholder-2: #3b4a3a;
-  --map-placeholder-3: #5a5236;
   /* E5-maps-hd §6: the close button of the title bar on hover (as in Windows). */
   --titlebar-close-bg: #c42b1c;
   --titlebar-close-text: #ffffff;
-  /* E5-maps-hd: an opaque color for masks (only its alpha counts). */
-  --mask-solid: #000;
-  /* Map placeholders (E5-flare): pairs for tiles and backgrounds without the game's picture. */
-  --map-ph-0a: #2e4a2e;
-  --map-ph-0b: #6e7f45;
-  --map-ph-1a: #2d4a5e;
-  --map-ph-1b: #7a8f6a;
-  --map-ph-2a: #3d4655;
-  --map-ph-2b: #8a8a84;
-  --map-ph-3a: #2e4660;
-  --map-ph-3b: #a9b9c8;
-  --map-ph-4a: #6a5233;
-  --map-ph-4b: #c2a26a;
-  --map-ph-5a: #3c3a44;
-  --map-ph-5b: #8e8676;
-  --tile-shade-top: rgba(10, 16, 28, 0.1);
-  --tile-shade-bottom: rgba(10, 16, 28, 0.92);
-  --tile-border: rgba(255, 255, 255, 0.08);
-  --tile-border-hover: rgba(255, 255, 255, 0.3);
-  --text-shadow: rgba(0, 0, 0, 0.85);
-  --row-bg: #121927;
-  --row-bg-fade: rgba(18, 25, 39, 0.55);
-  --row-bg-clear: rgba(18, 25, 39, 0.5);
-  --hero-shade-right: rgba(10, 16, 28, 0.45);
 
   /* Motion (E5-flare §7a): only transform and opacity move. Spec 31 §2: the only source of
      times and curves; base.css and components use these names, never a literal. */
@@ -223,11 +196,16 @@
   --motion-count: 600ms;
   --motion-row: 320ms;
   --motion-stagger: 30ms;
+  /* Spec 38, 2A and 2C: a screen's parts, a new battle coming in from the right. */
+  --motion-part: 260ms;
+  --motion-arrival: 500ms;
+  --motion-travel: 420ms;
   --motion-skeleton-delay: 300ms;
   --motion-progress: 300ms;
   --motion-delta: 1400ms;
   --motion-pulse: 1600ms;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-travel: cubic-bezier(0.2, 0.75, 0.2, 1);
   --ease-in: cubic-bezier(0.5, 0, 0.75, 0.2);
   --ease-in-out: ease-in-out;
   --ease-linear: linear;
@@ -235,25 +213,14 @@
   /* Żar (spec 33 §2): one temperature scale for the whole app, always against the player's own
      average. Ember for warmer, steel for as usual, frost for cooler; the shades in between are
      mixed from these by the intensity, never written as literals. Spec 35 D11: written in
-     OKLCH and mixed in OKLCH. */
+     OKLCH; spec 37 point 10: mixed in oklab (in oklch the way to steel leads through pink). */
   --ember-hot: var(--accent);
   --ember-core: oklch(83.32% 0.1184 62.97);
   --ember-glow: oklch(77.02% 0.1564 54.82 / 0.45);
   --steel: oklch(38.86% 0.0355 261.26);
   --frost: var(--down);
-  /* Heating and cooling of a changed number, one sweep over a new thing, the breath of the one
-     hot spot, the flash of a completed goal. */
+  /* Heating and cooling of a changed number, the flash of a completed goal. */
   --ember-heat: 1600ms;
-  --ember-sweep: 520ms;
-  --ember-breathe: 4200ms;
-  /* Spec 36 B8: the session card as a plate of steel. The cross-fade between two states, the
-     pulse of a hot plate's glow and the cycle in which a frosted plate's crystals glint. */
-  --steel-fade: 2000ms;
-  --steel-pulse: 5200ms;
-  --steel-glint: 9000ms;
-  --steel-glint-gap: 1700ms;
-  --steel-plate: #171e2c;
-  --frost-glint: #e6eefb;
   --ember-flash: 1400ms;
   /* Spec 35 P20: every confirmation (a saved setting, a saved card, a completed goal) flashes
      with this one time and this one curve. */
@@ -262,12 +229,10 @@
 
   --radius-card: 20px;
   --radius-row: 14px;
-  --radius-tile: 16px;
   --radius-small: 8px;
   /* Spec 35 P14: a rounded box inside another takes the outer radius minus the gap between
-     them, 4 px at least (a card's 20 px with its 20 px padding, the list's 8 px with 4 px). */
+     them, 4 px at least (the list's 8 px with 4 px). */
   --radius-min: 4px;
-  --radius-in-card: max(var(--radius-min), calc(var(--radius-card) - var(--space-5)));
   --radius-in-small: max(var(--radius-min), calc(var(--radius-small) - var(--space-1)));
   --space-1: 4px;
   --space-2: 8px;
@@ -286,19 +251,61 @@
   --gap-xl: 48px;
   --gap-xxl: 64px;
   --target-min: 44px;
-  --titlebar-height: 40px;
+  --titlebar-height: 36px;
 
   --font-num: "Big Shoulders", Inter, system-ui, sans-serif;
   --font-text: Inter, system-ui, sans-serif;
-  --size-xs: 13px;
-  --size-s: 14px;
-  --size-m: 15px;
-  --size-l: 18px;
-  --size-xl: 36px;
-  --size-hero: 104px;
 
   /* Spec 35 D9: three line heights. Running text, labels and titles, large numbers. */
   --leading-text: 1.55;
   --leading-label: 1.2;
   --leading-number: 0.95;
+
+  /* ===== Spec 38 (1.1) ===== */
+  /* One scale of sizes. Numbers and titles in Big Shoulders from 30 px up, the rest in Inter;
+     the two largest shrink in a narrow window (layout.css). */
+  --type-13: 13px;
+  --type-15: 15px;
+  --type-18: 18px;
+  --type-30: 30px;
+  --type-44: 44px;
+  --type-52: 52px;
+  --type-hero: 164px;
+  --type-hero-live: 280px;
+  --type-hero-narrow: 128px;
+  --type-hero-live-narrow: 190px;
+  /* The page: its side margins, the gap of the 12 columns, the line over a column of facts. */
+  --page-margin: 48px;
+  --page-margin-narrow: 32px;
+  --column-gap: 24px;
+  --rail-width: 96px;
+  --head-shade: rgba(10, 16, 28, 0.7);
+  --fact-line: #c9d0d9;
+  /* One colour and one bar of temperature (lib/ember.ts `tempColor`, `tempBar`). */
+  --temp-steel: #8996ab;
+  --temp-steel-mid: #7c869a;
+  --temp-steel-low: #566379;
+  --temp-warm: #d8b48a;
+  --temp-cold: #7fa6ea;
+  /* The middle half of the players on Tanks. */
+  --players-half: #4a566b;
+  /* Steel of the goals (spec 38, stage 3): its empty place, a failed battle, a glowing end. */
+  --steel-empty: rgba(255, 255, 255, 0.055);
+  --steel-dark: repeating-linear-gradient(100deg, #1a2230 0 7px, #141b27 7px 15px);
+  --ember-aura: rgba(240, 138, 60, 0.35);
+  --ember-end: linear-gradient(
+    90deg,
+    transparent,
+    rgba(240, 110, 30, 0.55) 62%,
+    rgba(255, 176, 90, 0.95) 95%,
+    #ffe2b0
+  );
+  /* The other team in a battle's timeline, and the tank of it that destroyed the player's. */
+  --timeline-enemy: #53627d;
+  --timeline-killer: #8fb0e6;
+  /* The live background: its fade out and in, the change of a still picture, the shade under
+     the text of a still picture. */
+  --live-fade: 900ms;
+  --live-change: 2000ms;
+  --live-scrim: rgba(10, 16, 28, 0.78);
 }

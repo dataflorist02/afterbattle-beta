@@ -12,7 +12,7 @@ import { renderStill } from "./engine";
 import { CARD_WORDMARK, loadBrandLogo } from "./logo";
 import { PLATE_WIDTH } from "./pattern";
 import type { DamastStats } from "./stats";
-import { dateInWords, dateWithYear } from "../../lib/dates";
+import { dateWithYear } from "../../lib/dates";
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -65,6 +65,8 @@ export interface CardPalette {
   muted: string;
   accent: string;
   glow: string;
+  /** The shadow under a blade. */
+  shade: string;
 }
 
 export function cardPalette(): CardPalette {
@@ -78,10 +80,11 @@ export function cardPalette(): CardPalette {
     muted: token("--text-2"),
     accent: token("--ember-hot") || token("--accent"),
     glow: token("--ember-glow"),
+    shade: token("--popup-shadow"),
   };
 }
-const NUMBER_FONT = '"Big Shoulders", Inter, system-ui, sans-serif';
-const TEXT_FONT = "Inter, system-ui, sans-serif";
+export const NUMBER_FONT = '"Big Shoulders", Inter, system-ui, sans-serif';
+export const TEXT_FONT = "Inter, system-ui, sans-serif";
 
 type Translate = (key: UiKey, params?: Record<string, string | number>) => string;
 
@@ -114,21 +117,6 @@ export function cardDate(timestamp: number): string {
   const date = new Date(timestamp);
   const two = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-}
-
-/**
- * The title over the numbers on Session: "Sesja 21 listopada · 13 bitew", the year only when it
- * is not this year (author, 25.11). The card writes its own title, always with the year.
- */
-export function screenTitle(
-  damast: DamastSession,
-  stats: DamastStats,
-  now: number,
-  language: Language,
-  tr: Translate,
-): string {
-  const date = dateInWords(damast.session.startedAt, now, language);
-  return tr("damastCardTitle", { date, battles: battlesLabel(stats.count, language, tr) });
 }
 
 /** Everything written on the card: the session's labels and numbers, nothing else. */
@@ -303,9 +291,20 @@ export function drawCard(
     ctx.fillText(figure.label, at, top + NUMBERS.figureLabels);
   });
 
-  // The brand (E14 polish): the app's monogram (BrandMark, as in the navigation) and its name.
+  drawBrand(ctx, logo, left, bottom, PALETTE.text);
+}
+
+/** The brand (E14 polish): the app's monogram (BrandMark, as in the navigation) and its name. */
+export function drawBrand(
+  ctx: CardContext,
+  logo: CanvasImageSource,
+  left: number,
+  bottom: number,
+  color: string,
+) {
+  ctx.textAlign = "left";
   ctx.drawImage(logo, left, bottom - CARD_LOGO_SIZE, CARD_LOGO_SIZE, CARD_LOGO_SIZE);
-  ctx.fillStyle = PALETTE.text;
+  ctx.fillStyle = color;
   ctx.font = `300 30px ${NUMBER_FONT}`;
   ctx.textBaseline = "middle";
   ctx.letterSpacing = "0.12em";
@@ -314,13 +313,16 @@ export function drawCard(
 }
 
 /** Waits for the app's own fonts, so the card is drawn with them and not a fallback. */
-async function fontsReady() {
+export async function fontsReady() {
   const fonts = typeof document !== "undefined" ? document.fonts : undefined;
   if (!fonts) return;
   await Promise.all(
-    [`300 96px ${NUMBER_FONT}`, `300 30px ${NUMBER_FONT}`, `400 20px ${TEXT_FONT}`].map((font) =>
-      fonts.load(font).catch(() => []),
-    ),
+    [
+      `300 96px ${NUMBER_FONT}`,
+      `300 30px ${NUMBER_FONT}`,
+      `500 44px ${NUMBER_FONT}`,
+      `400 20px ${TEXT_FONT}`,
+    ].map((font) => fonts.load(font).catch(() => [])),
   );
 }
 

@@ -1,17 +1,32 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "../i18n/language";
 import * as fx from "../test/fixtures";
-import { plain } from "../test/text";
 
 const mocks = vi.hoisted(() => ({ gameImage: vi.fn(), vehicleNames: vi.fn() }));
 vi.mock("../api", () => ({ api: mocks }));
 
-const { MapBackdrop, placeholderIndex, PLACEHOLDERS } = await import("./MapBackdrop");
-const { HistoryRows, groupByDay, dayLabel } = await import("./HistoryRows");
-const { BattleStrip } = await import("./session/SessionStory");
-const { clearGameImages, scaledImage, pictureSize, boxSize, needsSoftFit } =
-  await import("../hooks/useGameImage");
+const { HistoryRows, groupByDay } = await import("./HistoryRows");
+const {
+  clearGameImages,
+  scaledImage,
+  pictureSize,
+  boxSize,
+  needsSoftFit,
+  useGameImage,
+  useVisible,
+} = await import("../hooks/useGameImage");
+
+/** A picture of a map, asked for once its place is on screen. No screen shows one in 1.1. */
+function Picture() {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  const image = useGameImage("map", "91_test_valley", {
+    box: boxSize(160, 75, 1),
+    enabled: useVisible(place),
+  });
+  return <div ref={setPlace} data-testid="tile" data-loaded={image !== null} />;
+}
 
 const NOW = new Date(2026, 10, 14, 12, 0).getTime();
 const at = (day: number, hour = 21) => new Date(2026, 10, day, hour, 0).getTime();
@@ -42,30 +57,11 @@ describe("day headers (E5-flare §5)", () => {
       [1, 1],
       [4, 1],
     ]);
-    // Spec 35 §4d: today, yesterday, the day before, then the date without this year.
-    expect(dayLabel(at(14), NOW, "pl")).toBe("Dziś");
-    expect(dayLabel(at(13), NOW, "pl")).toBe("Wczoraj");
-    expect(dayLabel(at(12), NOW, "pl")).toBe("Przedwczoraj");
-    expect(plain(dayLabel(at(10), NOW, "pl"))).toBe("10 listopada");
-    expect(plain(dayLabel(new Date(2025, 11, 30, 21).getTime(), NOW, "pl"))).toBe(
-      "30 grudnia 2025",
-    );
-    expect(dayLabel(at(13), NOW, "en")).toBe("Yesterday");
     expect(groupByDay([], NOW)).toEqual([]);
   });
 });
 
 describe("map pictures (E5-flare §0, §7)", () => {
-  it("chooses a stable placeholder per map", () => {
-    expect(placeholderIndex("91_test_valley")).toBe(placeholderIndex("91_test_valley"));
-    expect(placeholderIndex(null)).toBe(0);
-    const spread = new Set(
-      ["01_a", "02_b", "03_c", "04_d", "05_e", "06_f", "07_g"].map(placeholderIndex),
-    );
-    expect(spread.size).toBeGreaterThan(2);
-    for (const value of spread) expect(value).toBeLessThan(PLACEHOLDERS);
-  });
-
   it("asks for a picture only once the element is visible", async () => {
     const observers: { callback: IntersectionObserverCallback; observed: Element[] }[] = [];
     class FakeObserver {
@@ -80,7 +76,7 @@ describe("map pictures (E5-flare §0, §7)", () => {
     }
     vi.stubGlobal("IntersectionObserver", FakeObserver);
     try {
-      render(<MapBackdrop mapKey="91_test_valley" width={160} data-testid="tile" />);
+      render(<Picture />);
       await flush();
       expect(mocks.gameImage).not.toHaveBeenCalled();
       expect(screen.getByTestId("tile")).toHaveAttribute("data-loaded", "false");
@@ -91,7 +87,6 @@ describe("map pictures (E5-flare §0, §7)", () => {
         ),
       );
       await flush();
-      // Before layout (jsdom): the estimate from `width`, 160 × 75 CSS px in device-pixel steps.
       expect(mocks.gameImage).toHaveBeenCalledWith("map", "91_test_valley", 192, 80);
     } finally {
       vi.unstubAllGlobals();
@@ -162,57 +157,12 @@ describe("sharp map pictures (E5-maps-hd)", () => {
     expect(needsSoftFit({ width: 2048, height: 96 }, { width: 2048, height: 96 })).toBe(false);
     expect(needsSoftFit({ width: 100, height: 100 }, { width: 0, height: 0 })).toBe(false);
   });
-
-  it("shows a small picture only on the right over a blurred backdrop, a sharp one as it is", async () => {
-    const created: Blob[] = [];
-    const original = URL.createObjectURL;
-    URL.createObjectURL = (blob: Blob) => {
-      created.push(blob);
-      return `blob:synthetic-${created.length}`;
-    };
-    try {
-      mocks.gameImage.mockResolvedValue(pngHeader(500, 235));
-      render(<MapBackdrop mapKey="01_small" width={1400} data-testid="small" />);
-      await flush();
-      const small = screen.getByTestId("small");
-      expect(mocks.gameImage).toHaveBeenCalledWith("map", "01_small", 1408, 672);
-      expect(small).toHaveAttribute("data-fit", "soft");
-      expect(small.querySelector(".map-backdrop-sharp")).not.toBeNull();
-      // At most 1.25 × 500 px wide (device pixel ratio 1).
-      expect(small.style.getPropertyValue("--map-picture-width")).toBe("625px");
-      cleanup();
-      mocks.gameImage.mockResolvedValue(pngHeader(1408, 672));
-      render(<MapBackdrop mapKey="02_sharp" width={1400} data-testid="sharp" />);
-      await flush();
-      const sharp = screen.getByTestId("sharp");
-      expect(sharp).toHaveAttribute("data-fit", "cover");
-      expect(sharp.querySelector(".map-backdrop-sharp")).toBeNull();
-      expect(created.at(-1)?.type).toBe("image/png");
-    } finally {
-      URL.createObjectURL = original;
-    }
-  });
 });
 
 describe("render time (E5-flare §7)", () => {
-  it("draws a session strip of 30 tiles and 200 history rows quickly", () => {
-    const battles = Array.from({ length: 30 }, (_, index) => fx.battle(index));
-    let started = performance.now();
-    render(
-      <LanguageProvider initial="pl">
-        <BattleStrip
-          battles={battles}
-          bestBattleId={battles[3].arenaId}
-          newBattleIds={[]}
-          onOpenBattle={() => undefined}
-        />
-      </LanguageProvider>,
-    );
-    const strip = performance.now() - started;
-    expect(screen.getAllByRole("button")).toHaveLength(30);
-    cleanup();
+  it("draws 200 history rows quickly", () => {
     const rows = fx.historyPage(200).items;
-    started = performance.now();
+    const started = performance.now();
     render(
       <LanguageProvider initial="pl">
         <HistoryRows items={rows} onOpenBattle={() => undefined} now={NOW} />
@@ -220,10 +170,6 @@ describe("render time (E5-flare §7)", () => {
     );
     const history = performance.now() - started;
     expect(screen.getAllByRole("button")).toHaveLength(200);
-    console.info(
-      `render ms: strip of 30 = ${strip.toFixed(0)}, history of 200 = ${history.toFixed(0)}`,
-    );
-    expect(strip).toBeLessThan(1_000);
     expect(history).toBeLessThan(3_000);
   });
 });

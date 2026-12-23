@@ -5,7 +5,6 @@
  */
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { BrandMark } from "../components/BrandMark";
 import { useLanguage } from "../i18n/language";
 import { APP_DISPLAY_NAME } from "../release";
 import { closeWindow, isMaximized, minimizeWindow, toggleMaximizeWindow } from "./windowControls";
@@ -41,6 +40,9 @@ const closeIcon = svg(
   </>,
 );
 
+/** Spec 38, 2A: over the live background the bar is clear; past this scroll it is solid. */
+const SOLID_AFTER_PX = 12;
+
 export function TitleBar() {
   const { tr } = useLanguage();
   const [maximized, setMaximized] = useState(isMaximized);
@@ -49,10 +51,16 @@ export function TitleBar() {
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, []);
+  const [solid, setSolid] = useState(false);
+  useEffect(() => {
+    const update = () => setSolid(window.scrollY > SOLID_AFTER_PX);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
   return (
-    <header className="titlebar" data-tauri-drag-region>
+    <header className="titlebar" data-tauri-drag-region data-solid={solid ? "true" : undefined}>
       <span className="titlebar-title" data-tauri-drag-region>
-        <BrandMark variant="icon" size={16} className="titlebar-icon" />
         {APP_DISPLAY_NAME}
       </span>
       <div className="titlebar-controls">

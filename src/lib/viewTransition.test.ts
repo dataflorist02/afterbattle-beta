@@ -1,102 +1,235 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { PLATE_WAIT_MS, SHARED_PLATE, openPlateWithTransition } from "./viewTransition";
+/** Spec 38, 4C: a clicked number (and a plate) goes to its place on the next screen, and back. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeTransitions, reduceMotion, type FakeTransitions } from "../test/transitions";
+import { ARRIVAL_MS, settleTravel, travel } from "./viewTransition";
 
-// Spec 35 D20: the plate of History turns into the plate of Session (View Transitions API).
-function reduceMotion(reduce: boolean) {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: reduce && query.includes("reduce"),
-    media: query,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
-}
+let fake: FakeTransitions;
+const add = (id: string, parent: Element = document.body) => {
+  const element = document.createElement("span");
+  element.id = id;
+  parent.append(element);
+  return element;
+};
+const byId = (id: string) => document.getElementById(id);
 
-/** A stand-in for document.startViewTransition that runs the update like the browser does. */
-function fakeTransitions() {
-  const names: string[] = [];
-  let update: (() => Promise<void> | void) | null = null;
-  const start = vi.fn((callback: () => Promise<void> | void) => {
-    update = callback;
-    names.push(source.style.viewTransitionName);
-    return {
-      finished: Promise.resolve(),
-      ready: Promise.resolve(),
-      updateCallbackDone: Promise.resolve(),
-    };
-  });
-  Object.defineProperty(document, "startViewTransition", { value: start, configurable: true });
-  return { start, names, run: () => update!() };
-}
-
-const source = document.createElement("button");
-
+beforeEach(() => {
+  vi.useFakeTimers();
+  reduceMotion(false);
+  fake = fakeTransitions();
+});
 afterEach(() => {
+  settleTravel();
+  fake.restore();
   vi.unstubAllGlobals();
   vi.useRealTimers();
-  delete (document as { startViewTransition?: unknown }).startViewTransition;
   document.body.innerHTML = "";
-  source.style.viewTransitionName = "";
 });
 
-describe("the shared plate transition (spec 35 D20)", () => {
-  it("opens the session directly without the API", () => {
-    reduceMotion(false);
-    const navigate = vi.fn();
-    expect(openPlateWithTransition(source, navigate)).toBe(false);
-    expect(navigate).toHaveBeenCalledTimes(1);
-    expect(source.style.viewTransitionName).toBe("");
+/** The list's number gives way to the screen's number. */
+const open = (extra: Partial<Parameters<typeof travel>[0]> = {}) => {
+  const update = vi.fn(() => {
+    byId("small")?.remove();
+    add("large");
+  });
+  travel({
+    from: { number: byId("small") },
+    update,
+    to: () => ({ number: byId("large") }),
+    ...extra,
+  });
+  return update;
+};
+
+describe("a number that travels", () => {
+  it("gives its name to the number of the next screen, one element at a time", async () => {
+    add("small");
+    const update = open();
+    expect(fake.named()).toEqual([["liczba", "small"]]);
+    expect(update).not.toHaveBeenCalled();
+    expect(document.documentElement.dataset.travel).toBe("there");
+    await fake.update();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(fake.named()).toEqual([["liczba", "large"]]);
+    await fake.finish();
+    expect(fake.named()).toEqual([]);
+    expect(document.documentElement.dataset.travel).toBeUndefined();
+    expect(fake.skipped()).toBe(false);
   });
 
-  it("opens the session directly with reduced motion", () => {
-    reduceMotion(true);
-    const { start } = fakeTransitions();
-    const navigate = vi.fn();
-    expect(openPlateWithTransition(source, navigate)).toBe(false);
-    expect(navigate).toHaveBeenCalledTimes(1);
-    expect(start).not.toHaveBeenCalled();
-  });
-
-  it("names the clicked plate, opens the session inside the transition and waits for its plate", async () => {
-    reduceMotion(false);
-    const { start, names, run } = fakeTransitions();
-    vi.useFakeTimers();
-    const navigate = vi.fn(() => {
-      const card = document.createElement("div");
-      card.className = "damast-card";
-      document.body.append(card);
-      setTimeout(() => {
-        const plate = document.createElement("div");
-        plate.className = "damast-plate";
-        card.append(plate);
-      }, 50);
+  it("takes the plate along, and says when it goes back", async () => {
+    add("small");
+    add("tile");
+    open({
+      from: { number: byId("small"), plate: byId("tile") },
+      update: () => {
+        byId("small")?.remove();
+        byId("tile")?.remove();
+        add("large");
+        add("plate");
+      },
+      to: () => ({ number: byId("large"), plate: byId("plate") }),
+      back: true,
     });
-    expect(openPlateWithTransition(source, navigate)).toBe(true);
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(names).toEqual([SHARED_PLATE]);
-    expect(navigate).not.toHaveBeenCalled();
-    const done = run();
-    expect(navigate).toHaveBeenCalledTimes(1);
-    // The old plate gives its name up; the new one carries it from the style sheet.
-    expect(source.style.viewTransitionName).toBe("");
-    let settled = false;
-    void Promise.resolve(done).then(() => (settled = true));
-    // Fake timers: the plate comes after 50 ms, whatever the load of the machine.
-    await vi.advanceTimersByTimeAsync(49);
-    expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(2);
-    expect(settled).toBe(true);
+    expect(fake.named()).toEqual([
+      ["liczba", "small"],
+      ["plyta", "tile"],
+    ]);
+    expect(document.documentElement.dataset.travel).toBe("back");
+    await fake.update();
+    expect(fake.named()).toEqual([
+      ["liczba", "large"],
+      ["plyta", "plate"],
+    ]);
   });
 
-  it("never holds the screen longer than a moment when the plate is late", async () => {
-    reduceMotion(false);
-    const { run } = fakeTransitions();
-    vi.useFakeTimers();
-    openPlateWithTransition(source, () => {});
-    let settled = false;
-    void Promise.resolve(run()).then(() => (settled = true));
-    await vi.advanceTimersByTimeAsync(PLATE_WAIT_MS - 1);
-    expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(2);
-    expect(settled).toBe(true);
+  it("does not let the target's plate appear alone when the source had none", async () => {
+    add("small");
+    add("plate");
+    open({ to: () => ({ number: byId("large"), plate: byId("plate") }) });
+    await fake.update();
+    expect(fake.named()).toEqual([["liczba", "large"]]);
+  });
+
+  it("waits for the number of a screen that loads, but only a moment", async () => {
+    add("small");
+    open({
+      update: () => {
+        byId("small")?.remove();
+        setTimeout(() => add("large"), 60);
+      },
+    });
+    await fake.update();
+    expect(fake.named()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(fake.named()).toEqual([["liczba", "large"]]);
+  });
+
+  it("goes on without the number when it does not come", async () => {
+    add("small");
+    open({ update: () => byId("small")?.remove() });
+    await fake.update();
+    await vi.advanceTimersByTimeAsync(ARRIVAL_MS - 1);
+    expect(fake.skipped()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.skipped()).toBe(true);
+    await fake.finish();
+    expect(document.documentElement.dataset.travel).toBeUndefined();
+  });
+});
+
+describe("the way back", () => {
+  it("waits for nothing: a list without the number stands at once", async () => {
+    add("small");
+    open({ update: () => byId("small")?.remove(), back: true });
+    await fake.update();
+    expect(fake.skipped()).toBe(true);
+  });
+});
+
+describe("no transition", () => {
+  const straight = (update: ReturnType<typeof open>) => {
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(fake.start).not.toHaveBeenCalled();
+    expect(fake.named()).toEqual([]);
+  };
+
+  it("without the API", () => {
+    fake.restore();
+    add("small");
+    straight(open());
+  });
+
+  it("with reduced motion", () => {
+    reduceMotion(true);
+    add("small");
+    straight(open());
+  });
+
+  it("without a number to start from", () => {
+    straight(open());
+  });
+
+  it("from a number outside the window", () => {
+    fake.outside.add(add("small").id);
+    straight(open());
+  });
+
+  it("to a number outside the window: the new screen stands at once", async () => {
+    add("small");
+    fake.outside.add("large");
+    const update = open();
+    await fake.update();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(fake.named()).toEqual([]);
+    expect(fake.skipped()).toBe(true);
+  });
+
+  it("leaves a plate outside the window where it is", async () => {
+    add("small");
+    add("tile");
+    fake.outside.add("tile");
+    open({ from: { number: byId("small"), plate: byId("tile") } });
+    expect(fake.named()).toEqual([["liczba", "small"]]);
+  });
+});
+
+describe("a transition that is interrupted", () => {
+  it("does both navigations, in order, when the second comes before the first is on screen", async () => {
+    add("small");
+    const order: string[] = [];
+    open({ update: () => order.push("first") });
+    travel({
+      from: { number: add("second") },
+      update: () => order.push("second"),
+      to: () => ({ number: byId("second") }),
+    });
+    expect(order).toEqual(["first"]);
+    expect(fake.skipped(0)).toBe(true);
+    expect(fake.named()).toEqual([["liczba", "second"]]);
+    // The browser still calls the update of a skipped transition.
+    await fake.update(0);
+    expect(order).toEqual(["first"]);
+    expect(fake.named()).toEqual([["liczba", "second"]]);
+    await fake.finish(0);
+    expect(document.documentElement.dataset.travel).toBe("there");
+    await fake.update(1);
+    expect(order).toEqual(["first", "second"]);
+    await fake.finish(1);
+    expect(fake.named()).toEqual([]);
+  });
+
+  it("is skipped by a plain navigation while it runs", async () => {
+    add("small");
+    const update = open();
+    await fake.update();
+    settleTravel();
+    expect(fake.skipped()).toBe(true);
+    expect(fake.named()).toEqual([]);
+    expect(document.documentElement.dataset.travel).toBeUndefined();
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the names off after an error of the update", async () => {
+    add("small");
+    open({
+      update: () => {
+        throw new Error("render");
+      },
+    });
+    await expect(fake.update()).rejects.toThrow("render");
+    await fake.fail();
+    expect(fake.named()).toEqual([]);
+    expect(document.documentElement.dataset.travel).toBeUndefined();
+  });
+
+  it("takes the names off when the browser refuses to start", () => {
+    add("small");
+    fake.start.mockImplementationOnce(() => {
+      throw new Error("no");
+    });
+    const update = open();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(fake.named()).toEqual([]);
+    expect(document.documentElement.dataset.travel).toBeUndefined();
   });
 });

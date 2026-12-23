@@ -84,3 +84,34 @@ export function heatProps(heat: Heat | null): { "data-temp"?: Temperature; style
     style: { "--heat": String(Math.round(heat.intensity * 1000) / 1000) } as CSSProperties,
   };
 }
+
+/** How much of the temperature a screen's live background shows (spec 38, 2B). */
+export const LIVE_SHARE = { running: 1, ended: 0.6, screen: 0.8, none: 0 } as const;
+export type LiveShare = keyof typeof LIVE_SHARE;
+
+/**
+ * The live background's temperature, −1 (frozen) … 1 (glowing): 0 without data and as usual,
+ * then from 0.2 on the ±5% boundary to 1 at ±30%, times the screen's share.
+ */
+export function liveTemperature(heat: Heat | null, share: LiveShare = "running"): number {
+  if (!heat || heat.temperature === "usual" || LIVE_SHARE[share] === 0) return 0;
+  const size = (0.2 + 0.8 * heat.intensity) * LIVE_SHARE[share];
+  return heat.temperature === "warmer" ? size : -size;
+}
+
+/** The one colour of a temperature (a dot, the end of a bar), mixed in oklab (spec 38, 2A). */
+export function tempColor(heat: Heat | null): string {
+  if (!heat || heat.temperature === "usual") return "var(--temp-steel)";
+  return heat.temperature === "warmer"
+    ? `color-mix(in oklab, var(--accent) ${Math.round(66 + 34 * heat.intensity)}%, var(--temp-warm))`
+    : `color-mix(in oklab, var(--temp-cold) ${Math.round(50 + 50 * heat.intensity)}%, var(--temp-steel))`;
+}
+
+/** The one bar of a temperature: steel, only its end is hot or cold (spec 38, 2A). */
+export function tempBar(heat: Heat | null, angle = "90deg"): string {
+  const usual = !heat || heat.temperature === "usual";
+  const steel = usual
+    ? "var(--temp-steel) 100%"
+    : `var(--temp-steel-mid) ${Math.round(62 - 40 * heat.intensity)}%`;
+  return `linear-gradient(${angle}, var(--temp-steel-low), ${steel}, ${tempColor(heat)})`;
+}

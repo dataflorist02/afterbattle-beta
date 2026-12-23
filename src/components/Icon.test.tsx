@@ -61,11 +61,10 @@ describe("the icon set (spec 35 P12)", () => {
       "src/components/BrandMark.tsx": 1,
       // The logo as an SVG file for the card: a string, not a drawing on the screen.
       "src/features/damast/logo.tsx": 2,
-      "src/components/DamageChart.tsx": 2,
-      "src/pages/OverviewPage.tsx": 1,
-      "src/features/damast/DamastInfo.tsx": 1,
-      "src/components/ui.tsx": 2,
+      "src/components/ui.tsx": 1,
       "src/app/TitleBar.tsx": 1,
+      // The line of a Mark of Excellence: a chart.
+      "src/features/marks/MarkChart.tsx": 1,
       "src/components/LoadingScreen.tsx": 1,
     };
     for (const path of sources("src")) {
